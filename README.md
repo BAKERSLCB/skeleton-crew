@@ -33,7 +33,9 @@ A typical battle lasts **3–5 active minutes**, excluding tactical pauses. The 
 
 Run `npm run dev` and open [the Ink battle](http://localhost:5173/skeleton-crew/views.html) or [Rook’s cannon drill](http://localhost:5173/skeleton-crew/shot.html). The [playtest guide](docs/BLACK-FIN-VIEWS.md) covers the camera, orders and a five-pirate example. The separate [replay](docs/INK-SHOT.md) lets you inspect a single shot at different scales.
 
-`npm run build` checks both playtests and writes them to `work/ink-preview/`. Only the regular voyage in `dist/` goes to GitHub Pages.
+Open [the ship explorer](http://localhost:5173/skeleton-crew/explore.html) to compare a sloop, brigantine and frigate. The [phone guide](docs/SHIP-EXPLORER.md) walks through a crew order on all three.
+
+`npm run build` checks all three playtests and writes them to `work/ink-preview/`. Only the regular voyage in `dist/` goes to GitHub Pages.
 
 ## Develop and verify
 

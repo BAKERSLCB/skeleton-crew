@@ -1,0 +1,138 @@
+:root {
+  color-scheme: dark;
+  --ink: #061628;
+  --panel: #0e2336;
+  --edge: #284455;
+  --cream: #fff1ce;
+  --gold: #ffbd58;
+  --mint: #79e4cf;
+  --soft: #b0cfce;
+  background: var(--ink);
+  color: var(--cream);
+  font: 600 16px/1.2 system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, p { margin: 0; }
+body { overflow: hidden; overscroll-behavior: none; }
+main {
+  height: 100vh; height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  display: grid; grid-template-rows: auto minmax(0,1fr) auto; user-select: none; -webkit-user-select: none;
+}
+button, a {
+  background: transparent; color: inherit; border: 0; border-radius: 7px; cursor: pointer;
+  font: inherit; font-size: 14px; touch-action: manipulation; min-height: 44px; min-width: 44px; padding: 0 9px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+}
+button:active { background: #264456; }
+button:disabled { opacity: .38; cursor: default; }
+button:focus-visible, a:focus-visible, #sea:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
+svg { width: 22px; height: 22px; flex-shrink: 0; }
+small { display: block; color: var(--soft); font: 550 12px/1.25 system-ui, sans-serif; }
+header, footer { display: grid; align-items: center; padding: 5px max(10px,1.5vw); gap: 7px; }
+header { grid-template-columns: 1fr auto 1fr; border-bottom: 1px solid var(--edge); }
+#identity,.options,nav,#selection { display: flex; align-items: center; }
+#identity { gap: 10px; }
+#insignia { color: var(--gold); display: flex; }
+#insignia svg { width: 34px; height: 34px; }
+h1,h2 { font: 700 clamp(20px,2.65vw,28px)/1 Georgia,serif; }
+#specs { margin-top: 3px; }
+.options { justify-self: end; gap: 4px; }
+.options button { color: var(--soft); }
+.options button[aria-pressed=true] { color: var(--ink); background: var(--gold); }
+#ships { gap: 2px; }
+#ships button { min-width: clamp(100px,13.3vw,144px); color: var(--soft); }
+#ships svg { width: 32px; height: 22px; }
+#ships button[aria-pressed=true] { background: #382c24; color: var(--gold); box-shadow: inset 0 0 0 1px #8f663b; }
+#scene { min-height: 0; position: relative; overflow: hidden; background: #0b1c32; }
+#sea,#targets { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+#sea { touch-action: none; -webkit-touch-callout: none; cursor: grab; }
+#sea:active { cursor: grabbing; }
+#targets { pointer-events: none; }
+#targets button { position: absolute; border-radius: 0; }
+#zoom { display: flex; flex-direction: column; position: absolute; right: 9px; bottom: 12px; background: #061628e8; border: 1px solid #688583a6; border-radius: 10px; }
+#zoom button { font: 500 24px/1 system-ui; }
+#zoom button + button { border-top: 1px solid var(--edge); }
+footer { border-top: 1px solid #36515c; grid-template-columns: minmax(154px,1fr) auto minmax(86px,1fr); }
+#decks { justify-content: center; gap: 2px; }
+#decks button { color: var(--soft); padding: 0 clamp(8px,1.2vw,17px); }
+#decks button[aria-pressed=true] { color: var(--mint); background: #103439; box-shadow: inset 0 0 0 1px #2b625d; }
+#decks svg { width: 19px; }
+#crew { justify-self: end; padding-inline: 15px; background: var(--gold); color: #172233; }
+#crew svg { width: 19px; }
+#context, #readout, #locate, #locate span { min-width: 0; }
+#context { padding-inline-start: 4px; }
+#readout strong, #readout small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#readout strong { font-size: 15px; }
+#readout small { margin-top: 3px; }
+#selection { gap: 2px; }
+#locate { padding: 0; text-align: left; justify-content: start; color: var(--gold); }
+#locate canvas, #roster canvas { width: 38px; height: 38px; border-radius: 50%; background: #203f52; border: 1px solid currentColor; }
+#clear { color: var(--soft); padding: 0; font-size: 22px; }
+dialog {
+  color: var(--cream); border: 1px solid #496776; border-radius: 14px; padding: 0;
+  background: var(--ink); width: min(480px,94vw); max-height: 87dvh; overscroll-behavior: contain;
+}
+dialog::backdrop { background: #030c19b8; }
+dialog header { position: sticky; top: 0; z-index: 1; grid-template-columns: 1fr auto; background: var(--panel); padding: 5px 14px; }
+dialog header button { color: var(--mint); }
+#roster { display: grid; padding: 9px; gap: 5px; grid-template-columns: 1fr 1fr; }
+#roster button { justify-content: start; text-align: left; background: var(--panel); padding: 7px; }
+#roster button[aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--mint); }
+#roster small { margin-top: 3px; }
+#roster strong { color: var(--cream); }
+#guide { font-size: 16px; line-height: 1.45; font-weight: 400; padding: 16px; }
+#guide p + p { margin-top: 12px; }
+#guide strong, #guide a { color: var(--gold); }
+#guide nav { justify-content: start; flex-wrap: wrap; margin-top: 14px; gap: 6px; }
+#guide button, #guide a { background: var(--panel); }
+@media (min-width:1000px) {
+  header, footer { padding-block: 9px; }
+  #ships button, #decks button, #crew { font-size: 16px; }
+}
+@media (max-width:800px) {
+  #insignia { display: none; }
+  #ships button { min-width: 87px; padding-inline: 6px; }
+  #decks button { flex-direction: column; padding-inline: 6px; gap: 0; min-width: 58px; font-size: 13px; }
+  #crew { padding-inline: 10px; }
+}
+@media (max-width:620px), (max-height:350px) {
+  header, footer { padding: 3px 5px; gap: 3px; }
+  #ships button { min-width: 70px; font-size: 13px; gap: 5px; }
+  #decks button { min-width: 48px; padding-inline: 4px; font-size: 12px; }
+  .options { gap: 0; }
+  #crew { padding-inline: 6px; font-size: 13px; }
+  footer { grid-template-columns: minmax(130px,1fr) auto minmax(70px,1fr); }
+  #locate canvas { display: none; }
+}
+@media (max-width:620px) {
+  #ships svg { display: none; }
+  #identity { padding-left: 5px; }
+}
+@media (max-width:535px), (orientation:portrait) and (max-width:760px) {
+  header { grid-template-columns: 1fr auto; padding: 5px 9px; }
+  #identity { padding: 0; gap: 7px; }
+  #insignia { display: flex; }
+  #insignia svg { width: 30px; height: 30px; }
+  #ships { grid-row: 2; grid-column: 1/-1; }
+  #ships button { flex: 1; font-size: 14px; }
+  #ships svg { display: block; width: 26px; }
+  #locate canvas { display: block; }
+  footer { grid-template-columns: 1fr auto; gap: 4px; padding: 6px 9px; }
+  #decks { grid-row: 2; grid-column: 1/-1; }
+  #decks button { min-width: 44px; flex: 1; flex-direction: column; gap: 0; padding: 0 2px; font-size: 13px; }
+  #crew { padding-inline: 18px; font-size: 15px; }
+  #readout strong { font-size: 16px; }
+  #zoom { flex-direction: row; bottom: 8px; right: 8px; }
+  #zoom button + button { border: none; border-left: 1px solid var(--edge); }
+}
+@media (max-width:359px) {
+  #ships button, #decks button { font-size: 12px; }
+  #ships button { padding-inline: 2px; }
+  #ships svg { width: 23px; }
+  #crew { padding-inline: 9px; }
+  #roster { grid-template-columns: 1fr; }
+}
