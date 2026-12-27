@@ -1,3 +1,6 @@
+import { stackShips } from './lens';
+import { clothState, type CanvasState } from '../decks/weather-deck';
+import { mendingSails } from '../decks/interior-state';
 import { type Box } from '../render';
 import { crewAndSea, hull, FEET_Y, GUN, H, LADDER_X, W } from '../decks/broadside';
 import { hand } from '../decks/props';
@@ -29,15 +32,13 @@ export function anchorBay(box: Box) {
 }
 
 const layer = () => document.createElement('canvas').getContext('2d')!;
-function sprite(enemy: boolean) {
-  const out = layer();
+function sprite(out: Ctx, enemy: boolean, expanded: boolean, state: CanvasState) {
   out.canvas.width = 2730;
   out.canvas.height = 2280;
   out.scale(1.5, 1.5);
   out.translate(235, 937);
   out.lineJoin = 'round';
-  hull(out, enemy);
-  return out.canvas;
+  hull(out, enemy, expanded, state);
 }
 
 // The charge is authoritative. The gun can wait at full charge until
@@ -52,7 +53,8 @@ export function gunTime(c: Combat, side: ShipId, quiet: boolean) {
 }
 export function inkScene() {
   const sky = layer(),
-    hulls = [sprite(false), sprite(true)];
+    hulls = [layer(), layer()];
+  const painted = ['', ''];
   let cache = '';
   return (d: Duel, quiet: boolean) => {
     const game = d.combat,
@@ -65,13 +67,13 @@ export function inkScene() {
       const ratio = ctx.getTransform().a,
         w = ctx.canvas.width / ratio,
         h = ctx.canvas.height / ratio;
-      const key = [w, h, ratio, d.camera].join(',');
+      const key = [w, h, ratio, d.camera, d.expanded].join(',');
       if (key !== cache) {
         cache = key;
         sky.canvas.width = ctx.canvas.width;
         sky.canvas.height = ctx.canvas.height;
         sky.scale(ratio, ratio);
-        ocean(sky, w, h, d.camera === 'player' && (w < h || w / h > 3), w < h ? 0.82 : 0.835);
+        ocean(sky, w, h, !d.expanded && d.camera === 'player' && (w < h || w / h > 3), w < h ? 0.82 : 0.835);
       }
       ctx.imageSmoothingEnabled = true;
       ctx.drawImage(sky.canvas, 0, 0, w, h);
@@ -84,7 +86,7 @@ export function inkScene() {
         ctx.save();
         if (d.camera === 'sea') {
           ctx.beginPath();
-          if (w < h || w < 450) ctx.rect(0, (i * h) / 2, w, h / 2);
+          if (stackShips(w, h, d.expanded)) ctx.rect(0, (i * h) / 2, w, h / 2);
           else ctx.rect((i * w) / 2, 0, w / 2, h);
           ctx.clip();
         }
@@ -92,9 +94,17 @@ export function inkScene() {
         ctx.scale(foe ? -sx : sx, sy);
         ctx.translate(-2 * W, 0);
         ctx.lineJoin = 'round';
-        ctx.drawImage(hulls[i], -235, -937, 1820, 1520);
+        const side = foe ? 'enemy' : 'player';
+        const state = d.expanded ? clothState(game[side].rooms[2].health, mendingSails(game, side)) : 'sound';
+        const appearance = d.expanded + state;
+        if (painted[i] !== appearance) {
+          sprite(hulls[i], foe, d.expanded, state);
+          painted[i] = appearance;
+        }
+        ctx.drawImage(hulls[i].canvas, -235, -937, 1820, 1520);
         crewAndSea(ctx, foe, clock, times[i], quiet, {
           hideCrew: true,
+          combat: game,
           gun(c) {
             gun(c, times[i]);
             flash(c, times[i], quiet);
@@ -142,7 +152,10 @@ export function inkScene() {
         const p = a.pirate;
         const kind = styleOf(p.id);
         const face = a.action === 'idle' && p.id === 'vesper' ? -1 : a.faceLeft ? -1 : 1;
-        hand(c, x, y, (face * h) / 165, clock, kind, p.faction === 'enemy');
+        const floor = (a.y - boxes[0].feetY!) / (boxes[0].h + 3);
+        const between = Math.abs(floor - Math.round(floor)) > .02;
+        const stride = !quiet && a.action === 'walk' ? between ? 'climb' : 'walk' : 'idle';
+        hand(c, x, y, (face * h) / 165, clock, kind, p.faction === 'enemy', stride);
       },
     };
     return { paintField, crewArt };
@@ -150,7 +163,7 @@ export function inkScene() {
 }
 
 function styleOf(id: string) {
-  return id === 'nell' ? 2 : id === 'vesper' ? 4 : id === 'rook' ? 5 : 0;
+  return id === 'kit' ? 6 : id === 'nell' ? 2 : id === 'vesper' ? 4 : id === 'rook' ? 5 : 0;
 }
 export function profile(c: Ctx, id: string) {
   c.save();

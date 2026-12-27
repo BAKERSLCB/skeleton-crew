@@ -3,19 +3,22 @@ export { queueBoard, queueRetreat, moveCrewById, stepBoarding, finalizeBoarding,
 import { beginCues, emitCue, sweepCues } from './cues';
 import type { Job } from './enemy-crew';
 import { AVOID, stand, walkTo } from './movement';
+import { HELM, isDeck, isInterior, ROOM_NAMES, validLocation } from './locations';
+export { ROOM_NAMES } from './locations';
 export type System = 'cannons' | 'ward' | 'sails' | 'pumps';
 export type Trait = 'Gunner' | 'Mender' | 'Witch-touched' | 'None';
 export const SYSTEMS: System[] = ['cannons', 'ward', 'sails', 'pumps'];
-export const ROOM_NAMES = ['Cannons', 'Ward-witch', 'Sails', 'Bilge pumps', 'Cargo hold', 'Quarters'];
 export interface Room { health: number; fire: number; water: number; breach: number }
 export interface Pirate { id: string; faction: Faction; shipId: ShipId; transit: Transit | null; name: string; trait: Trait; room: number; destination: number; travel: number; morale: number; health: number;
   /** Rooms still to enter on this walk, in order (#46). Absent while standing still. */
   route?: number[];
+  /** Interrupted deck step being retraced, including the next hatch for the cutaway. */
+  backtrack?: number[];
   /** A station the captain gave them for this voyage (#45); absent means their `homeStation`. */
   post?: number;
   /** Enemy pirates aboard their own ship: what they last decided to do (#47). Absent means on duty at their post. */
   job?: Job }
-export interface Ship { hull: number; maxHull: number; ward: number; charge: number; hitAgo: number; power: Record<System, number>; rooms: Room[]; crew: Pirate[] }
+export interface Ship { expanded?: boolean; hull: number; maxHull: number; ward: number; charge: number; hitAgo: number; power: Record<System, number>; rooms: Room[]; crew: Pirate[] }
 /** Structural snapshot seam: C derives these values; no equipment catalog logic lives here. */
 export interface CombatModifiers { weapon: { damage: number; reload: number; roomMultiplier: number }; damageControlMultiplier: number; wardCapacity: number }
 export const DEFAULT_COMBAT_MODIFIERS: CombatModifiers = { weapon: { damage: 10, reload: 16, roomMultiplier: 2 }, damageControlMultiplier: 1, wardCapacity: 12 };
@@ -31,9 +34,9 @@ export const aimThreshold = (c: Combat) => 1 - BROADSIDE.warning / enemyReload(c
 export const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
 export function seeded(seed: number) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 /** Stable home stations for the original crew and for enemy crews; recruits start in Quarters. */
-export const HOME_STATIONS: Readonly<Record<string, number>> = { rook: 0, nell: 3, vesper: 1, 'enemy-0': 4, 'enemy-1': 0, 'enemy-2': 1 };
+export const HOME_STATIONS: Readonly<Record<string, number>> = { rook: 0, nell: 3, vesper: 1, kit: HELM, 'enemy-0': 4, 'enemy-1': 0, 'enemy-2': 1, 'enemy-helm': HELM };
 export const RECRUIT_STATION = 5;
-export function homeStation(p: Pick<Pirate, 'id'>): number { return HOME_STATIONS[p.id] ?? RECRUIT_STATION; }
+export function homeStation(p: Pick<Pirate, 'id'>): number { return Object.hasOwn(HOME_STATIONS, p.id) ? HOME_STATIONS[p.id] : RECRUIT_STATION; }
 /** Where a pirate belongs: the post the captain gave them, or their home station. */
 export function postOf(p: Pick<Pirate, 'id' | 'post'>): number { return p.post ?? homeStation(p); }
 export const DEFAULT_POWER: Readonly<Record<System, number>> = { cannons: 2, ward: 2, sails: 1, pumps: 1 };
@@ -55,11 +58,20 @@ export function createCombat(player: Ship, ghost = false, rng = Math.random, mod
     const id = `enemy-${i}`, room = homeStation({ id });
     return { id, faction: 'enemy', shipId: 'enemy', transit: null, name: ['Brine', 'Keel', 'Wraith'][i], trait: 'None', room, destination: room, travel: 0, morale: BOARDING.defenderMorale, health: BOARDING.defenderHealth };
   });
+  if (player.expanded) {
+    enemy.expanded = true;
+    enemy.crew.push({ id: 'enemy-helm', name: 'Wake', faction: 'enemy', shipId: 'enemy', transit: null, trait: 'None',
+      room: HELM, destination: HELM, travel: 0, morale: BOARDING.defenderMorale, health: BOARDING.defenderHealth });
+  }
   enemy.power = { cannons: 2, ward: 1, sails: ghost ? 1 : 0, pumps: 1 };
   player.rooms = makeShip().rooms; player.ward = modifiers.wardCapacity; player.charge = 0; player.hitAgo = 9;
   // Each battle opens with every owned pirate back at its post: the home station (#13), or a room given in Crew orders (#45). The
   // end-of-battle rescue still lands everyone in Cargo hold; this runs once, on entry.
-  for (const p of player.crew) { p.room = postOf(p); stand(p); p.shipId = 'player'; p.faction = 'player'; p.transit = null; }
+  for (const p of player.crew) {
+    if (!validLocation(player, postOf(p))) delete p.post;
+    if (!validLocation(player, homeStation(p)) && p.post === undefined) p.post = RECRUIT_STATION;
+    p.room = postOf(p); stand(p); p.shipId = 'player'; p.faction = 'player'; p.transit = null;
+  }
   if (!legalPower(player.power)) player.power = { ...DEFAULT_POWER };
   const c: Combat = { boarding: createBoarding(), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy, paused: true, elapsed: 0, target: 0, ghost, result: null, events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null };
   beginCues(c);
@@ -96,10 +108,30 @@ export function healingRate(c: Combat, p: Pirate, fighting?: Set<Pirate>): numbe
 }
 export function moveCrew(ship: Ship, index: number, room: number) {
   const p = ship.crew[index];
-  if (!p || p.health <= 0 || p.shipId !== p.faction || p.transit || !Number.isInteger(room) || room < 0 || room >= 6) return;
+  if (!p || p.health <= 0 || p.shipId !== p.faction || p.transit || !validLocation(ship, room)) return;
   walkTo(ship.rooms, p, room);
 }
-export function efficiency(ship: Ship, index: number) { const r = ship.rooms[index]; return Math.max(.3, r.health / 100 * (1 - r.water * .65)); }
+/** Give the posted pirate priority, breaking ties by ID. The cutaway also uses this to preview arrival. */
+export const stationPriority = (id: number, a: Pirate, b: Pirate) =>
+  Number(postOf(b) === id) - Number(postOf(a) === id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/**
+ * A station has one worker and room for other pirates to pass or stand by.
+ * Derive the worker from the people actually there. Moving, boarding, a fight
+ * or incapacitation immediately frees the position, even on a paused tick.
+ */
+export function stationWorker(c: Combat, ship: ShipId, id: number): Pirate | null {
+  if (c.result || !c[ship].expanded || !isDeck(id)) return null;
+  const here = occupants(c, ship, id).filter(p => p.health > 0);
+  if (here.some(p => p.faction !== ship)) return null;
+  const ready = here.filter(p => stationary(p) && !p.transit);
+  ready.sort((a, b) => stationPriority(id, a, b));
+  return ready[0] ?? null;
+}
+export function efficiency(ship: Ship, index: number) {
+  if (!isInterior(index)) return 0;
+  const r = ship.rooms[index];
+  return Math.max(.3, r.health / 100 * (1 - r.water * .65));
+}
 export const SYSTEM_ROOM: Readonly<Record<System, number>> = { cannons: 0, ward: 1, sails: 2, pumps: 3 };
 /** The trait that speeds a system up when its owner is on station; Sails and Bilge pumps have none. */
 export const SPECIALIST: Readonly<Partial<Record<System, { trait: Trait; boost: number }>>> = { cannons: { trait: 'Gunner', boost: 1.25 }, ward: { trait: 'Witch-touched', boost: 1.5 } };
@@ -153,17 +185,19 @@ export function systemOutput(c: Combat, ship: Ship, system: System, dt = 1, figh
 }
 /** The home pirate bracing one of the player's rooms: conscious, standing still and not in a fight. */
 export function bracingPirate(c: Combat, room: number): Pirate | null {
+  if (!isInterior(room)) return null;
   return occupants(c, 'player', room).find(p => p.faction === 'player' && p.health > 0 && stationary(p) && !engaged(c, p)) ?? null;
 }
 export interface Broadside { room: number; seconds: number; held: boolean; bracer: Pirate | null }
 /** The enemy's committed shot, or null. `held` means the guns are stalled, so the shot waits; `seconds` is then Infinity. */
 export function incomingBroadside(c: Combat): Broadside | null {
   const room = c.incoming ?? null;
-  if (c.result || room === null) return null;
+  if (c.result || room === null || !isInterior(room)) return null;
   const rate = systemOutput(c, c.enemy, 'cannons').amount;
   return { room, seconds: rate > 0 ? (1 - c.enemy.charge) / rate : Infinity, held: rate <= 0, bracer: bracingPirate(c, room) };
 }
 export function impact(c: Combat, defender: Ship, roomIndex: number, damage: number, fromEnemy: boolean, roomMultiplier = 2) {
+  if (!isInterior(roomIndex)) return;
   let kind: Effect['kind'] = 'hit', bracer: Pirate | null = null;
   const ship = shipId(c, defender), attacker = ship === 'player' ? 'enemy' : 'player';
   emitCue(c, { kind: 'cannon', ship: attacker, room: roomIndex });
@@ -214,8 +248,13 @@ function systems(c: Combat, ship: Ship, dt: number, enemy: boolean, fighting: Se
 function crewWork(c: Combat, dt: number, fightingCrew: Set<Pirate>) {
   for (const p of [...c.player.crew, ...c.enemy.crew]) {
     if (p.health <= 0 || p.transit?.phase === 'crossing') continue;
-    const r = c[p.shipId].rooms[p.room];
     const fighting = fightingCrew.has(p);
+    if (isDeck(p.room)) {
+      // No room machinery, fire or flood on the open deck. Melee still applies.
+      if (!fighting) p.health = Math.min(100, p.health + REST_RATE * dt);
+      continue;
+    }
+    const r = c[p.shipId].rooms[p.room];
     const rate = moraleRate(p) * (1 - r.water * .55);
     if (stationary(p) && !fighting && p.shipId === p.faction) {
       const repair = dt * rate * (p.trait === 'Mender' ? 1.8 : 1) * (p.faction === 'player' ? c.modifiers.damageControlMultiplier : 1);

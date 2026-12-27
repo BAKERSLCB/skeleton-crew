@@ -1,26 +1,29 @@
 import { seeded, type Pirate } from './combat';
+import { ensureRecords } from './crew-memory';
+import { crewCapacity, VOYAGE_CAPACITY } from './roster';
 import { nodeAt } from './chart';
 import type { RunState, CommandResult } from './contracts';
 import { CHARMS, WEAPONS, type CharmId } from './equipment';
 
-export const PORT = { repairPrice: 15, repairHull: 30, recruitPrice: 40, chainshotPrice: 45, knotPrice: 25, witchglassPrice: 30, capacity: 5, charmSlots: 2, recruitHealth: 100, recruitMorale: 75, recruitRoom: 5 } as const;
+export const PORT = { repairPrice: 15, repairHull: 30, recruitPrice: 40, chainshotPrice: 45, knotPrice: 25, witchglassPrice: 30, capacity: VOYAGE_CAPACITY, charmSlots: 2, recruitHealth: 100, recruitMorale: 75, recruitRoom: 5 } as const;
 export type ItemId = 'repair' | 'recruit-gunner' | 'recruit-mender' | 'chainshot' | CharmId;
 export interface PortItem { id: ItemId; name: string; price: number; description: string; recruit?: Pirate }
 export interface PortStock { seed: number; nodeId: string; items: PortItem[]; sold: ItemId[] }
 export type PurchaseQuote = { ok: false; reason: string } | { ok: true; item: PortItem; price: number; effect: string; hullGain: number };
+const recruitId = (seed: number, nodeId: string, trait: Pirate['trait']) => `recruit:${seed}:${nodeId}:${trait}`;
 function nameSeed(seed: number, nodeId: string) {
   let hash = seed | 0;
   for (const char of nodeId) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
   return hash >>> 0;
 }
-export function createPortStock(seed: number, nodeId: string): PortStock {
+export function createPortStock(seed: number, nodeId: string, expanded = false): PortStock {
   const rng = seeded(nameSeed(seed, nodeId));
   const names = [['Flint', 'Ash', 'Reef', 'Pike'], ['Mara', 'Wren', 'Tansy', 'Briar']];
   const recruits: PortItem[] = (['Gunner', 'Mender'] as const).map((trait, i) => {
     const name = names[i][Math.floor(rng() * names[i].length)];
     return { id: i === 0 ? 'recruit-gunner' : 'recruit-mender', name: `Recruit ${name}`, price: PORT.recruitPrice,
-      description: `${trait} · 100 HP / 75 morale. Joins your crew in home Quarters. Counts toward the five-pirate limit, including incapacitated crew.`,
-      recruit: { id: `recruit:${seed}:${nodeId}:${trait}`, faction: 'player', shipId: 'player', transit: null, name, trait, room: PORT.recruitRoom, destination: PORT.recruitRoom, travel: 0, health: PORT.recruitHealth, morale: PORT.recruitMorale } };
+      description: `${trait} · 100 HP / 75 morale. Joins your crew in home Quarters. Counts toward the ${crewCapacity({ expanded })}-pirate limit, including incapacitated crew.`,
+      recruit: { id: recruitId(seed, nodeId, trait), faction: 'player', shipId: 'player', transit: null, name, trait, room: PORT.recruitRoom, destination: PORT.recruitRoom, travel: 0, health: PORT.recruitHealth, morale: PORT.recruitMorale } };
   });
   return { seed, nodeId, sold: [], items: [
     { id: 'repair', name: 'Oak & pitch', price: PORT.repairPrice, description: 'Repair up to 30 hull, capped at maximum hull. Fixed price of 15 gold, including partial repairs. Unlimited stock.' },
@@ -40,15 +43,17 @@ export function quotePurchase(run: RunState, value: unknown, itemId: string): Pu
   if (value.sold.includes(item.id)) return { ok: false, reason: 'Sold out' };
   const hullGain = item.id === 'repair' ? Math.min(PORT.repairHull, Math.max(0, run.player.maxHull - run.player.hull)) : 0;
   if (item.id === 'repair' && hullGain <= 0) return { ok: false, reason: 'Hull full' };
-  if (item.recruit && run.player.crew.length >= PORT.capacity) return { ok: false, reason: 'Crew full' };
+  const capacity = crewCapacity(run.player);
+  if (item.recruit && run.player.crew.length >= capacity) return { ok: false, reason: 'Crew full' };
   if (item.recruit && run.player.crew.some(p => p.id === item.recruit!.id)) return { ok: false, reason: 'Already recruited' };
+  if (item.recruit && item.recruit.id !== recruitId(run.seed, run.currentNode, item.recruit.trait)) return { ok: false, reason: 'Recruit unavailable' };
   if (item.id === 'chainshot' && run.equipment.weapon === 'chainshot') return { ok: false, reason: 'Already owned' };
   if (item.id === 'shipwrights-knot' || item.id === 'witchglass') {
     if (run.equipment.charms.includes(item.id)) return { ok: false, reason: 'Already owned' };
     if (run.equipment.charms.length >= PORT.charmSlots) return { ok: false, reason: 'Charm slots full' };
   }
   if (run.gold < item.price) return { ok: false, reason: `Need ${item.price - run.gold} more gold` };
-  const effect = item.id === 'repair' ? `+${Math.round(hullGain * 10) / 10} hull (${Math.ceil(run.player.hull)} → ${Math.ceil(run.player.hull + hullGain)}/${run.player.maxHull}). Fixed price: ${item.price} gold.` : item.recruit ? `${item.recruit.name} joins as ${item.recruit.trait}. Crew ${run.player.crew.length} → ${run.player.crew.length + 1}/${PORT.capacity}.` : item.id === 'chainshot' ? 'Equip Chainshot in place of Roundshot.' : `Equip ${item.name}. Charm slots ${run.equipment.charms.length + 1}/2.`;
+  const effect = item.id === 'repair' ? `+${Math.round(hullGain * 10) / 10} hull (${Math.ceil(run.player.hull)} → ${Math.ceil(run.player.hull + hullGain)}/${run.player.maxHull}). Fixed price: ${item.price} gold.` : item.recruit ? `${item.recruit.name} joins as ${item.recruit.trait}. Crew ${run.player.crew.length} → ${run.player.crew.length + 1}/${capacity}.` : item.id === 'chainshot' ? 'Equip Chainshot in place of Roundshot.' : `Equip ${item.name}. Charm slots ${run.equipment.charms.length + 1}/2.`;
   return { ok: true, item, price: item.price, effect, hullGain };
 }
 export function purchase(run: RunState, value: unknown, itemId: string): CommandResult {
@@ -58,7 +63,7 @@ export function purchase(run: RunState, value: unknown, itemId: string): Command
   // Revalidation above is synchronous: debit, benefit and discrete stock commit together.
   run.gold -= quote.price;
   if (item.id === 'repair') run.player.hull += quote.hullGain;
-  else if (item.recruit) run.player.crew.push({ ...item.recruit });
+  else if (item.recruit) { run.player.crew.push({ ...item.recruit }); ensureRecords(run); }
   else if (item.id === 'chainshot') run.equipment.weapon = 'chainshot';
   else run.equipment.charms.push(item.id as CharmId);
   if (item.id !== 'repair') stock.sold.push(item.id);

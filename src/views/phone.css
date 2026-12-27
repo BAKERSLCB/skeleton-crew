@@ -224,3 +224,14 @@ button{background:#12243a;color:var(--cream);border-color:#24405a;letter-spacing
  #enemy .title,#player .title{font-size:10px}
  .ship b,.ship strong{font-size:10px}
 }
+#all-crew { color: var(--gold); max-width: 78px; min-width: 44px; }
+#roster button { flex-direction: row; align-items: center; justify-content: flex-start; gap: 9px; white-space: normal; line-height: 1.35; padding-block: 7px; }
+#roster span:first-child { flex-shrink: 0; }
+.samples { display: flex; align-items: center; gap: 6px; margin: 8px 14px; flex-wrap: wrap; }
+.samples b { flex-basis: 100%; }
+.samples a { color: var(--gold); padding: 0 8px; line-height: 44px; }
+@media (min-width: 612px) and (max-width: 920px) {
+  .many:not(:has(#all-crew)):has(:nth-child(4):last-child) .face { display: block; height: min(4.5vw, 37px); }
+  .many .job { font-size: 12px; }
+}
+#toggle { white-space: nowrap; font-size: clamp(11px, 1.6vw, 16px); }

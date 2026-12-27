@@ -3,9 +3,10 @@ import { popupMotion, progress, shakeOffset, type Burst, type Popup, type VfxSta
 
 import { BOARDING, allCrew, occupants, type ShipId } from './boarding';
 import { drawFlameArt, drawSeaArt, drawShipArt } from './battle-art';
-import { aimThreshold, clamp, healingRate, incomingBroadside, ROOM_NAMES, SICK_BAY, type Combat, type Effect, type Pirate, type Room } from './combat';
+import { stationWorker, aimThreshold, clamp, healingRate, incomingBroadside, ROOM_NAMES, SICK_BAY, type Combat, type Effect, type Pirate, type Room } from './combat';
 import { arrivalSeconds, walking } from './movement';
-import { crewColor, drawCrew, type CrewArt } from './render-crew';
+import { isDeck, LOCATION_NAMES } from './locations';
+import { roomIndex, crewColor, drawCrew, type CrewArt } from './render-crew';
 import { playerThreats, threatBadge, type Threat } from './threats';
 
 export { colors } from './render-crew';
@@ -288,11 +289,28 @@ function roomStatus(ctx: Context, c: Combat, b: Box, selected: Pirate | undefine
   const ordered = selected && (selected.transit?.destinationShip ?? selected.shipId) === ship
     && (selected.transit?.destinationRoom ?? selected.destination) === b.index;
   const right = b.x + b.w - 5, floor = b.y + b.h;
-  if (targeted || ordered || (b.enemy && aim)) {
+  if (targeted || ordered || (b.enemy && aim && !isDeck(b.index))) {
     ctx.strokeStyle = targeted ? '#ffd077' : ordered ? crewColor(c, selected!) : '#9aceb5';
     ctx.lineWidth = targeted || ordered ? 2 : 1; ctx.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
   }
   const size = labels ? clamp(Math.round(b.w / 11), 12, 17) : compact ? 10 : 11;
+  if (isDeck(b.index)) {
+    const worker = stationWorker(c, ship, b.index);
+    const eta = ordered && walking(selected!) ? arrivalSeconds(c[ship].rooms, selected!).toFixed(1) + 's' : '';
+    const hostile = !worker && occupants(c, ship, b.index).some(p => p.health > 0 && p.faction !== ship);
+    const status = worker?.name ?? (hostile ? 'Contested' : 'Open');
+    const note = eta || (b.w > 113 ? status : worker ? '◆' : hostile ? '!' : '◇');
+    const label = LOCATION_NAMES[b.index] + ' · ' + note + (hidden ? ' +' + hidden : '');
+    ctx.font = 'bold ' + size + 'px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#07182ce6';
+    const width = Math.min(b.w - 4, ctx.measureText(label).width + 11);
+    // Keep the station tag on the opposite side to the helmsman's face.
+    const x = b.enemy ? b.x + 2 : right + 3 - width;
+    ctx.fillRect(x, b.y + 1, width, size + 6);
+    lettering(ctx, label, x + 5, b.y + size + 2, worker ? '#a8f1dc' : '#ffe8b4', b.w - 13);
+    return;
+  }
   let labelRight = right;
   if (targeted) {
     ctx.lineWidth = 1.6; ctx.strokeStyle = '#ffd077';
@@ -486,12 +504,12 @@ export function drawBattle(canvas: HTMLCanvasElement, c: Combat, selected: numbe
   if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
     canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
   }
-  const boxes = (options.layout ?? layoutRooms)(w, h), ships = [boxes.slice(0, 6), boxes.slice(6)];
+  const boxes = (options.layout ?? layoutRooms)(w, h), ships = [boxes.slice(0, 6), boxes.slice(6, 12)];
   let ctx: Context | null;
   try { ctx = canvas.getContext('2d'); } catch { ctx = null; }
   if (!ctx || typeof ctx.setTransform !== 'function') {
     for (const p of c.player.crew) {
-      if (p.shipId === 'player' && !p.transit && p.health > 0) boxes[p.room].crewTargets.push({ id: p.id, x: 0, y: 0 });
+      if (p.shipId === 'player' && !p.transit && p.health > 0) boxes[roomIndex('player', p.room)]?.crewTargets.push({ id: p.id, x: 0, y: 0 });
     }
     return boxes;
   }
@@ -503,7 +521,7 @@ export function drawBattle(canvas: HTMLCanvasElement, c: Combat, selected: numbe
 
   const reduced = !!options.reducedMotion, vfx = options.vfx;
   const ids = options.identities ?? { player: 'wayward', enemy: c.ghost ? 'pale-sovereign' : 'black-fin' };
-  const box = (ship: ShipId, room: number) => boxes[(ship === 'enemy' ? 6 : 0) + room];
+  const box = (ship: ShipId, room: number) => boxes[roomIndex(ship, room)];
   if (options.paintField) options.paintField(ctx, boxes);
   else {
     if (!drawSeaArt(ctx, w, h, waterline)) fallbackSea(ctx, w, h, waterline, clock);
@@ -523,6 +541,7 @@ export function drawBattle(canvas: HTMLCanvasElement, c: Combat, selected: numbe
   }
   for (const b of boxes) {
     const ship = b.enemy ? 'enemy' : 'player';
+    if (isDeck(b.index)) continue;
     drawHazards(ctx, b, c[ship].rooms[b.index], c.boarding.capture[ship][b.index].captured, clock);
   }
   const hidden = drawCrew(ctx, c, boxes, selectedPirate, clock, options.marks, reduced, options.crewArt);

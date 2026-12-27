@@ -1,8 +1,10 @@
+import { DECK_STATIONS } from '../locations';
+import { clothState } from '../decks/weather-deck';
 import { describe, expect, it } from 'vitest';
 import { planRoute } from '../movement';
 import { Duel } from './battle';
 import { anchorBay } from './ink';
-import { Lens, layout } from './lens';
+import { Lens, layout, touchArea } from './lens';
 
 describe('Ink ship anchors', () => {
   it.each([[667, 190], [844, 244], [390, 581]])(
@@ -43,4 +45,30 @@ describe('Ink ship anchors', () => {
       }
     },
   );
+});
+
+describe('open deck projection', () => {
+  it.each([[844,244], [667,192], [568,144], [320,175], [390,581]])(
+    'fits the six hatches and keeps 18 Sea targets at %i × %i', (w,h) => {
+      const lens = new Lens();
+      lens.resize(w,h,w < 535);
+      const sea = layout('sea',w,h,lens,0,true);
+      expect(sea).toHaveLength(18);
+      for (const b of sea) expect(touchArea(b,w,h)).not.toBeNull();
+      for (const side of ['player','enemy'] as const) {
+        const bays = layout(side,w,h,lens,0,true).filter(b => b.enemy === (side === 'enemy'));
+        bays.forEach(anchorBay);
+        for (const {id,below} of DECK_STATIONS) {
+          expect(bays[id].x).toBeCloseTo(bays[below].x);
+          expect(bays[id].ladder).toBe(bays[below].ladder);
+          expect(bays[id].feetY! + bays[id].h + 3).toBeCloseTo(bays[below].feetY!);
+          if (lens.h >= 141) expect(touchArea(bays[id],w,lens.h)).not.toBeNull();
+        }
+      }
+    },
+  );
+  it('keeps sail loss visible until a repair has restored some canvas', () => {
+    expect([clothState(100,false), clothState(41,false), clothState(0,true), clothState(1,true)])
+      .toEqual(['sound','torn','lost','patched']);
+  });
 });

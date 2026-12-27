@@ -1,4 +1,5 @@
 import { clamp, makeShip, type Combat } from './combat';
+import { makeExpandedShip } from './roster';
 import { generateChart, nodeAt, START } from './chart';
 import type { FeatureAdapters, RunState } from './contracts';
 import { createCrewMemory, createMutinyState, ensureRecords, recordBattle, recordEncounter, recordFogContact, recordLowMorale, type BattleLedger } from './crew-memory';
@@ -6,11 +7,15 @@ import { encounterAnswers, hullAfter } from './encounters';
 export const FOG = { initialFront: -2, damage: 30, fatalContacts: 2 } as const;
 export const REWARDS = { battle: 35, boss: 65, morale: 8 } as const;
 export { encounters } from './encounters';
-function baseRun(seed: number): RunState {
-  return { seed, player: makeShip(), gold: 25, equipment: { weapon: 'roundshot', charms: [] }, chart: generateChart(seed), currentNode: START, activeVisit: null, clearedNodeIds: [START], journal: [], terminalOutcome: null, terminalReason: '', fogFront: FOG.initialFront, fogContacts: 0, screen: 'map', arrival: 0, pendingTransition: false, tutorial: { aim: false, hook: false }, memory: createCrewMemory(), mutiny: createMutinyState() };
+function baseRun(seed: number, player = makeShip()): RunState {
+  return { seed, player, gold: 25, equipment: { weapon: 'roundshot', charms: [] }, chart: generateChart(seed), currentNode: START, activeVisit: null, clearedNodeIds: [START], journal: [], terminalOutcome: null, terminalReason: '', fogFront: FOG.initialFront, fogContacts: 0, screen: 'map', arrival: 0, pendingTransition: false, tutorial: { aim: false, hook: false }, memory: createCrewMemory(), mutiny: createMutinyState() };
 }
 export function createRun(seed: number): RunState {
   const run = baseRun(seed); ensureRecords(run); return run;
+}
+/** Opt-in playtest only. Hydration restores the recorded roster verbatim. */
+export function createExpandedRun(seed: number, count = 4): RunState {
+  const run = baseRun(seed, makeExpandedShip(count)); ensureRecords(run); return run;
 }
 /** Stable per-visit battle seed (FNV-1a of the run seed and visit ID). */
 export function visitSeed(seed: number, visitId: string): number {
@@ -86,6 +91,6 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
 }
 export function initializePort(run: RunState, features: FeatureAdapters): boolean {
   if (run.screen !== 'port' || !run.activeVisit || !features.port) return false;
-  if (run.activeVisit.stock === undefined) run.activeVisit.stock = features.port.createPortStock(run.seed, run.currentNode);
+  if (run.activeVisit.stock === undefined) run.activeVisit.stock = features.port.createPortStock(run.seed, run.currentNode, run.player.expanded);
   return true;
 }

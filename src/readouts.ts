@@ -7,6 +7,7 @@ import { healingRate, moraleRate, ROOM_NAMES, SICK_BAY, sickBayStop, SPECIALIST,
 import { engaged, stationary, type ShipId } from './boarding';
 import { UPKEEP } from './enemy-crew';
 import { roomDistance } from './movement';
+import { LOCATION_NAMES } from './locations';
 
 export interface Readout {
   /** The effective value, such as "12.8s" or "4.5%"; "OFF" when the system does nothing. */
@@ -161,7 +162,7 @@ export function healingText(c: Combat, p: Pirate): string | null {
  */
 export function sickBayAdvice(c: Combat, p: Pirate): { text: string; able: boolean } | null {
   if (c.result || p.health <= 0 || p.health >= UPKEEP.hurt || p.shipId !== 'player' || p.transit || !stationary(p) || p.room === SICK_BAY.room) return null;
-  const stop = sickBayStop(c), room = ROOM_NAMES[p.room], hurt = `${p.name} is badly hurt (${Math.ceil(p.health)} health)`;
+  const stop = sickBayStop(c), room = LOCATION_NAMES[p.room], hurt = `${p.name} is badly hurt (${Math.ceil(p.health)} health)`;
   if (stop) return { able: false, text: `${hurt} in ${room}, but Quarters cannot heal them while it is ${STOPPED[stop]}.` };
   const alone = engaged(c, p) && !c.player.crew.some(q => q !== p && q.health > 0 && q.shipId === 'player' && q.room === p.room && stationary(q));
   return { able: true, text: `${hurt} → tap Quarters to heal them, ${perSecond(SICK_BAY.rate * moraleRate(p))}.${alone ? ` That leaves ${room} undefended.` : ''}` };

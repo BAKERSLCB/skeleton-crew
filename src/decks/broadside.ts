@@ -18,7 +18,13 @@ import {
   red,
   random,
 } from './palette';
-import { box, fixture, hand, keg, lamp, skull } from './props';
+import { box, fixture, hand, lamp } from './props';
+import { stationWorker, type Combat } from '../combat';
+import { HELM } from '../locations';
+import { gallery, hatches, prow, type CanvasState } from './weather-deck';
+import { drill, interiorState } from './interior-state';
+import { powderRack, reliquary, rigging, sailLoft, wardLight } from './gun-deck';
+import { cargoLash, infirmary, pumpHouse, pumpStroke, quarters, stores } from './hold';
 export const W = 450,
   H = 220;
 // All anchors are local to an unmirrored working bay. Both hulls and the drill
@@ -27,9 +33,15 @@ export const GUN = { x: 8, y: 25, scale: 0.36 };
 export const FEET_Y = GUN.y + FLOOR * GUN.scale;
 export const LADDER_X = 72;
 export const center = (i: number) => ({ x: ((i % 3) + 0.5) * W, y: (Math.floor(i / 3) - 0.5) * H });
-export function hull(c: Ctx, foe: boolean) {
-  const { group, pop, dot, fill, seg, path, shade, line } = brushes(c),
-    rand = random(550);
+export function hull(c: Ctx, foe: boolean, expanded = false, state: CanvasState = 'sound') {
+  spars(c, foe, state);
+  planking(c, foe);
+  cabins(c, foe);
+  if (expanded) hatches(c, W, H, LADDER_X, FEET_Y);
+}
+
+export function spars(c: Ctx, foe: boolean, state: CanvasState) {
+  const { group, pop, dot, fill, seg, path, line } = brushes(c);
   const main = foe ? rust : sea,
     lit = foe ? red : teal,
     cloth = foe ? navy : paper;
@@ -57,13 +69,38 @@ export function hull(c: Ctx, foe: boolean) {
     group(0, y, 0, k);
     dot(0, 0, 18, black);
     dot(0, -3, 12, gold);
-    for (const [dy, f] of [
+    if (foe) {
+      // One raked fin per mast. Negative space above the yard is as important
+      // as the painted slash when both vessels are only 170px across.
+      seg(-294, 100, 378, 525, black, 20);
+      seg(-291, 102, 370, 517, oak, 8);
+      if (state === 'lost') {
+        path('M-282 108L362 517 220 448 216 485 121 383 88 422 60 354 -92 260 -131 299Z',navy,black,8);
+      } else {
+        path('M-291 97Q-34 186 391 541Q119 432 -208 523Q-131 334 -291 97Z', deep,black,10);
+        fill('M-273 122Q-49 291 80 382L-156 441Q-167 285 -273 122Z',navy);
+        line('M-268 114Q-52 198 357 516M-202 507Q-127 316 -271 127',paper,5);
+        fill('M-182 304L-77 332 -125 292 125 414 76 380 343 516 14 405 48 437 -161 361Z',red);
+        fill('M-165 311L-49 348 -104 347Z','#ff9b4f');
+        if (state === 'torn') {
+          fill('M-74 496L-118 391 -53 459 -31 406 4 478Z M55 330L138 371 86 361 97 392Z',black);
+          line('M-115 396L-44 467 -29 423',rust,5);
+        }
+        if (state === 'patched') patch(c, -71, 403);
+      }
+    } else for (const [dy, f] of [
       [105, 0.75],
       [300, 1.04],
     ]) {
       group(0, dy, -0.045, f);
       seg(-312, 0, 329, 0, black, 24);
       seg(-310, -5, 324, -5, wood, 8);
+      if (state === 'lost') {
+        path('M-277 5H262L238 138 209 58 151 83 131 45 83 62 -23 36 -81 78 -99 50 -237 135Z', cloth, black, 9);
+        fill('M151 13H205L191 45 153 61Z', main);
+        pop();
+        continue;
+      }
       path('M-277 5Q-287 138 -350 246Q-136 197 -68 240Q124 277 304 220Q244 145 262 4Z', cloth, black, 9);
       fill(
         'M-279 10Q-271 134 -316 219L-282 211 -257 168 -259 203Q-161 193 -70 223L83 235Q229 232 282 217Q162 266 -57 237Q-155 202 -340 237Z',
@@ -76,19 +113,24 @@ export function hull(c: Ctx, foe: boolean) {
       fill('M-269 12L243 10 128 26 -141 31Z', foe ? slate : '#fab855');
       for (let i = 0; i < 15; i++) seg(-250 + i * 35, -9, -251 + i * 35, 17, black, 4);
       if (x === 675 && dy === 300) {
-        if (foe) skull(c, -9, 134, 1.68);
-        else {
-          group(-10, 132, -0.06, 1.14);
-          dot(0, -61, 20, navy);
-          dot(0, -61, 9, paper);
-          fill(
-            'M-9 -50H9L11 -24H36V-11H12L14 50Q47 48 65 24L48 23 87 -3 86 45 73 33Q48 64 0 84Q-50 62 -73 33L-87 45 -87 -3 -48 23 -65 24Q-44 49 -14 50L-12 -11H-36V-24H-10Z',
-            navy,
-          );
-          gleam(c, 0, 18, 15, teal);
-          pop();
-        }
+        group(-10, 132, -0.06, 1.14);
+        dot(0, -61, 20, navy);
+        dot(0, -61, 9, paper);
+        fill(
+          'M-9 -50H9L11 -24H36V-11H12L14 50Q47 48 65 24L48 23 87 -3 86 45 73 33Q48 64 0 84Q-50 62 -73 33L-87 45 -87 -3 -48 23 -65 24Q-44 49 -14 50L-12 -11H-36V-24H-10Z',
+          navy,
+        );
+        gleam(c, 0, 18, 15, teal);
+        pop();
       }
+      for (const x of [-152,-115,111,145]) {
+        line('M'+x+' 22q-13 116 '+ (x < 0 ? -42 : 9)+' 171', '#8d4b2c4d', 3);
+      }
+      if (state === 'torn') {
+        fill('M-238 215L-186 92 -179 169 -134 119 -145 214Z M92 90L123 69 152 126Z',deep);
+        line('M-216 198L-188 124 -186 173',wood,5);
+      }
+      if (state === 'patched') patch(c,-153,147);
       pop();
     }
     path('M-78 75H79L57 127H-54Z', wood, black, 8);
@@ -97,6 +139,21 @@ export function hull(c: Ctx, foe: boolean) {
     pop();
     pop();
   }
+  c.restore();
+}
+
+function patch(c: Ctx, x: number, y: number) {
+  const { group, path, seg, pop } = brushes(c);
+  group(x, y, -.18);
+  path('M-44 -49H46V47H-42Z',wood,black,5);
+  for (const a of [-1,1]) for (let i = -34; i <= 34; i += 14) seg(i, 38*a, i+5, 53*a, paper, 5);
+  pop();
+}
+
+export function planking(c: Ctx, foe: boolean) {
+  const { group, pop, dot, seg, path, line } = brushes(c);
+  const main = foe ? rust : sea, lit = foe ? red : teal;
+  c.save();
   // Gold strakes follow the stern and taper to a narrow keel.
   line('M1222 6L1572 -157', black, 32);
   line('M1222 6L1572 -157', wood, 17);
@@ -159,12 +216,7 @@ export function hull(c: Ctx, foe: boolean) {
     dot(x, y, 15, navy);
     dot(x - 4, y - 6, 5, teal);
   }
-  group(1453, 5, 0.24);
-  path('M-45 80L-24 -26 -66 -99 -3 -65 28 -125 38 -84 94 -84 68 -44 111 -12 58 8 31 0Z', gold, black, 9);
-  fill('M-38 55L-9 -31 -40 -74 5 -50 25 -92 28 -63 69 -72 54 -49 25 -16 63 -26 80 -14 35 -10Z', rust);
-  dot(25, -42, 11, black);
-  dot(28, -43, 5, paper);
-  pop();
+  prow(c, foe);
   // Rails behind the open, continuous weather deck.
   for (let x = -180; x < 1420; x += 57) {
     seg(x, 2, x, -87, black, 16);
@@ -175,54 +227,61 @@ export function hull(c: Ctx, foe: boolean) {
     seg(-202, y, 1434, y, black, 18);
     seg(-203, y - 3, 1437, y - 3, y === -79 ? gold : main, 7);
   }
-  for (let x of [-157, 1380]) {
+  for (let x of [1380]) {
     seg(x, 5, x, -163, black, 16);
     seg(x, -154, x + 46, -154, black, 12);
     lamp(c, x + 42, -131, 1.15);
   }
+  gallery(c, foe);
+  for (let j = 0; j < 17; j++) {
+    dot(68 + 76 * j, 481, 10, black);
+    dot(68 + 76 * j, 481, 5, j % 2 ? gold : lit);
+  }
+  c.restore();
+}
+
+export function cabins(c: Ctx, foe: boolean) {
+  const { group, pop, dot, fill, seg, path, shade, line } = brushes(c);
+  const rand = random(550), main = foe ? rust : sea, lit = foe ? red : teal;
+  c.save();
+  // Back walls, lantern light and fixed tools are cached in the hull sprite.
+  // Leave x=40…102 for both hatch openings and y=181…205 for passing boots.
+  const wash = ['#704032', '#125365', '#774334', '#603747', '#6b3935', '#174d60'];
   for (let i = 3; i < 9; i++) {
     const { x, y } = center(i);
-    group(x, y + H / 2);
-    c.fillStyle = shade(
-      -H,
-      0,
-      i === 4 ? '#094355' : deep,
-      i === 4 ? '#0c777a' : i === 8 ? '#185168' : '#643333',
-      deep,
-    );
-    c.fillRect(-W / 2, -H, W, H);
-    for (let j = 0; j < 6; j++) {
-      seg(-W / 2, -j * 39 - 3, W / 2, -j * 39 - 3, '#080d22a1', 5);
+    group(x - W / 2, y - H / 2);
+    c.fillStyle = shade(8, 192, deep, wash[i - 3], deep);
+    c.fillRect(0, 0, W, H);
+    for (let j = 0; j < 5; j++) {
+      const plank = j * 34 + 26;
+      seg(0, plank, W, plank, '#080d2277', 4);
       for (let l = 0; l < 5; l++) {
-        let u = rand() * 350 - 212,
-          v = -j * 39 - 14 - rand() * 22;
-        seg(u, v, u + rand() * 61, v, '#ffc2632b', 3);
+        const u = rand() * 365 + 12, v = plank + 7 + rand() * 17;
+        seg(u, v, u + rand() * 54, v, '#ffc26323', 3);
       }
     }
-    for (let d of [-1, 1]) {
-      group(0, 0, 0, d, 1);
-      path('M87 -212L208 -103 219 -113 219 -210Z', oak, black, 7);
-      line('M145 -201L208 -144', wood, 6);
-      dot(187, -185, 6, gold);
-      // Keep the lower hatch clear of the porthole.
-      if (i >= 6 && d === -1) {
-        pop();
-        continue;
-      }
-      const px = i === 5 ? 140 : 127;
-      dot(px, -120, 38, black);
-      dot(px, -120, 33, wood);
-      dot(px, -120, 26, navy);
-      dot(px, -120, 21, i > 5 ? sea : teal);
-      seg(px - 15, -113, px + 14, -125, mist, 4);
-      seg(px - 21, -120, px + 21, -120, black, 4);
-      seg(px, -141, px, -99, black, 4);
+    for (const d of [-1, 1]) {
+      group(d === 1 ? 0 : W, 0, 0, d, 1);
+      path('M8 9H99L8 91Z', oak, black, 7);
+      line('M11 69L68 19', wood, 6);
+      dot(30, 30, 5, gold);
       pop();
     }
-    for (let j = 0; j < 3; j++) seg(-219, -34 + j * 10, 217, -34 + j * 10, j === 0 ? wood : oak, 9);
-    lamp(c, i >= 6 ? 174 : -174, -160, 0.84);
-    if (i === 3 || i === 6) box(c, 164, -24, 0.85);
-    if (i === 8) keg(c, 154, -25, 1.2);
+    if (i === 3 || i === 7) {
+      seg(390, 12, 390, 50, black, 5);
+      lamp(c, 390, 55, .73);
+    }
+    seg(0, 184, W, 184, black, 16);
+    seg(0, 190, W, 190, wood, 16);
+    seg(0, 202, W, 202, oak, 12);
+    seg(0, 197, W, 197, '#482536', 3);
+    for (let j = 0; j < 5; j++) seg(36 + j * 91, 183, 30 + j * 91, 197, oak, 4);
+    if (i === 3) sailLoft(c, foe);
+    if (i === 4) reliquary(c);
+    if (i === 5) powderRack(c);
+    if (i === 6) quarters(c, foe);
+    if (i === 7) stores(c);
+    if (i === 8) pumpHouse(c);
     pop();
   }
   // Two open passageways per working deck, with solid outer hull posts.
@@ -256,8 +315,7 @@ export function hull(c: Ctx, foe: boolean) {
     seg(0, v + 6, 1351, v + 6, main, 4);
     for (let i = 0; i < 16; i++) dot(14 + i * 88, v, 3, gold);
   }
-  // Each vertical route connects the hold to the gun deck. The open deck
-  // is scenery, so no ladder continues above the gun deck.
+  // The upper three ladders are independently fitted with the hatches.
   for (let col = 0; col < 3; col++) {
     group(col * W + LADDER_X, FEET_Y);
     seg(-30, 12, 30, 12, black, 31);
@@ -272,17 +330,11 @@ export function hull(c: Ctx, foe: boolean) {
     }
     pop();
   }
-  keg(c, 30, -15, 0.96);
-  box(c, 581, -16, 0.92);
-  keg(c, 1010, -11, 1.1);
-  for (let j = 0; j < 17; j++) {
-    dot(68 + 76 * j, 481, 10, black);
-    dot(68 + 76 * j, 481, 5, j % 2 ? gold : lit);
-  }
+  box(c, 858, -16, 0.83);
   c.restore();
 }
 
-export function crewAndSea(c: Ctx, foe: boolean, t: number, shot: number, quiet: boolean, live?: {hideCrew:boolean; gun?:(c:Ctx)=>void}) {
+export function crewAndSea(c: Ctx, foe: boolean, t: number, shot: number, quiet: boolean, live?: { hideCrew: boolean; combat?: Combat; gun?: (c: Ctx) => void }) {
   const { group, pop, path, fill, seg } = brushes(c);
   for (const [x, y, k] of [
     [195, -595, 0.65],
@@ -311,6 +363,7 @@ export function crewAndSea(c: Ctx, foe: boolean, t: number, shot: number, quiet:
     fill('M-9 8L-106 ' + (1 + a) + ' -147 6 -220 ' + (-15 + b) + ' -158 17Z', gold);
     pop();
   }
+  const rooms = live?.combat ? interiorState(live.combat, foe ? 'enemy' : 'player') : drill;
   for (let i = 0; i < 9; i++) {
     const { x, y } = center(i);
     group(x, y - H / 2 + (i < 3 ? H - 12 : FEET_Y));
@@ -319,12 +372,23 @@ export function crewAndSea(c: Ctx, foe: boolean, t: number, shot: number, quiet:
       if (live?.gun) live.gun(c);
       else figures(c, shot, quiet);
       pop();
-    } else {
-      group([37, -52, 22, 11, -4, 0, 0, 0, 19][i], 0);
-      fixture(c, i, t);
+    } else if (i < 3) {
+      group([37, -52, 22][i], 0);
+      const onWatch = !live?.combat?.player.expanded || stationWorker(live.combat, foe ? 'enemy' : 'player', HELM + i);
+      fixture(c, i, onWatch ? t : 0);
       pop();
-      if (i === 0) hand(c, -70, 0, 1.07, t, 0, foe);
-      if (i === 1) hand(c, 38, 0, 1.06, t, 1, foe);
+      if (!live?.combat?.player.expanded) {
+        if (i === 0) hand(c, -70, 0, 1.07, t, 0, foe);
+        if (i === 1) hand(c, 38, 0, 1.06, t, 1, foe);
+      }
+    } else {
+      group(-W / 2, -FEET_Y);
+      if (i === 3) rigging(c, t, rooms);
+      if (i === 4) wardLight(c, t, rooms);
+      if (i === 6 && !foe) infirmary(c, t, rooms.sickBay);
+      if (i === 7) cargoLash(c, rooms.cargoDamage);
+      if (i === 8) pumpStroke(c, t, rooms);
+      pop();
       if (!live?.hideCrew && i === 4) hand(c, -114, 0, 0.96, t, 2, foe);
       if (!live?.hideCrew && i === 8) hand(c, 117, 0, -0.97, t, 3, foe);
     }

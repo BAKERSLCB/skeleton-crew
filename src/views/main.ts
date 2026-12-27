@@ -4,13 +4,15 @@ import { gestures } from '../decks/camera';
 import './phone.css';
 import { createAudio, type Sfx } from '../audio';
 import { type Pirate, ROOM_NAMES, SYSTEMS, type System } from '../combat';
-import { postOffer, roomLabel } from '../commands';
+import { postOffer, roomInfo, roomLabel } from '../commands';
 import { CueReader, type CueKind } from '../cues';
 import { assignMarks, emblemSvg, markSvg, pirateMark } from '../identity';
 import { systemReadout } from '../readouts';
 import { drawBattle, type Box } from '../render';
 import { crewColor } from '../render-crew';
 import { VfxState } from '../vfx';
+import { HELM, isDeck } from '../locations';
+import { PLAYTEST_CAPACITY } from '../roster';
 import { Duel, shortNames, type Camera } from './battle';
 import { detail, duty, message, nextShot, threats } from './readouts';
 
@@ -73,8 +75,18 @@ function crewButton(p: Pirate) {
     <i id="${p.id}-life"></i></button>`;
 }
 
+function visibleCards() {
+  const { crew } = duel.combat.player;
+  return duel.expanded ? crew.slice(0, 4) : crew;
+}
+
 function start() {
-  duel = new Duel(new URLSearchParams(location.search).get('crew') === '5');
+  const params = new URLSearchParams(location.search);
+  const expanded = params.has('deck') ? params.get('deck') === '1' : document.documentElement.hasAttribute('data-working-deck');
+  const count = Number(params.get('crew'));
+  duel = new Duel(count === 5, expanded, Number.isInteger(count) && count >= 4 && count <= PLAYTEST_CAPACITY ? count : 4);
+  const crew = duel.combat.player.crew;
+  const cards = visibleCards();
   instance++;
   marks = assignMarks(duel.combat.player.crew);
   vfx = new VfxState();
@@ -99,7 +111,8 @@ function start() {
     </section>
     <footer>
       <button id="aim"><b>${reticle}<span id="aim-verb"></span></b><small id="target"></small><i id="charge"></i></button>
-      <div id="crew" class="row">${duel.combat.player.crew.map(crewButton).join('')}</div>
+      <div id="crew" class="row">${cards.map(crewButton).join('')}
+        ${crew.length > cards.length ? `<button id="all-crew">Crew<small>${crew.length}</small></button>` : ''}</div>
       <div id="actions" class="row">
         <button id="clear"><b id="chosen"></b><small id="where"></small></button>
         <button id="post">Set post<small id="station"></small></button>
@@ -110,8 +123,8 @@ function start() {
       <button id="power">${bolt}Power</button>
       <button id="help" aria-label="Help, crew orders and settings">${book}Help</button>
     </footer>`;
-  for (const p of duel.combat.player.crew) profile($(p.id).querySelector('canvas')!.getContext('2d')!, p.id);
-  $('crew').classList.toggle('many', duel.combat.player.crew.length > 3);
+  for (const p of cards) profile($(p.id).querySelector('canvas')!.getContext('2d')!, p.id);
+  $('crew').classList.toggle('many', crew.length > 3);
   lastTime = performance.now();
   pending = 0;
   lens.stop();
@@ -144,7 +157,7 @@ function paint() {
     vfx,
     marks,
     reducedMotion: reduced,
-    layout: (w, h) => layout(camera, w, h, lens, now),
+    layout: (w, h) => layout(camera, w, h, lens, now, duel.expanded),
     cutawayLabels: shortNames,
     ...field(duel, reduced),
   });
@@ -179,6 +192,7 @@ function paint() {
     const context = duel.roomContext(ship, box.crewTargets[0]?.id ?? null);
     const label = roomLabel(c, context.ui, ship, box.index, context.visible);
     b.setAttribute('aria-label', (box.enemy ? 'Black Fin · ' : 'Wayward · ') + label);
+    if (isDeck(box.index)) b.setAttribute('aria-description', roomInfo(c, ship, box.index));
     const { x, y, width, height } = area;
     b.style.cssText = `left:${x}px;top:${y}px;width:${width}px;height:${height}px`;
     b.classList.toggle('inspect', duel.inspected?.ship === ship && duel.inspected.room === box.index);
@@ -229,7 +243,7 @@ function refresh() {
     `${aiming ? 'Cancel aim' : 'Aim cannons'} · Repeat at ${ROOM_NAMES[c.target]}`,
   );
   $('charge').style.width = 100 * c.player.charge + '%';
-  for (const q of c.player.crew) {
+  for (const q of visibleCards()) {
     put(q.id + '-duty', duty(c, q));
     $(q.id + '-life').style.width = q.health + '%';
     $(q.id).setAttribute('aria-label', detail(c, q));
@@ -275,21 +289,17 @@ function tap(b: HTMLButtonElement, event: MouseEvent) {
     if (b.dataset.deck !== undefined) {
       const deck = Number(b.dataset.deck);
       const person = duel.selected;
-      const selectedRoom =
-        person && person.shipId === duel.camera
-          ? person.room
-          : duel.camera === 'enemy'
-            ? duel.combat.target
-            : undefined;
-      const point = selectedRoom === undefined ? null : place(duel.camera === 'enemy', selectedRoom);
-      lens.jump(
-        deck,
-        point && point.row + 1 === deck
-          ? point.col
-          : lens.scale === lens.fit && deck === 1
-            ? place(duel.camera === 'enemy', 0).col
-            : undefined,
-      );
+      const foe = duel.camera === 'enemy';
+      const selectedRoom = person?.shipId === duel.camera ? person.room : duel.inspected?.room;
+      const point = selectedRoom === undefined ? null : place(foe, selectedRoom);
+      // Centre an inspected or selected post first. At wide aspect ratios
+      // the wheel and midship hatch fit together on the opening deck jump.
+      let column: number | undefined;
+      if (point && point.row + 1 === deck) column = point.col;
+      else if (deck === 0 && duel.expanded && lens.scale === lens.fit && !lens.portrait && lens.w >= 640)
+        column = place(foe, HELM).col;
+      else if (deck === 1 && lens.scale === lens.fit) column = place(foe, foe ? duel.combat.target : 0).col;
+      lens.jump(deck, column);
     } else if (b.id === 'fit') lens.fitShip();
     else lens.zoom(b.id === 'more' ? 1.45 : 1 / 1.45);
     paint();
@@ -305,15 +315,12 @@ function tap(b: HTMLButtonElement, event: MouseEvent) {
     const closest = [...box.crewTargets].sort((a, b) => distance(a) - distance(b))[0];
     duel.room(box.enemy ? 'enemy' : 'player', box.index, closest?.id ?? null);
   } else if (id) {
-    duel.crew(id);
-    const selected = duel.selected;
-    if (selected && lens.scale > lens.fit) {
-      const pt = place(selected.shipId === 'enemy', selected.room);
-      glide();
-      lens.jump(pt.row + 1, pt.col);
-    }
+    selectMate(id);
   } else
     switch (b.id) {
+      case 'all-crew':
+        openDialog('Ship’s company', roster());
+        break;
       case 'pause':
         duel.toggle();
         break;
@@ -391,8 +398,23 @@ function powerReadouts() {
     }
   }
 }
-function showMenu() {
+function selectMate(id: string) {
+  duel.crew(id);
+  const p = duel.selected;
+  if (p && lens.scale > lens.fit) {
+    const pt = place(p.shipId === 'enemy', p.room);
+    glide();
+    lens.jump(pt.row + 1, pt.col);
+  }
+}
+function roster() {
   const c = duel.combat;
+  return `<article id="roster">${c.player.crew.map(q =>
+    `<button data-crew="${q.id}"><span style="color:${crewColor(c, q)}">${markSvg(pirateMark(q.name, marks.get(q.id)!), 21)}</span>
+    <span>${detail(c, q)} · ${duty(c, q)} · ${Math.round(q.morale)} morale${q.trait === 'None' ? '' : ' · ' + q.trait}</span></button>`
+  ).join('')}</article>`;
+}
+function showMenu() {
   openDialog(
     'Captain’s orders',
     `<div class="tools">
@@ -404,11 +426,16 @@ function showMenu() {
     ${document.documentElement.hasAttribute('data-ship-designs') ? '<a href="./designs.html" target="_blank" rel="noopener">Ship designs</a>' : ''}
   </div>
   <button id="instructions">How to play</button>
-  <article id="roster">${c.player.crew.map((q) => `<button data-crew="${q.id}">${detail(c, q)} · ${q.trait}</button>`).join('')}</article>
+  ${roster()}
+  <nav class="samples" aria-label="Restart with another crew">
+    <b>New battle</b>
+    <a href="?deck=0">Original 3</a>
+    ${[4, 6, 16, PLAYTEST_CAPACITY].map(n => `<a href="?deck=1&amp;crew=${n}">${n} hands</a>`).join('')}
+  </nav>
   <article id="guide">
     <h2>Sink the Black Fin</h2>
     <p>The clock stops for orders. Tap any room in a running battle to pause. Switch ships freely. Sea shows both ships and shots in flight.</p>
-    <p><b>Explore</b> with a pinch or drag, or use + and −. Tap Top deck, Gun deck or Hold for a closer view. The frame button brings the whole ship back. Zooming and jumping between decks keep your orders intact. The open deck is for viewing. Give orders in the six rooms below.</p>
+    <p><b>Explore</b> with a pinch or drag, or use + and −. Tap Top deck, Gun deck or Hold for a closer view. The frame button brings the whole ship back. Zooming and jumping between decks keep your orders intact. ${duel.expanded ? 'Send a pirate to the Helm, Rigging or Rail. Each has a hatch to the room below. One pirate can work each post. Other crew can walk past. Steering and firing the harpoon come later.' : 'The open deck is for viewing. Give orders in the six rooms below.'}</p>
     <p><b>Aim</b> opens the Black Fin. Tap a room to repeat fire there every time the guns charge. Looking around leaves your target alone.</p>
     <p><b>Move</b> by tapping a pirate and a room. Rook reloads faster at Cannons. Vesper strengthens the Ward. Nell works fastest on fires, leaks and repairs. Send the wounded to safe Quarters to heal.</p>
     <p><b>Set post</b> after choosing a destination. All hands returns free crew to their posts. Pirates fighting, boarding, away or down stay put.</p>
@@ -451,7 +478,7 @@ dialog.addEventListener('click', (e) => {
     powerReadouts();
   } else if (crew) {
     duel.clear();
-    duel.crew(crew);
+    selectMate(crew);
     dialog.close();
   } else
     switch (button.id) {
@@ -536,7 +563,7 @@ document.addEventListener('keydown', (e) => {
     $('pause').click();
   } else if (/^[1-5]$/.test(e.key)) {
     const q = duel.combat.player.crew[Number(e.key) - 1];
-    if (q) duel.crew(q.id);
+    if (q) selectMate(q.id);
   } else return;
   refresh();
 });

@@ -1,3 +1,4 @@
+import { column, deck } from '../locations';
 import { Camera as Pan } from '../decks/camera';
 import { H, W } from '../decks/broadside';
 import type { Box } from '../render';
@@ -7,7 +8,7 @@ export const deckNames = ['Top deck', 'Gun deck', 'Hold'];
 // The simulation numbers from the bow. The player ship faces right,
 // the opponent left. The six IDs remain unchanged under every transform.
 export function place(enemy: boolean, index: number) {
-  return { col: enemy ? index % 3 : 2 - (index % 3), row: Math.floor(index / 3) };
+  return { col: enemy ? column(index) : 2 - column(index), row: deck(index) };
 }
 export class Lens extends Pan {
   portrait = false;
@@ -18,7 +19,8 @@ export class Lens extends Pan {
     return Math.min((this.w - (this.portrait ? 0 : 150)) / 478, this.h / 245);
   }
   get homeY() {
-    return this.portrait ? super.homeY : 120;
+    // Do not lose the top 44px target to a fractional clip on short screens.
+    return Math.min(this.portrait ? super.homeY : 120, this.h / (2 * this.fit) - H);
   }
   get max() {
     return Math.max(this.floor * 1.5, this.fit * 2.4);
@@ -45,15 +47,19 @@ export class Lens extends Pan {
 }
 // Both ships have an anchor for the other end of projectiles and boarding
 // ropes. Only the two-ship sea view exposes both sets of commands.
-export function layout(camera: Camera, w: number, h: number, lens: Lens, now: number): Box[] {
+export function stackShips(w: number, h: number, expanded: boolean) {
+  // Three 44px targets with a 3px gutter need 141px per ship.
+  return (w < h || w < 450) && (!expanded || h >= 282);
+}
+export function layout(camera: Camera, w: number, h: number, lens: Lens, now: number, expanded = false): Box[] {
   const twin = camera === 'sea',
-    stack = twin && (w < h || w < 450);
+    stack = twin && stackShips(w, h, expanded);
   const cw = twin && !stack ? w / 2 : w,
     ch = stack ? h / 2 : h;
   const { left, top, scale } = lens.frame(now);
-  const dx = twin ? Math.min(cw / 1820, ch / 714) : scale;
+  const dx = twin ? Math.max(expanded ? 47 / W : 0, Math.min(cw / 1820, ch / 714)) : scale;
   const dy = twin ? Math.max(47 / H, dx) : scale;
-  return [false, true].flatMap((enemy) => {
+  function sideBoxes(enemy: boolean, start: number, length: number): Box[] {
     const shift = enemy ? 1 : 0;
     const side = enemy ? 'enemy' : 'player';
     const x = twin
@@ -63,8 +69,9 @@ export function layout(camera: Camera, w: number, h: number, lens: Lens, now: nu
         : enemy
           ? w + 100
           : -W * 3 * dx - 100;
-    const y = twin ? ch / 2 - 120 * dy + (stack ? shift * ch : 0) : top;
-    return Array.from({ length: 6 }, (_, index) => {
+    const y = twin ? ch / 2 - (expanded ? 110 : 120) * dy + (stack ? shift * ch : 0) : top;
+    return Array.from({ length }, (_, offset) => {
+      const index = start + offset;
       const { col, row } = place(enemy, index);
       return {
         index,
@@ -76,7 +83,11 @@ export function layout(camera: Camera, w: number, h: number, lens: Lens, now: nu
         crewTargets: [],
       };
     });
-  });
+  }
+  // Preserve shot, capture and room indices in the first twelve slots.
+  const boxes = [...sideBoxes(false, 0, 6), ...sideBoxes(true, 0, 6)];
+  if (expanded) boxes.push(...sideBoxes(false, 6, 3), ...sideBoxes(true, 6, 3));
+  return boxes;
 }
 // Exclude the deck and zoom rails before deciding whether a room still
 // provides a full touch target. A sliver behind a control gets no tab stop.
