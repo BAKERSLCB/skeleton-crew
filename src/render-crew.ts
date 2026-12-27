@@ -54,7 +54,7 @@ const walksByBattle = new WeakMap<Combat, Map<Pirate, Walk>>();
  * Positions are in room units: resizing the canvas only changes their projection.
  */
 function walkPose(paths: Map<Pirate, Walk>, p: Pirate, trip: Trip, station: Point, ahead: Point, time: number, ladder?: number) {
-  const moving = walking(p), { room } = trip, next = moving ? trip.route[0] : room, target = moving ? ahead : station;
+  const moving = walking(p), { room } = trip, next = moving ? (trip.backtrack ?? trip.route)[0] : room, target = moving ? ahead : station;
   // A reversed hatch step is projected from the simulation's remaining
   // distance, even when the outward journey was offscreen or never drawn.
   if (trip.backtrack) paths.delete(p);
@@ -205,7 +205,8 @@ export function drawCrew(ctx: CanvasRenderingContext2D, c: Combat, boxes: Box[],
     if (isDeck(index)) {
       // A returning worker can still be sliding towards their station while
       // the other three visible pirates wait. Reserve a slot only in their own lineup.
-      const takesOver = !residents.includes(p) && p.faction === ship && (p.room === index || p.destination === index)
+      const destination = p.backtrack ? (p.backtrack.length === 1 ? p.backtrack[0] : undefined) : p.destination;
+      const takesOver = !residents.includes(p) && p.faction === ship && (p.room === index || destination === index)
         && (!worker || stationPriority(index, p, worker) < 0);
       const first = takesOver ? p : worker && lineup.includes(worker) ? worker : null;
       const ordered = first ? [first, ...lineup.filter(q => q !== first)] : lineup;
@@ -221,7 +222,10 @@ export function drawCrew(ctx: CanvasRenderingContext2D, c: Combat, boxes: Box[],
   /** Where a walk crosses its `i`th room: at the foot or head of the ladder if they change deck there. */
   function wayPoint(ship: ShipId, route: number[], i: number, p: Pirate): Point {
     const here = deckPosition(ship, route[i], p), climbs = i + 1 < route.length && deck(route[i + 1]) !== deck(route[i]);
-    if (!climbs) return here;
+    // A reversible hatch step owns both the approach and the climb. End
+    // the preceding step at the same position used to retrace it, even if
+    // the ship was offscreen. Interior ladders keep their through route.
+    if (!climbs || isDeck(route[i]) || isDeck(route[i + 1])) return here;
     const ladder = boxes[roomIndex(ship, route[i])].ladder;
     return { x: ladder === undefined ? deckPosition(ship, route[i + 1], p).x : column(route[i]) + ladder, y: here.y };
   }
@@ -263,8 +267,9 @@ export function drawCrew(ctx: CanvasRenderingContext2D, c: Combat, boxes: Box[],
       if (!rooms[roomIndex(p.shipId, p.room)].shown.includes(p)) continue;
       const room = c[p.shipId].rooms[p.room];
       if (walking(p)) {
-        const next = tripOf(c[p.shipId].rooms, p).route[0];
-        if (column(next) !== column(p.room)) faceLeft = column(next) < column(p.room);
+        const trip = tripOf(c[p.shipId].rooms, p);
+        const next = (trip.backtrack ?? trip.route)[0];
+        if (column(next) !== column(p.room)) faceLeft = trip.backtrack ? column(next) > column(p.room) : column(next) < column(p.room);
         action = 'walk';
       } else if (p.health > 0 && engaged(c, p)) action = 'fight';
       else if (isDeck(p.room)) faceLeft = p.room === RIGGING ? p.shipId === 'player' : p.shipId === 'enemy';

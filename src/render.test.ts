@@ -425,6 +425,22 @@ describe('Ink open deck crew (#69)', () => {
     expect(recall(true)).toEqual(recall(false));
   });
 
+  it.each([[HELM, 2, 42], [RIGGING, 1, 26], [RIGGING, 1, 30]])(
+    'holds position when turning from station %i back to room %i on tick %i', (target, origin, ticks) => {
+    const c = createCombat(makeExpandedShip()), nell = c.player.crew[1];
+    c.paused = false;
+    moveCrewById(c, nell.id, 'player', target);
+    const pose = () => draw(c, nell, 1).actors.find(a => a.pirate === nell)!;
+    for (let i = 0; i < ticks; i++) { pose(); advance(c, 1); }
+    const outward = pose();
+    c.paused = true;
+    expect(nell.room).toBe(origin);
+    moveCrewById(c, nell.id, 'player', origin);
+    const returning = pose();
+    expect(returning.x).toBeCloseTo(outward.x, 9);
+    expect(returning.y).toBeCloseTo(outward.y, 9);
+  });
+
   it('keeps all positions finite when a worker turns back into a crowd', () => {
     const c = createCombat(makeExpandedShip(24));
     c.boarding.aiEnabled = false; c.paused = false;
