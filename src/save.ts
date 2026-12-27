@@ -15,17 +15,21 @@
  * Custom crew posts (#45) work the same way: absent means the default station.
  */
 import { generateChart, nodeAt, START, type Chart } from './chart';
-import { legalPower, makeShip, SYSTEMS, type Pirate, type System, type Trait } from './combat';
+import { legalPower, makeShip, postOf, SYSTEMS, type Pirate, type System, type Trait } from './combat';
 import type { RunState, Screen, TutorialState } from './contracts';
 import { CHARMS, WEAPONS, type CharmId, type WeaponId } from './equipment';
 import { createPortStock, isPortStock, type ItemId } from './port';
 import { createRun, visitSeed } from './run';
-import { CAPTAIN, completeRecords, createMutinyState, ensureRecords, MEMORY_KINDS, MEMORY_LIMIT, type CrewMemory, type MemoryKind, type MutinyState } from './crew-memory';
-import { MARK_SHAPES, type MarkShape } from './identity';
+import { CAPTAIN, completeRecords, createMutinyState, ensureRecords, MEMORY_KINDS, memoryLimit, type CrewMemory, type MemoryKind, type MutinyState } from './crew-memory';
+import { crewCapacity, VOYAGE_CAPACITY } from './roster';
+import { isDeck, validLocation } from './locations';
+import { pirateMark, MARK_SHAPES, type MarkShape } from './identity';
 
 export const SAVE_KEY = 'skeleton-crew.voyage';
+/** Opt-in store only. No implicit migration or fallback to the public voyage. */
+export const EXPANDED_SAVE_KEY = 'skeleton-crew.working-decks';
 export const SAVE_VERSION = 1;
-export const SAVE_LIMITS = { gold: 100000, journal: 64, journalLength: 400, nameLength: 24, idLength: 64, crew: 5, maxHull: 1000 } as const;
+export const SAVE_LIMITS = { size: 200000, gold: 100000, journal: 64, journalLength: 400, nameLength: 24, idLength: 64, crew: VOYAGE_CAPACITY, maxHull: 1000 } as const;
 export type SavedScreen = Exclude<Screen, 'end'>;
 export interface SavedPirate { id: string; name: string; trait: Trait; health: number; morale: number; room: number;
   /** Only written for a pirate the captain gave a post of their own (#45). */
@@ -35,7 +39,7 @@ export interface SaveData {
   seed: number; chart: Chart; currentNode: string; clearedNodeIds: string[]; arrival: number; screen: SavedScreen;
   visit: null | { id: string; nodeId: string; battleSeed?: number; sold?: ItemId[] };
   gold: number; fogFront: number; fogContacts: number; journal: string[];
-  ship: { hull: number; maxHull: number; power: Record<System, number>; crew: SavedPirate[] };
+  ship: { expanded?: true; hull: number; maxHull: number; power: Record<System, number>; crew: SavedPirate[] };
   equipment: { weapon: WeaponId; charms: CharmId[] };
   tutorial: TutorialState;
   /** Optional for checkpoints written before crew memory existed; always written now. */
@@ -64,10 +68,10 @@ export function snapshotRun(run: RunState): SaveData | null {
     clearedNodeIds: [...run.clearedNodeIds], arrival: run.arrival, screen: run.screen,
     visit: visit ? { id: visit.id, nodeId: visit.nodeId, ...(visit.battleSeed !== undefined ? { battleSeed: visit.battleSeed } : {}), ...(stock ? { sold: [...stock.sold] } : {}) } : null,
     gold: run.gold, fogFront: run.fogFront, fogContacts: run.fogContacts, journal: run.journal.slice(-SAVE_LIMITS.journal),
-    ship: { hull: run.player.hull, maxHull: run.player.maxHull, power: { ...run.player.power }, crew: run.player.crew.map(p => ({ id: p.id, name: p.name, trait: p.trait, health: p.health, morale: p.morale, room: p.room, ...savedPost(p) })) },
+    ship: { ...(run.player.expanded ? { expanded: true } : {}), hull: run.player.hull, maxHull: run.player.maxHull, power: { ...run.player.power }, crew: run.player.crew.map(p => ({ id: p.id, name: p.name, trait: p.trait, health: p.health, morale: p.morale, room: p.room, ...savedPost(p) })) },
     equipment: { weapon: run.equipment.weapon, charms: [...run.equipment.charms] as CharmId[] },
     tutorial: { aim: !!run.tutorial?.aim, hook: !!run.tutorial?.hook },
-    memory: { crew: completeRecords(run).map(r => ({ id: r.id, loyalty: r.loyalty, mark: r.mark, memories: r.memories.slice(-MEMORY_LIMIT).map(m => ({ kind: m.kind, arrival: m.arrival, ...(m.with ? { with: m.with } : {}) })) })) },
+    memory: { crew: completeRecords(run).map(r => ({ id: r.id, loyalty: r.loyalty, mark: r.mark, memories: r.memories.map(m => ({ kind: m.kind, arrival: m.arrival, ...(m.with ? { with: m.with } : {}) })) })) },
     mutiny: { pending: run.mutiny.pending ? { ...run.mutiny.pending, mutineers: [...run.mutiny.pending.mutineers] } : null, lastArrival: run.mutiny.lastArrival, quietUntil: run.mutiny.quietUntil, count: run.mutiny.count },
   };
 }
@@ -120,33 +124,51 @@ export function validateSave(value: unknown): SaveData | string {
   const ship = v.ship;
   if (!isInt(ship.maxHull, 1, SAVE_LIMITS.maxHull) || !isNum(ship.hull, Number.MIN_VALUE, ship.maxHull)) return 'bad hull';
   if (!isObject(ship.power) || Object.keys(ship.power).length !== SYSTEMS.length || !legalPower(ship.power)) return 'illegal power';
-  if (!Array.isArray(ship.crew) || ship.crew.length > SAVE_LIMITS.crew) return 'bad crew';
+  if (ship.expanded !== undefined && ship.expanded !== true) return 'bad crew mode';
+  const mode = { expanded: ship.expanded === true };
+  if (!Array.isArray(ship.crew) || !ship.crew.length || ship.crew.length > crewCapacity(mode)) return 'bad crew';
+  const deckPosts = new Set<number>();
   for (const p of ship.crew) {
-    if (!isObject(p) || !isText(p.id, SAVE_LIMITS.idLength) || !/^[\w:.-]+$/.test(p.id) || !isText(p.name, SAVE_LIMITS.nameLength) || !TRAITS.includes(p.trait as Trait) || !isNum(p.health, 0, 100) || !isNum(p.morale, 0, 100) || !isInt(p.room, 0, 5) || (p.post !== undefined && !isInt(p.post, 0, 5))) return 'bad pirate';
+    if (!isObject(p) || !isText(p.id, SAVE_LIMITS.idLength) || !PIRATE_ID.test(p.id)
+      || Object.hasOwn(Object.prototype, p.id) || p.id === CAPTAIN || p.id.startsWith('enemy-')
+      || !isText(p.name, SAVE_LIMITS.nameLength) || !TRAITS.includes(p.trait as Trait)
+      || !isNum(p.health, 0, 100) || !isNum(p.morale, 0, 100) || typeof p.room !== 'number'
+      || !validLocation(mode, p.room) || (p.post !== undefined && typeof p.post !== 'number')) return 'bad pirate';
+    const post = postOf({ id: p.id, post: p.post });
+    if (!validLocation(mode, post)) return 'bad pirate';
+    if (isDeck(post)) {
+      if (deckPosts.has(post)) return 'duplicate deck post';
+      deckPosts.add(post);
+    }
   }
   if (!unique(ship.crew.map(p => (p as SavedPirate).id))) return 'duplicate pirate';
   if (!isObject(v.equipment) || !(typeof v.equipment.weapon === 'string' && Object.hasOwn(WEAPONS, v.equipment.weapon)) || !Array.isArray(v.equipment.charms) || v.equipment.charms.length > 2 || !v.equipment.charms.every(c => typeof c === 'string' && Object.hasOwn(CHARMS, c)) || !unique(v.equipment.charms)) return 'bad equipment';
   if (!isObject(v.tutorial) || typeof v.tutorial.aim !== 'boolean' || typeof v.tutorial.hook !== 'boolean') return 'bad tutorial flags';
   const crewIds = (ship.crew as SavedPirate[]).map(p => p.id);
-  const memory = v.memory === undefined ? undefined : validateMemory(v.memory, crewIds, v.arrival);
+  if (mode.expanded && v.memory === undefined) return 'missing crew memory';
+  const memory = v.memory === undefined ? undefined : validateMemory(v.memory, ship.crew as SavedPirate[], v.arrival, mode.expanded);
   if (typeof memory === 'string') return memory;
   const mutiny = v.mutiny === undefined ? undefined : validateMutiny(v.mutiny, crewIds, v.seed, v.arrival, screen);
   if (typeof mutiny === 'string') return mutiny;
   return {
     version: SAVE_VERSION, seed: v.seed, chart, currentNode: v.currentNode, clearedNodeIds: [...cleared], arrival: v.arrival, screen, visit,
     gold: v.gold, fogFront: v.fogFront, fogContacts: v.fogContacts, journal: [...v.journal] as string[],
-    ship: { hull: ship.hull, maxHull: ship.maxHull, power: { ...(ship.power as Record<System, number>) }, crew: (ship.crew as SavedPirate[]).map(p => ({ id: p.id, name: p.name, trait: p.trait, health: p.health, morale: p.morale, room: p.room, ...savedPost(p) })) },
+    ship: { ...(mode.expanded ? { expanded: true } : {}), hull: ship.hull, maxHull: ship.maxHull, power: { ...(ship.power as Record<System, number>) }, crew: (ship.crew as SavedPirate[]).map(p => ({ id: p.id, name: p.name, trait: p.trait, health: p.health, morale: p.morale, room: p.room, ...savedPost(p) })) },
     equipment: { weapon: v.equipment.weapon as WeaponId, charms: [...v.equipment.charms] as CharmId[] },
     tutorial: { aim: v.tutorial.aim, hook: v.tutorial.hook },
     ...(memory ? { memory } : {}), ...(mutiny ? { mutiny } : {}),
   };
 }
 const PIRATE_ID = /^[\w:.-]+$/;
-function validateMemory(value: unknown, crewIds: string[], arrival: number): CrewMemory | string {
-  if (!isObject(value) || !Array.isArray(value.crew) || value.crew.length > SAVE_LIMITS.crew) return 'bad crew memory';
+function validateMemory(value: unknown, pirates: SavedPirate[], arrival: number, expanded: boolean): CrewMemory | string {
+  if (!isObject(value) || !Array.isArray(value.crew) || value.crew.length > pirates.length
+    || (expanded && value.crew.length !== pirates.length)) return 'bad crew memory';
+  const names = new Map(pirates.map(p => [p.id, p.name]));
   const crew: CrewMemory['crew'] = [];
   for (const r of value.crew) {
-    if (!isObject(r) || typeof r.id !== 'string' || !crewIds.includes(r.id) || !isNum(r.loyalty, 0, 100) || !MARK_SHAPES.includes(r.mark as MarkShape) || !Array.isArray(r.memories) || r.memories.length > MEMORY_LIMIT) return 'bad crew memory';
+    if (!isObject(r) || typeof r.id !== 'string' || !names.has(r.id) || !isNum(r.loyalty, 0, 100)
+      || !Array.isArray(r.memories) || r.memories.length > memoryLimit(expanded)) return 'bad crew memory';
+    if (!MARK_SHAPES.includes(r.mark as MarkShape) && !(expanded && isInt(r.mark, 1, crewCapacity({ expanded })))) return 'bad crew memory';
     const memories: CrewMemory['crew'][number]['memories'] = [];
     for (const m of r.memories) {
       if (!isObject(m) || !MEMORY_KINDS.includes(m.kind as MemoryKind) || !isInt(m.arrival, 0, arrival)) return 'bad crew memory';
@@ -155,7 +177,7 @@ function validateMemory(value: unknown, crewIds: string[], arrival: number): Cre
     }
     crew.push({ id: r.id, loyalty: r.loyalty, mark: r.mark as MarkShape, memories });
   }
-  if (!unique(crew.map(r => r.id)) || !unique(crew.map(r => r.mark))) return 'bad crew memory';
+  if (!unique(crew.map(r => r.id)) || !unique(crew.map(r => expanded ? pirateMark(names.get(r.id)!, r.mark).label : r.mark))) return 'bad crew memory';
   return { crew };
 }
 function validateMutiny(value: unknown, crewIds: string[], seed: number, arrival: number, screen: SavedScreen): MutinyState | string {
@@ -175,6 +197,7 @@ export function hydrateRun(data: SaveData): RunState {
   run.equipment = { weapon: data.equipment.weapon, charms: [...data.equipment.charms] };
   run.tutorial = { ...data.tutorial };
   const ship = makeShip(data.ship.maxHull, false);
+  if (data.ship.expanded) ship.expanded = true;
   ship.hull = data.ship.hull; ship.power = { ...data.ship.power };
   ship.crew = data.ship.crew.map((p): Pirate => ({ id: p.id, faction: 'player', shipId: 'player', transit: null, name: p.name, trait: p.trait, room: p.room, destination: p.room, travel: 0, morale: p.morale, health: p.health, ...savedPost(p) }));
   run.player = ship;
@@ -185,14 +208,14 @@ export function hydrateRun(data: SaveData): RunState {
   if (data.visit) {
     run.activeVisit = { id: data.visit.id, nodeId: data.visit.nodeId };
     if (data.visit.battleSeed !== undefined) run.activeVisit.battleSeed = data.visit.battleSeed;
-    if (data.visit.sold) { const stock = createPortStock(data.seed, data.visit.nodeId); stock.sold = [...data.visit.sold]; run.activeVisit.stock = stock; }
+    if (data.visit.sold) { const stock = createPortStock(data.seed, data.visit.nodeId, ship.expanded); stock.sold = [...data.visit.sold]; run.activeVisit.stock = stock; }
   }
   return run;
 }
 
 export function parseSave(raw: string | null): LoadResult {
   if (raw === null || raw === '') return { status: 'empty' };
-  if (raw.length > 200000) return { status: 'invalid', reason: 'save too large' };
+  if (raw.length > SAVE_LIMITS.size) return { status: 'invalid', reason: 'save too large' };
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return { status: 'invalid', reason: 'not valid JSON' }; }
   const data = validateSave(value);
@@ -207,6 +230,9 @@ export class VoyageStore {
   private last: SaveData | null = null;
   lastError = '';
   constructor(private readonly getStorage: () => StorageLike | null | undefined, private readonly key = SAVE_KEY) {}
+  private matchesMode(ship: { expanded?: boolean }) {
+    return (this.key === EXPANDED_SAVE_KEY) === !!ship.expanded;
+  }
   private storage(): StorageLike | null {
     try { return this.getStorage() ?? null; } catch (error) { this.lastError = describe(error); return null; }
   }
@@ -216,11 +242,16 @@ export class VoyageStore {
     let raw: string | null;
     try { raw = storage.getItem(this.key); } catch (error) { this.lastError = describe(error); return { status: 'unavailable', reason: this.lastError }; }
     const result = parseSave(raw);
+    if (result.status === 'ok' && !this.matchesMode(result.data.ship)) {
+      this.last = null;
+      return { status: 'invalid', reason: 'wrong voyage mode' };
+    }
     this.last = result.status === 'ok' ? result.data : null;
     return result;
   }
   /** Writes one checkpoint for one logical transition. Returns false (and keeps playing) on failure. */
   checkpoint(run: RunState): boolean {
+    if (!this.matchesMode(run.player)) { this.lastError = 'wrong voyage mode'; return false; }
     if (run.terminalOutcome) return this.clear();
     const data = snapshotRun(run);
     return data ? this.write(data) : false;
@@ -233,7 +264,9 @@ export class VoyageStore {
   /** Updates only the crew's posts in the current checkpoint, so one given mid-battle survives Continue. */
   updatePosts(crew: readonly { id: string; post?: number }[]): boolean {
     if (!this.last) return false;
-    const saved = this.last.ship.crew.map(({ post: _, ...p }) => ({ ...p, ...savedPost(crew.find(q => q.id === p.id) ?? {}) }));
+    const byId = new Map(crew.map(p => [p.id, p]));
+    if (crew.length !== this.last.ship.crew.length || this.last.ship.crew.some(p => !byId.has(p.id))) return false;
+    const saved = this.last.ship.crew.map(({ post: _, ...p }) => ({ ...p, ...savedPost(byId.get(p.id)!) }));
     return this.write({ ...this.last, ship: { ...this.last.ship, crew: saved } });
   }
   clear(): boolean {
@@ -243,9 +276,16 @@ export class VoyageStore {
   }
   current(): SaveData | null { return this.last ? structuredClone(this.last) : null; }
   private write(data: SaveData): boolean {
+    // Reject corrupt rosters and invalid post updates before replacing a usable checkpoint.
+    const checked = validateSave(data);
+    if (typeof checked === 'string') { this.lastError = checked; return false; }
     const storage = this.storage(); if (!storage) return false;
-    try { storage.setItem(this.key, JSON.stringify(data)); this.last = structuredClone(data); this.lastError = ''; return true; }
-    catch (error) { this.lastError = describe(error); return false; }
+    try {
+      const raw = JSON.stringify(checked);
+      if (raw.length > SAVE_LIMITS.size) { this.lastError = 'save too large'; return false; }
+      storage.setItem(this.key, raw);
+      this.last = checked; this.lastError = ''; return true;
+    } catch (error) { this.lastError = describe(error); return false; }
   }
 }
 const describe = (error: unknown) => (error instanceof Error ? error.name || error.message : String(error)).slice(0, 80);

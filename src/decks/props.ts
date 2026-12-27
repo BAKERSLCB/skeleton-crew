@@ -86,19 +86,30 @@ export function wheel(c: Ctx, x: number, y: number, r: number, turn: number, hel
   pop();
 }
 // Small jointed deck crew. Feet stay down as each torso moves.
-export function hand(c: Ctx, x: number, y: number, s: number, t: number, kind = 0, foe = false) {
+export function hand(c: Ctx, x: number, y: number, s: number, t: number, kind = 0, foe = false,
+  movement: 'walk' | 'climb' | 'idle' = 'idle') {
   const { group, pop, dot, bar, seg, fill, path, line } = brushes(c);
-  const coat = foe ? rust : [sea, rust, navy, sea, '#534578',navy][kind],
-    accent = foe ? red : [teal, red, gold, mist, '#a299e5',red][kind];
+  const coat = foe ? rust : [sea, rust, navy, sea, '#534578',navy,'#803a66'][kind],
+    accent = foe ? red : [teal, red, gold, mist, '#a299e5',red,'#ff91ad'][kind];
   const phase = Math.sin(t * 2.1 + kind),
     look = kind === 1;
   group(x, y, 0, s, Math.abs(s));
-  dot(0, 0, 44, '#060a1ba8', 6);
-  for (let i of [-1, 1]) {
-    seg(i * 9, -53, i * 21, -12, black, 19);
-    seg(i * 10, -49, i * 19, -22, slate, 8);
-    path('M' + (i * 21 - 11) + ' -21h21v8l11 6v7h-33Z', black, black, 3);
-    seg(i * 21 - 8, -18, i * 21 + 8, -18, gold, 3);
+  const climb = movement === 'climb';
+  const cycle = movement === 'idle' ? 0 : t * 10;
+  const stride = Math.sin(cycle);
+  if (!climb) dot(0, 0, 44, '#060a1ba8', 6);
+  for (const i of [-1, 1]) {
+    const ankle = i * (climb ? 17 : 21 + 15 * stride);
+    const lift = climb ? 13 * (1 + i * stride) : cycle ? 13 * Math.max(0, -i * Math.cos(cycle)) : 0;
+    const knee = i * 14 + lift * .55;
+    for (const [colour, weight] of [[black, 19], [slate, 8]] as const) {
+      seg(i * 9, -53, knee, -35 - lift * .45, colour, weight);
+      seg(knee, -35 - lift * .45, ankle, -14 - lift, colour, weight);
+    }
+    group(ankle, -lift);
+    path('M-11 -21h21v8l11 6v7h-33Z', black, black, 3);
+    seg(-8, -18, 8, -18, gold, 3);
+    pop();
   }
   group(0, -52 + phase * 2, phase * 0.032);
   path('M-22 -49L12 -55 24 -39 21 3 33 22 -9 10 -41 26 -28 -7Z', coat, black, 6);
@@ -118,6 +129,16 @@ export function hand(c: Ctx, x: number, y: number, s: number, t: number, kind = 
     path('M-45 25L-50 -7 -31 -40 10 -54 41 -23 29 -9 12 -22 -16 -7 -10 15 -28 39Z','#584577',black,5)
     fill('M-41 3L-29 -33 9 -51 30 -30 2 -35Z',accent)
     path('M-18 12L23 16 12 34 -15 31Z',teal,black,4)
+  } else if (kind === 6 && !foe) {
+    // Kit wears a plum sou’wester, a brass compass pin and a tucked scarf.
+    path('M-32 -4L-48 -14 -30 -22Q-27 -50 9 -43L27 -24 48 -17 42 -11 -15 -8Z', coat, black, 5);
+    fill('M-34 -20L23 -29 28 -24 -36 -14Z', accent);
+    line('M-37 -11L36 -16', gold, 4);
+    dot(-14, -22, 8, black);
+    dot(-14, -22, 5, gold);
+    fill('M-35 16L-18 22 -46 38 -67 32 -58 27 -78 23Z', accent);
+    seg(-15, 14, -16, 21, gold, 4);
+    dot(-16, 22, 4, mist);
   } else if (kind === 0 || foe) {
     path('M-31 -12L-52 -41 -22 -37 -9 -55 13 -54 30 -36 53 -42 33 -16Z', black, black, 5);
     line('M-45 -40L-27 -19 28 -22 46 -41', accent, 5);
@@ -139,7 +160,8 @@ export function hand(c: Ctx, x: number, y: number, s: number, t: number, kind = 
     dot(85, 0, 4, teal, 9);
     pop();
   }
-  const target = look ? { x: 45, y: -68 + phase * 3 } : { x: 43, y: -30 + phase * 6 };
+  const target = climb ? { x: 19, y: -56 - 17 * stride } :
+    look ? { x: 45, y: -68 + phase * 3 } : { x: 43 - 21 * stride, y: -30 + phase * 6 + 12 * stride };
   const elbow = { x: -6, y: look ? -21 : -12 };
   for (let i = 0; i < 2; i++) {
     const color = i ? coat : black,
@@ -263,5 +285,34 @@ export function medal(ctx: Ctx, id: number, enemy: boolean) {
     fixture(ctx, id, 0);
     pop();
   }
+  pop();
+}
+
+// Iron fasteners and hemp rope recur on the cutaway's larger fittings.
+export function pin(c: Ctx, x: number, y: number, r = 5) {
+  const { dot } = brushes(c);
+  dot(x, y, r, black);
+  dot(x, y, r * .73, gold);
+  dot(x - r * .23, y - r * .27, r * .3, paper);
+}
+
+export function hawser(c: Ctx, d: string, width = 8) {
+  const { line } = brushes(c);
+  line(d, black, width + 5);
+  line(d, '#b67337', width);
+  line(d, '#f4c576', width * .57);
+}
+
+export function porthole(c: Ctx, x: number, y: number, scale = 1) {
+  const { group, pop, dot, fill, line, shade } = brushes(c);
+  group(x, y, 0, scale);
+  dot(0, 0, 40, black);
+  dot(0, 0, 34, oak);
+  fill('M-34 3A34 34 0 0 1 33 -6L0 8Z', wood);
+  dot(0, 0, 27, black);
+  dot(0, 0, 22, shade(-22, 22, slate, sea, teal));
+  fill('M-21 -1L13 -16 18 -11 -19 5ZM-14 11L17 -4 18 -1 -12 13Z', mist);
+  line('M-23 0H23M0 -24V24', black, 5);
+  for (const xx of [-22, 22]) for (const yy of [-22, 22]) dot(xx, yy, 2, gold);
   pop();
 }

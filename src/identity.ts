@@ -58,44 +58,65 @@ export function drawEmblem(ctx: CanvasRenderingContext2D, id: EmblemId, cx: numb
 }
 
 // ---- pirate marks ------------------------------------------------------------
-export type MarkShape = 'triangle' | 'circle' | 'diamond' | 'square' | 'star';
+type LetterShape = 'triangle' | 'circle' | 'diamond' | 'square' | 'star';
+/** Numbered shields cover a sixth or later pirate sharing the same initial. */
+export type MarkShape = LetterShape | number;
 export const MARK_SHAPES: readonly MarkShape[] = ['triangle', 'circle', 'diamond', 'square', 'star'];
-export const MARK_GLYPH: Readonly<Record<MarkShape, string>> = { triangle: '▲', circle: '●', diamond: '◆', square: '■', star: '★' };
-export const MARK_NAME: Readonly<Record<MarkShape, string>> = { triangle: 'triangle', circle: 'circle', diamond: 'diamond', square: 'square', star: 'star' };
+export const MARK_GLYPH: Readonly<Record<LetterShape, string>> = { triangle: '▲', circle: '●', diamond: '◆', square: '■', star: '★' };
+export const MARK_NAME: Readonly<Record<LetterShape, string>> = { triangle: 'triangle', circle: 'circle', diamond: 'diamond', square: 'square', star: 'star' };
 /** The original crew keep their marks; recruits take the first free one. */
-export const HOME_MARKS: Readonly<Record<string, MarkShape>> = { rook: 'triangle', nell: 'circle', vesper: 'diamond' };
+export const HOME_MARKS: Readonly<Record<string, MarkShape>> = { rook: 'triangle', nell: 'circle', vesper: 'diamond', kit: 'square' };
 const RECRUIT_ORDER: readonly MarkShape[] = ['square', 'star', 'circle', 'triangle', 'diamond'];
-export interface PirateMark { shape: MarkShape; initial: string; glyph: string; label: string }
+export interface PirateMark { shape: LetterShape | 'shield'; initial: string; glyph: string; label: string }
 
 /**
- * One distinct mark per pirate. `fixed` carries marks already recorded for
- * this voyage (so a departure never reshuffles the others); everyone else is
- * assigned deterministically in roster order.
+ * Use all five shapes before sharing one. After that the visible shape and
+ * initial together distinguish people, even when two names start alike.
+ * Reserve recorded marks first so deaths, hires and reordering cannot shift them.
  */
-export function assignMarks(crew: readonly { id: string }[], fixed: ReadonlyMap<string, MarkShape> = new Map()): Map<string, MarkShape> {
-  const out = new Map<string, MarkShape>(), used = new Set<MarkShape>();
-  for (const p of crew) { const m = fixed.get(p.id); if (m && !used.has(m)) { out.set(p.id, m); used.add(m); } }
+export function assignMarks(crew: readonly { id: string; name?: string }[], fixed: ReadonlyMap<string, MarkShape> = new Map()): Map<string, MarkShape> {
+  const out = new Map<string, MarkShape>(), used = new Set<MarkShape>(), badges = new Set<string>();
+  function assign(p: typeof crew[number], shape: MarkShape) {
+    out.set(p.id, shape);
+    used.add(shape);
+    if (typeof shape === 'string') badges.add(shape + initialOf(p.name ?? p.id));
+  }
+  for (const p of crew) {
+    const shape = fixed.get(p.id);
+    if (shape) assign(p, shape);
+  }
+  for (const p of crew) {
+    if (!out.has(p.id) && Object.hasOwn(HOME_MARKS, p.id) && !used.has(HOME_MARKS[p.id])) assign(p, HOME_MARKS[p.id]);
+  }
   for (const p of crew) {
     if (out.has(p.id)) continue;
-    const home = HOME_MARKS[p.id];
-    const shape = home && !used.has(home) ? home : RECRUIT_ORDER.find(s => !used.has(s)) ?? MARK_SHAPES[out.size % MARK_SHAPES.length];
-    out.set(p.id, shape); used.add(shape);
+    const initial = initialOf(p.name ?? p.id);
+    const shape = RECRUIT_ORDER.find(s => !used.has(s))
+      ?? MARK_SHAPES.map((_, i) => MARK_SHAPES[(out.size + i) % MARK_SHAPES.length]).find(s => !badges.has(s + initial));
+    if (shape) assign(p, shape);
+    else {
+      let number = 1;
+      while (used.has(number)) number++;
+      assign(p, number);
+    }
   }
   return out;
 }
 export function initialOf(name: string): string { const ch = [...name.trim()].find(c => /\p{L}|\p{N}/u.test(c)); return (ch ?? '?').toUpperCase(); }
 export function pirateMark(name: string, shape: MarkShape): PirateMark {
+  if (typeof shape === 'number') return { shape: 'shield', initial: String(shape), glyph: '⬟', label: `shield number ${shape}` };
   const initial = initialOf(name);
   return { shape, initial, glyph: MARK_GLYPH[shape], label: `${MARK_NAME[shape]} mark ${initial}` };
 }
-const MARK_PATH: Record<MarkShape, string> = {
+const MARK_PATH: Record<PirateMark['shape'], string> = {
+  shield: 'M2 2 H22 V15 L12 23 L2 15 Z',
   triangle: 'M12 2 L23 21 H1 Z',
   circle: 'M12 1.5 A10.5 10.5 0 1 1 11.99 1.5 Z',
   diamond: 'M12 1 L23 12 L12 23 L1 12 Z',
   square: 'M2.5 2.5 H21.5 V21.5 H2.5 Z',
   star: 'M12 1 L14.9 8.6 L23 9 L16.7 14.1 L18.8 22 L12 17.6 L5.2 22 L7.3 14.1 L1 9 L9.1 8.6 Z',
 };
-const MARK_TEXT_Y: Record<MarkShape, number> = { triangle: 18.5, circle: 16.2, diamond: 16.2, square: 16.2, star: 16.6 };
+const MARK_TEXT_Y: Record<PirateMark['shape'], number> = { shield: 15, triangle: 18.5, circle: 16.2, diamond: 16.2, square: 16.2, star: 16.6 };
 /** Badge used on crew cards and inspectors; `currentColor` keeps it themeable. */
 export function markSvg(mark: PirateMark, size = 22): string {
   const fontSize = mark.shape === 'triangle' || mark.shape === 'star' ? 9 : 11;

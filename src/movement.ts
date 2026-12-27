@@ -7,16 +7,22 @@
  * The route is chosen when the order is given and does not change by itself.
  */
 import type { Pirate, Room } from './combat';
+import { column, deck, DECK_STATIONS, isDeck, isInterior } from './locations';
 
 /** Walking time between two adjacent rooms at full speed. */
 export const STEP_SECONDS = 1.2;
 /** What makes a room worth walking around: fire that burns crew, and water deep enough to harm the room. */
 export const AVOID = { fire: .05, water: .4 } as const;
 const EPSILON = 1e-8;
-const column = (room: number) => room % 3, deck = (room: number) => Math.floor(room / 3);
+// Columns are numbered from the bow, irrespective of the camera. All three
+// ladders continue through a hatch onto the open deck above the gun deck.
+const decks: number[][] = [[], [0, 1, 2], [3, 4, 5]];
+for (const station of DECK_STATIONS) decks[0][station.below] = station.id;
+const knownLocation = (id: number) => isInterior(id) || isDeck(id);
 
-export const roomDistance = (a: number, b: number) => Math.abs(column(a) - column(b)) + Math.abs(deck(a) - deck(b));
-export const walking = (p: Pirate) => p.travel > 0 && p.room !== p.destination;
+export const roomDistance = (a: number, b: number) => knownLocation(a) && knownLocation(b)
+  ? Math.abs(column(a) - column(b)) + Math.abs(deck(a) - deck(b)) : Infinity;
+export const walking = (p: Pirate) => p.travel > 0 && (p.room !== p.destination || !!p.backtrack);
 
 /** Roughly the health a second in this room costs, and for water the time lost as well. */
 const danger = (r: Room) => (r.fire > AVOID.fire ? r.fire * 2.5 : 0) + (r.water > AVOID.water ? r.water : 0);
@@ -27,25 +33,34 @@ const danger = (r: Room) => (r.fire > AVOID.fire ? r.fire * 2.5 : 0) + (r.water 
  * deck first, changing deck as late as possible.
  */
 export function planRoute(rooms: readonly Room[], from: number, to: number, towards?: number): number[] {
-  const across = Math.abs(column(to) - column(from)), side = Math.sign(column(to) - column(from));
-  const climb = 3 * Math.sign(deck(to) - deck(from));
+  if (!knownLocation(from) || !knownLocation(to)) return [];
+  const route: number[] = [];
   let best: number[] = [], bestDanger = Infinity;
-  for (let climbAfter = across; climbAfter >= 0; climbAfter--) {
-    const route: number[] = [];
-    let at = from;
-    for (let i = 0; i <= across; i++) {
-      if (i === climbAfter && climb) route.push(at += climb);
-      if (i < across) route.push(at += side);
+  // A shortest route always reduces the distance on one axis. Explore
+  // horizontal steps first, preserving the original two-deck tie break.
+  function visit(x: number, y: number, cost: number) {
+    const at = decks[y + 1][x];
+    if (at === to) {
+      const tied = Math.abs(cost - bestDanger) <= EPSILON;
+      if (tied ? route[0] === towards && best[0] !== towards : cost < bestDanger) {
+        best = [...route]; bestDanger = cost;
+      }
+      return;
     }
-    const cost = route.slice(0, -1).reduce((sum, room) => sum + danger(rooms[room]), 0);
-    const tied = Math.abs(cost - bestDanger) <= EPSILON;
-    if (tied ? route[0] === towards && best[0] !== towards : cost < bestDanger) { best = route; bestDanger = cost; }
-    if (!climb) break; // One deck, one shortest route.
+    if (at !== from && isInterior(at)) cost += danger(rooms[at]);
+    const advance = (nx: number, ny: number) => {
+      route.push(decks[ny + 1][nx]);
+      visit(nx, ny, cost);
+      route.pop();
+    };
+    if (x !== column(to)) advance(x + Math.sign(column(to) - x), y);
+    if (y !== deck(to)) advance(x, y + Math.sign(deck(to) - y));
   }
+  visit(column(from), deck(from), 0);
   return best;
 }
 
-export interface Trip { room: number; route: number[];
+export interface Trip { room: number; route: number[]; backtrack?: number[];
   /** Walking time left in the current step. */
   step: number }
 /**
@@ -57,33 +72,54 @@ export function tripOf(rooms: readonly Room[], p: Pirate): Trip {
   const known = p.route?.length && p.route.at(-1) === p.destination && !p.route.includes(room)
     && p.route.every((next, i) => roomDistance(i ? p.route![i - 1] : room, next) === 1);
   const route = known ? [...p.route!] : planRoute(rooms, room, p.destination);
+  const returning = p.travel - STEP_SECONDS * route.length;
+  if (p.backtrack && returning > EPSILON) return { room, route, step: returning, backtrack: p.backtrack };
   while (route.length && p.travel <= STEP_SECONDS * (route.length - 1) + EPSILON) room = route.shift()!;
   return { room, route, step: Math.max(0, p.travel - STEP_SECONDS * Math.max(0, route.length - 1)) };
 }
 
 /** Stops a pirate in the room they are in. */
-export function stand(p: Pirate) { p.destination = p.room; p.travel = 0; delete p.route; }
+export function stand(p: Pirate) { p.destination = p.room; p.travel = 0; delete p.route; delete p.backtrack; }
 
 /**
- * Orders a walk from the current room. Rooms already passed stay passed. A step already begun counts only if
- * the new route takes it too; otherwise it starts again, so no string of orders beats going there directly.
+ * Keep progress if the next step stays the same. On a deck step, a change
+ * of direction first retraces the distance already travelled. Until then
+ * a pirate cannot work or start a different step. Interior-only walks keep
+ * their original immediate stop and restart rule.
  */
 export function walkTo(rooms: readonly Room[], p: Pirate, to: number) {
-  if (p.room === to) { stand(p); return; }
+  if (!knownLocation(to) || !knownLocation(p.room)) return;
   const trip = walking(p) ? tripOf(rooms, p) : null;
   if (trip) p.room = trip.room;
-  if (p.room === to) { stand(p); return; }
-  const route = planRoute(rooms, p.room, to, trip?.route[0]);
-  p.travel = trip && trip.route[0] === route[0] ? p.travel + STEP_SECONDS * (route.length - trip.route.length) : STEP_SECONDS * route.length;
+  const outward = trip?.backtrack ?? trip?.route;
+  const route = planRoute(rooms, p.room, to, outward?.[0]);
+  const duration = STEP_SECONDS * route.length;
+  delete p.backtrack;
+  if (trip && outward?.length && (isDeck(p.room) || isDeck(outward[0]))) {
+    const distance = trip.backtrack ? trip.step : STEP_SECONDS - trip.step;
+    if (route[0] === outward[0]) p.travel = duration - distance;
+    else {
+      if (distance > EPSILON) p.backtrack = outward.slice(0, 2);
+      p.travel = duration + Math.max(0, distance);
+    }
+  } else {
+    p.travel = trip && trip.route[0] === route[0] ? p.travel + STEP_SECONDS * (route.length - trip.route.length) : duration;
+  }
+  if (p.travel <= EPSILON) { stand(p); return; }
   p.destination = to; p.route = route;
 }
 
 /** Share of full walking speed: low spirits and flood water both slow a pirate. */
-export const walkRate = (p: Pirate, room: Room) => (p.morale < 35 ? .6 : 1) * (1 - room.water * .55);
+export const walkRate = (p: Pirate, room: Room | undefined) => (p.morale < 35 ? .6 : 1) * (1 - (room?.water ?? 0) * .55);
 
 /** One tick of walking. The room being left sets the pace. */
 export function walk(rooms: readonly Room[], p: Pirate, dt: number) {
-  const settle = () => { const trip = tripOf(rooms, p); p.room = trip.room; p.route = trip.route; };
+  if (!knownLocation(p.destination)) { stand(p); return; }
+  const settle = () => {
+    const trip = tripOf(rooms, p);
+    p.room = trip.room; p.route = trip.route;
+    if (!trip.backtrack) delete p.backtrack;
+  };
   settle();
   p.travel = Math.max(0, p.travel - dt * walkRate(p, rooms[p.room]));
   if (p.travel < EPSILON) { p.travel = 0; p.room = p.destination; stand(p); } else settle();
@@ -92,6 +128,7 @@ export function walk(rooms: readonly Room[], p: Pirate, dt: number) {
 /** Real seconds until arrival if conditions along the route stay as they are. */
 export function arrivalSeconds(rooms: readonly Room[], p: Pirate): number {
   if (p.travel <= 0) return 0;
-  const { room, route, step } = tripOf(rooms, p);
-  return route.reduce((sum, _, i) => sum + (i ? STEP_SECONDS : step) / walkRate(p, rooms[i ? route[i - 1] : room]), 0);
+  const { room, route, step, backtrack } = tripOf(rooms, p);
+  const returning = backtrack ? step / walkRate(p, rooms[room]) : 0;
+  return route.reduce((sum, _, i) => sum + (i || backtrack ? STEP_SECONDS : step) / walkRate(p, rooms[i ? route[i - 1] : room]), returning);
 }

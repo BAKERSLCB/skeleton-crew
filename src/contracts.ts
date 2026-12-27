@@ -1,5 +1,6 @@
 import { moveCrew, type Combat, type Ship } from './combat';
 import type { Chart } from './chart';
+import { isDeck, validLocation } from './locations';
 import type { CrewMemory, MutinyState } from './crew-memory';
 
 // C owns concrete equipment identifiers/definitions. These structural slots allow
@@ -31,7 +32,7 @@ export interface BoardingAdapter {
   mount(root: HTMLElement, read: () => { combat: Combat; selectedCrewId: string | null; mode: CommandMode }, commands: { selectCrew(id: string): void; board(): void; retreat(): void }): MountedView;
 }
 export interface PortAdapter {
-  createPortStock(seed: number, nodeId: string): unknown;
+  createPortStock(seed: number, nodeId: string, expanded?: boolean): unknown;
   quotePurchase(run: RunState, stock: unknown, itemId: string): unknown;
   purchase(run: RunState, stock: unknown, itemId: string): CommandResult;
   mount(root: HTMLElement, read: () => RunState, commands: { buy(itemId: string): CommandResult; leave(): void }): MountedView;
@@ -51,7 +52,7 @@ export function ownedCrewId(ship: Ship, index: number): string {
   return (ship.crew[index] as Ship['crew'][number] & { id?: string }).id || `initial-${index}`;
 }
 export function routeRoomOrder(combat: Combat, mode: CommandMode, selectedCrewId: string | null, shipId: 'player' | 'enemy', room: number, features: FeatureAdapters): CommandResult {
-  if (combat.result || room < 0 || room >= 6 || !Number.isInteger(room)) return { ok: false, reason: 'Order unavailable' };
+  if (combat.result || !validLocation(combat[shipId], room) || (isDeck(room) && mode !== 'move')) return { ok: false, reason: 'Order unavailable' };
   if (!combat.paused) { combat.paused = true; return { ok: false, reason: 'Paused. Give an order now.' }; }
   if (mode === 'aim' && shipId === 'enemy') { combat.target = room; return { ok: true }; }
   if (!selectedCrewId) return { ok: false, reason: 'Select a pirate first' };

@@ -8,11 +8,12 @@
  * then the selected pirate's real location and active order, then general
  * guidance. Feedback stays until the next deliberate action or a new urgent alert.
  */
-import { healingRate, homeStation, incomingBroadside, postOf, ROOM_NAMES, SICK_BAY, sickBayStop, type Combat, type Pirate, type System } from './combat';
-import { cancelBoard, engaged, stationary, type CommandMode, type ShipId } from './boarding';
+import { healingRate, homeStation, incomingBroadside, postOf, stationWorker, SICK_BAY, sickBayStop, type Combat, type Pirate, type System } from './combat';
+import { cancelBoard, engaged, occupants, stationary, type CommandMode, type ShipId } from './boarding';
 import { routeRoomOrder, type FeatureAdapters } from './contracts';
 import { jobText, openPosts } from './enemy-crew';
 import { arrivalSeconds, tripOf } from './movement';
+import { isDeck, LOCATION_NAMES, validLocation } from './locations';
 import { healingText, sickBayAdvice, sickBayInfo, systemInfo } from './readouts';
 import { isNewAlert, playerThreats, threatKey, threatText } from './threats';
 
@@ -27,7 +28,7 @@ export interface Prompt { primary: { text: string; tone: Tone }; secondary: stri
 
 export function createCommandUI(): CommandUI { return { selectedId: null, mode: 'inspect', feedback: null }; }
 
-const room = (index: number) => ROOM_NAMES[index];
+const room = (index: number) => LOCATION_NAMES[index];
 const findOwned = (c: Combat, id: string | null) => (id ? c.player.crew.find(p => p.id === id) : undefined);
 const home = (p: Pirate) => p.shipId === p.faction;
 const crossing = (p: Pirate) => p.transit?.phase === 'crossing';
@@ -64,6 +65,14 @@ export function readableReason(c: Combat, reason: string, p?: Pirate): string {
 
 const aimedAt = (c: Combat, ship: ShipId, index: number) => ship === 'player' && incomingBroadside(c)?.room === index;
 export function roomInfo(c: Combat, ship: ShipId, index: number): string {
+  if (!validLocation(c[ship], index)) return 'That location is unavailable.';
+  if (isDeck(index)) {
+    const worker = stationWorker(c, ship, index);
+    const here = occupants(c, ship, index);
+    const status = worker ? `${worker.name} on duty` : here.some(p => p.faction !== ship && p.health > 0) ? 'contested' : 'unattended';
+    const others = here.filter(p => p !== worker).map(p => p.name);
+    return [`${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}`, status, ...others].join(' · ') + '.';
+  }
   const r = c[ship].rooms[index], capture = c.boarding.capture[ship][index];
   const hazards = [r.fire > .01 ? 'fire' : '', r.breach > .01 ? 'breach' : '', r.water > .05 ? `${Math.round(r.water * 100)}% flooded` : '', capture.captured ? 'captured' : '', aimedAt(c, ship, index) ? 'broadside aimed here' : ''].filter(Boolean);
   const crew = c[ship].crew.concat(ship === 'player' ? c.enemy.crew : c.player.crew).filter(p => p.shipId === ship && p.room === index && p.health > 0 && !crossing(p));
@@ -98,11 +107,15 @@ function inspectionTarget(c: Combat, index: number, visibleId?: string | null) {
 /** The single entry point for battlefield room taps. */
 export function tapRoom(c: Combat, ui: CommandUI, ship: ShipId, index: number, features: FeatureAdapters, visibleId?: string | null): Outcome {
   if (c.result) return outcome(c, ui, false, 'rejected', 'The battle is over.', 'error');
-  if (!Number.isInteger(index) || index < 0 || index > 5) return outcome(c, ui, false, 'rejected', 'That room is unavailable.', 'error');
+  if (!validLocation(c[ship], index)) return outcome(c, ui, false, 'rejected', 'That room is unavailable.', 'error');
   // A running battlefield tap only pauses. It never issues an order or changes the target.
   // Pausing to read a broadside warning must not cover it, so the pause notice is dropped then.
   if (!c.paused) { c.paused = true; return outcome(c, ui, true, 'paused', 'Paused. Give your orders, then Resume ▶.', incomingBroadside(c)?.held === false ? undefined : 'info'); }
   syncCommands(c, ui);
+  if (ship === 'enemy' && isDeck(index) && (ui.mode === 'aim' || ui.mode === 'board')) {
+    const reason = ui.mode === 'aim' ? 'Aim at an interior room.' : 'Board an interior room first.';
+    return outcome(c, ui, false, 'rejected', reason, 'error');
+  }
   if (ui.mode === 'aim') {
     if (ship !== 'enemy') return outcome(c, ui, false, 'info', `${roomInfo(c, ship, index)} Aim at an enemy room.`, 'info');
     const result = routeRoomOrder(c, 'aim', null, 'enemy', index, features);
@@ -112,7 +125,7 @@ export function tapRoom(c: Combat, ui: CommandUI, ship: ShipId, index: number, f
   }
   const p = findOwned(c, ui.selectedId);
   if (!p) {
-    if (ship === 'enemy') return outcome(c, ui, false, 'info', `${roomInfo(c, 'enemy', index)} To aim here, tap ✹ Cannons first.`, 'info');
+    if (ship === 'enemy') return outcome(c, ui, false, 'info', roomInfo(c, ship, index) + (isDeck(index) ? '' : ' To aim here, tap ✹ Cannons first.'), 'info');
     const occupant = inspectionTarget(c, index, visibleId);
     if (!occupant) return outcome(c, ui, false, 'info', `${roomInfo(c, 'player', index)} Select a pirate, then tap here to send them.`, 'info');
     ui.selectedId = occupant.id; ui.mode = 'move';
@@ -206,17 +219,26 @@ export function allHands(c: Combat, ui: CommandUI, features: FeatureAdapters): O
 
 /** The room "Make this their post" would give this pirate, or null when it has nothing to offer. A walker's is where they are going. */
 export function postOffer(c: Combat, p: Pirate | undefined): number | null {
-  return !p || c.result || p.health <= 0 || !home(p) || p.transit || p.destination === postOf(p) ? null : p.destination;
+  return !p || c.result || p.health <= 0 || !home(p) || p.transit || !validLocation(c.player, p.destination) || p.destination === postOf(p) ? null : p.destination;
 }
 export function makePost(c: Combat, ui: CommandUI): Outcome {
   const p = findOwned(c, ui.selectedId);
   if (c.result) return outcome(c, ui, false, 'rejected', 'The battle is over.', 'error');
   if (!p) return outcome(c, ui, false, 'rejected', 'Select a pirate first.', 'error');
   c.paused = true;
+  if (!validLocation(c.player, p.destination)) return outcome(c, ui, false, 'rejected', 'That post is unavailable.', 'error');
   const post = postOffer(c, p);
   if (post === null) {
     const why = p.health <= 0 ? readableReason(c, 'Crew incapacitated', p) : !home(p) || p.transit ? `${p.name} must be aboard the Wayward without boarding orders.` : `${room(postOf(p))} is already ${p.name}'s post.`;
     return outcome(c, ui, false, 'rejected', why, 'error');
+  }
+  if (isDeck(post)) {
+    const owner = c.player.crew.find(q => q !== p && postOf(q) === post);
+    if (owner) {
+      const why = owner.health <= 0 || owner.transit || !home(owner)
+        ? `${owner.name}'s ${room(post)} post. ${p.name} can cover.` : `Reassign ${owner.name} from ${room(post)} first.`;
+      return outcome(c, ui, false, 'rejected', why, 'error');
+    }
   }
   if (post === homeStation(p)) delete p.post; else p.post = post;
   return outcome(c, ui, true, 'info', `${room(post)} is now ${p.name}'s post for this voyage. All hands and new battles send them there.`, 'ok');
@@ -319,6 +341,7 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
 
 /** Accessible label that matches what a tap on this room will actually do. */
 export function roomLabel(c: Combat, ui: CommandUI, ship: ShipId, index: number, visibleId?: string | null): string {
+  if (!validLocation(c[ship], index)) return 'Unavailable location';
   return actionLabel(c, ui, ship, index, visibleId) + (aimedAt(c, ship, index) ? ' · broadside aimed here' : '')
     + (ship === 'enemy' && openPosts(c).some(o => o.post === index) ? ' · unguarded' : '') + (ship === 'player' && index === SICK_BAY.room ? sickBayLabel(c, ui) : '');
 }
@@ -332,6 +355,7 @@ function actionLabel(c: Combat, ui: CommandUI, ship: ShipId, index: number, visi
   const name = `${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}`;
   if (c.result) return `${name} (battle over)`;
   if (!c.paused) return `Pause battle (${name})`;
+  if (ship === 'enemy' && isDeck(index) && (ui.mode === 'aim' || ui.mode === 'board')) return `${name} (choose an interior room)`;
   if (ui.mode === 'aim') return ship === 'enemy' ? `Aim cannons at enemy ${room(index)}` : `${name} (information)`;
   const p = findOwned(c, ui.selectedId);
   if (!p) {

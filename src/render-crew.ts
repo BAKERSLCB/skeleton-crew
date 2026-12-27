@@ -1,30 +1,40 @@
 import { drawEnemyBadge, drawHealSymbol, drawJobSymbol, drawMark, pirateMark, type MarkShape } from './identity';
 import { allCrew, BOARDING, engaged, type ShipId } from './boarding';
 import { drawPirateArt } from './battle-art';
-import { clamp, healingRate, type Combat, type Pirate } from './combat';
+import { clamp, healingRate, stationPriority, stationWorker, type Combat, type Pirate } from './combat';
 import { jobOf } from './enemy-crew';
 import { STEP_SECONDS, tripOf, walking, type Trip } from './movement';
+import { column, deck, HELM, isDeck, RAIL, RIGGING } from './locations';
 import type { Box } from './render';
 
 export const colors = ['#e9bb70', '#8fe6bd', '#82bbcf', '#cf9ce0', '#eaa89b'];
 const enemyColor = '#ed9180';
 const soloPosition = [.68, .35, .5, .34, .5, .5];
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const roomIndex = (ship: ShipId, index: number) => (ship === 'enemy' ? 6 : 0) + index;
+// Keep the twelve interior slots in their original order, followed by both open decks.
+export const roomIndex = (ship: ShipId, index: number) => isDeck(index)
+  ? (ship === 'enemy' ? 15 : 12) + index - HELM : (ship === 'enemy' ? 6 : 0) + index;
+
+// Artwork coordinates in a 450-unit bay. The first slot is beside the equipment.
+// Two bystanders fit beside the active worker without displacing them.
+const stationSlots: Record<number, number[]> = {
+  [HELM]: [157, 284, 395], [RIGGING]: [300, 178, 62], [RAIL]: [145, 270, 390],
+};
 
 export function crewColor(c: Combat, p: Pirate) {
   return p.faction === 'enemy' ? enemyColor : colors[Math.max(0, c.player.crew.indexOf(p)) % colors.length];
 }
 
 // Reserve space for the selected pirate and for a representative of either faction.
-function visibleCrew(crew: Pirate[], selected?: Pirate) {
+function visibleCrew(crew: Pirate[], selected?: Pirate, worker?: Pirate | null) {
   if (crew.length <= 3) return crew;
   const liveFirst = [...crew].sort((a, b) => Number(b.health > 0) - Number(a.health > 0));
   const priority = new Set<Pirate>();
   if (selected && crew.includes(selected)) priority.add(selected);
+  if (worker && crew.includes(worker)) priority.add(worker);
   for (const faction of ['player', 'enemy'] as const) {
     const representative = liveFirst.find(p => p.faction === faction);
-    if (representative) priority.add(representative);
+    if (representative && priority.size < 3) priority.add(representative);
   }
   for (const p of liveFirst) {
     if (priority.size === 3) break;
@@ -44,7 +54,10 @@ const walksByBattle = new WeakMap<Combat, Map<Pirate, Walk>>();
  * Positions are in room units: resizing the canvas only changes their projection.
  */
 function walkPose(paths: Map<Pirate, Walk>, p: Pirate, trip: Trip, station: Point, ahead: Point, time: number, ladder?: number) {
-  const moving = walking(p), { room } = trip, next = moving ? trip.route[0] : room, target = moving ? ahead : station;
+  const moving = walking(p), { room } = trip, next = moving ? (trip.backtrack ?? trip.route)[0] : room, target = moving ? ahead : station;
+  // A reversed hatch step is projected from the simulation's remaining
+  // distance, even when the outward journey was offscreen or never drawn.
+  if (trip.backtrack) paths.delete(p);
   let path = paths.get(p);
   const same = path && path.room === room && (moving ? path.backBy === undefined && path.next === next && trip.step <= path.left + 1e-8 : path.backBy !== undefined);
   if (!path || !same) {
@@ -52,19 +65,20 @@ function walkPose(paths: Map<Pirate, Walk>, p: Pirate, trip: Trip, station: Poin
     const position = path?.room === room ? path.position : path?.next === room ? path.target : station;
     const back = clamp((Math.abs(target.x - position.x) + Math.abs(target.y - position.y)) * STEP_SECONDS, .1, STEP_SECONDS);
     path = { ship: p.shipId, room, next, left: moving ? STEP_SECONDS : back, backBy: moving ? undefined : time + back, position, target, faceLeft: path?.faceLeft ?? p.faction === 'enemy' };
-    paths.set(p, path);
+    if (!trip.backtrack) paths.set(p, path);
   }
-  const left = path.backBy === undefined ? trip.step : Math.max(0, path.backBy - time), { position } = path;
+  const left = trip.backtrack ? STEP_SECONDS - trip.step : path.backBy === undefined ? trip.step : Math.max(0, path.backBy - time);
+  const { position } = path;
   // In a cutaway the ladder is fixed in the hull. Walk up to it, climb, then step off
   // to the station, all in the same simulation step. A changed order can reverse the climb.
   const decks = Math.abs(target.y - position.y);
-  const via = decks && ladder !== undefined ? room % 3 + ladder : target.x;
+  const via = decks && ladder !== undefined ? column(room) + ladder : target.x;
   const approach = Math.abs(via - position.x), exit = Math.abs(target.x - via);
   const distance = (approach + decks + exit) * (path.left > 0 ? clamp(1 - left / path.left) : 1);
   const x = distance > approach + decks && exit
     ? mix(via, target.x, clamp((distance - approach - decks) / exit))
     : approach ? mix(position.x, via, clamp(distance / approach)) : via;
-  if (Math.abs(x - position.x) > .0001) path.faceLeft = x < position.x;
+  if (Math.abs(x - position.x) > .0001) path.faceLeft = trip.backtrack ? x > position.x : x < position.x;
   path.position = { x, y: decks ? mix(position.y, target.y, clamp((distance - approach) / decks)) : target.y };
   path.target = target; path.left = left;
   return path;
@@ -172,7 +186,7 @@ export function drawCrew(ctx: CanvasRenderingContext2D, c: Combat, boxes: Box[],
   walksByBattle.set(c, paths);
   if (reduced) paths.clear();
   for (const [p, path] of paths) {
-    const settled = !walking(p) && (p.health <= 0 || p.room !== path.room
+    const settled = !walking(p) && (p.health <= 0 || p.room !== path.room || isDeck(path.room) || isDeck(path.next)
       || (path.backBy !== undefined && c.elapsed >= path.backBy));
     if (settled || c.boarding.finalized || p.shipId !== path.ship || p.transit?.phase === 'crossing' || !crew.includes(p)) paths.delete(p);
   }
@@ -180,23 +194,40 @@ export function drawCrew(ctx: CanvasRenderingContext2D, c: Combat, boxes: Box[],
   const rooms = boxes.map((box, location) => {
     const residents = crew.filter(p => roomIndex(p.shipId, p.room) === location
       && p.transit?.phase !== 'crossing' && !sliding(p));
-    return { box, residents, shown: visibleCrew(residents, selected) };
+    const worker = isDeck(box.index) ? stationWorker(c, box.enemy ? 'enemy' : 'player', box.index) : null;
+    return { box, residents, worker, shown: visibleCrew(residents, selected, worker) };
   });
   const height = Math.min(art ? Infinity : 52, boxes[0].h - 17, boxes[0].h * .7);
   function deckPosition(ship: ShipId, index: number, p: Pirate): Point {
-    const { box, residents, shown } = rooms[roomIndex(ship, index)];
+    const { box, residents, worker, shown } = rooms[roomIndex(ship, index)];
     // Include an arriving pirate in the prospective lineup so a step ends at their actual station.
-    const lineup = residents.includes(p) ? shown : visibleCrew(crew.filter(q => q === p || residents.includes(q)), selected);
+    const lineup = residents.includes(p) ? shown : visibleCrew(crew.filter(q => q === p || residents.includes(q)), selected, worker);
+    if (isDeck(index)) {
+      // A returning worker can still be sliding towards their station while
+      // the other three visible pirates wait. Reserve a slot only in their own lineup.
+      const destination = p.backtrack ? (p.backtrack.length === 1 ? p.backtrack[0] : undefined) : p.destination;
+      const takesOver = !residents.includes(p) && p.faction === ship && (p.room === index || destination === index)
+        && (!worker || stationPriority(index, p, worker) < 0);
+      const first = takesOver ? p : worker && lineup.includes(worker) ? worker : null;
+      const ordered = first ? [first, ...lineup.filter(q => q !== first)] : lineup;
+      const slot = Math.max(0, ordered.indexOf(p));
+      return { x: column(index) + 1 - stationSlots[index][slot] / 450, y: deck(index) };
+    }
     const slot = lineup.indexOf(p);
     const fraction = lineup.length > 1 && slot >= 0 ? (slot + .65) / (lineup.length + .3) : soloPosition[index];
-    return { x: index % 3 + box.w * fraction / (box.w + 3), y: Math.floor(index / 3) };
+    // Keep the starting point of an expanded hatch step in ship units.
+    // The screen-sized 3px gap must not change its return path after a zoom.
+    return { x: column(index) + (c[ship].expanded ? fraction : box.w * fraction / (box.w + 3)), y: deck(index) };
   }
   /** Where a walk crosses its `i`th room: at the foot or head of the ladder if they change deck there. */
   function wayPoint(ship: ShipId, route: number[], i: number, p: Pirate): Point {
-    const here = deckPosition(ship, route[i], p), climbs = i + 1 < route.length && route[i + 1] % 3 === route[i] % 3;
-    if (!climbs) return here;
+    const here = deckPosition(ship, route[i], p), climbs = i + 1 < route.length && deck(route[i + 1]) !== deck(route[i]);
+    // A reversible hatch step owns both the approach and the climb. End
+    // the preceding step at the same position used to retrace it, even if
+    // the ship was offscreen. Interior ladders keep their through route.
+    if (!climbs || isDeck(route[i]) || isDeck(route[i + 1])) return here;
     const ladder = boxes[roomIndex(ship, route[i])].ladder;
-    return { x: ladder === undefined ? deckPosition(ship, route[i + 1], p).x : route[i] % 3 + ladder, y: here.y };
+    return { x: ladder === undefined ? deckPosition(ship, route[i + 1], p).x : column(route[i]) + ladder, y: here.y };
   }
   function project(ship: ShipId, position: Point): Point {
     const first = boxes[roomIndex(ship, 0)];
@@ -226,7 +257,8 @@ export function drawCrew(ctx: CanvasRenderingContext2D, c: Combat, boxes: Box[],
       action = 'cross';
     } else if (sliding(p)) {
       const trip = tripOf(c[p.shipId].rooms, p), station = deckPosition(p.shipId, trip.room, p);
-      const next = trip.route.length ? wayPoint(p.shipId, trip.route, 0, p) : station;
+      const route = trip.backtrack ?? trip.route;
+      const next = route.length ? wayPoint(p.shipId, route, 0, p) : station;
       const path = walkPose(paths, p, trip, station, next, c.elapsed, boxes[roomIndex(p.shipId, trip.room)].ladder);
       point = project(p.shipId, path.position);
       faceLeft = path.faceLeft;
@@ -235,10 +267,12 @@ export function drawCrew(ctx: CanvasRenderingContext2D, c: Combat, boxes: Box[],
       if (!rooms[roomIndex(p.shipId, p.room)].shown.includes(p)) continue;
       const room = c[p.shipId].rooms[p.room];
       if (walking(p)) {
-        const next = tripOf(c[p.shipId].rooms, p).route[0];
-        if (next % 3 !== p.room % 3) faceLeft = next % 3 < p.room % 3;
+        const trip = tripOf(c[p.shipId].rooms, p);
+        const next = (trip.backtrack ?? trip.route)[0];
+        if (column(next) !== column(p.room)) faceLeft = trip.backtrack ? column(next) > column(p.room) : column(next) < column(p.room);
         action = 'walk';
       } else if (p.health > 0 && engaged(c, p)) action = 'fight';
+      else if (isDeck(p.room)) faceLeft = p.room === RIGGING ? p.shipId === 'player' : p.shipId === 'enemy';
       else if (p.health > 0 && p.faction === p.shipId && (room.health < 100 || room.breach > 0 || room.fire > 0)) action = 'repair';
     }
     if (action === 'walk' && boxes[roomIndex(p.shipId, 1)].x < boxes[roomIndex(p.shipId, 0)].x) faceLeft = !faceLeft;
@@ -248,13 +282,21 @@ export function drawCrew(ctx: CanvasRenderingContext2D, c: Combat, boxes: Box[],
   }
   if (selected && walking(selected) && selected.health > 0) {
     const at = actors.find(a => a.pirate === selected), ship = selected.shipId;
-    const { route: rooms } = tripOf(c[ship].rooms, selected);
+    const trip = tripOf(c[ship].rooms, selected);
+    const rooms = trip.backtrack ? [trip.room, ...trip.route] : trip.route;
     const stops = rooms.flatMap((room, i) => {
       const previous = rooms[i - 1] ?? selected.room;
       const ladder = boxes[roomIndex(ship, room)].ladder;
       const end = project(ship, wayPoint(ship, rooms, i, selected));
-      if (ladder === undefined || Math.abs(previous - room) !== 3) return [end];
-      const landing = project(ship, { x: room % 3 + ladder, y: Math.floor(room / 3) });
+      if (ladder === undefined) return [end];
+      if (deck(previous) === deck(room)) {
+        // A turn ordered during a climb must first come back down that same hatch.
+        if (i === 0 && at && Math.abs(at.y - end.y) > .01) {
+          return [project(ship, { x: column(previous) + ladder, y: deck(previous) }), end];
+        }
+        return [end];
+      }
+      const landing = project(ship, { x: column(room) + ladder, y: deck(room) });
       return [landing, end];
     });
     route = at && { from: { x: at.x, y: at.y }, stops };

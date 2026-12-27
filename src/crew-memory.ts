@@ -16,6 +16,7 @@
  */
 import { clamp, seeded, type Combat, type Pirate } from './combat';
 import type { RunState } from './contracts';
+import { PLAYTEST_CAPACITY } from './roster';
 import { assignMarks, type MarkShape } from './identity';
 
 export type MemoryKind =
@@ -55,6 +56,8 @@ export interface MutinyEvent { id: string; arrival: number; kind: MutinyKind; ri
 export interface MutinyState { pending: MutinyEvent | null; lastArrival: number; quietUntil: number; count: number }
 
 export const MEMORY_LIMIT = 8;
+/** A crowded battle can add a bond with every other pirate in a single tick. */
+export const memoryLimit = (expanded = false) => expanded ? MEMORY_LIMIT + PLAYTEST_CAPACITY - 1 : MEMORY_LIMIT;
 export const LOYALTY = { original: 60, recruit: 50 } as const;
 export const RISK = { uneasy: 50, mutinous: 65, grudge: 12, bond: 5 } as const;
 /** `restFogLimit` matches the checkpoint's fog bound: resting can never push the fog past what a save can hold. */
@@ -90,7 +93,8 @@ export function remember(run: RunState, id: string, kind: MemoryKind, withId?: s
   const r = recordOf(run, id); if (!r) return false;
   if (r.memories.some(m => m.kind === kind && m.arrival === run.arrival && m.with === withId)) return false;
   r.memories.push({ kind, arrival: run.arrival, ...(withId ? { with: withId } : {}) });
-  if (r.memories.length > MEMORY_LIMIT) r.memories.splice(0, r.memories.length - MEMORY_LIMIT);
+  const limit = memoryLimit(run.player.expanded);
+  if (r.memories.length > limit) r.memories.splice(0, r.memories.length - limit);
   r.loyalty = clamp(r.loyalty + LOYALTY_DELTA[kind], 0, 100);
   return true;
 }
@@ -121,7 +125,7 @@ export function observeBattle(ledger: BattleLedger, c: Combat, dt: number) {
     if (p.transit?.phase === 'crossing') continue;
     if (p.shipId === 'enemy') ledger.boarded.add(p.id);
     const room = c[p.shipId].rooms[p.room];
-    if (room.fire > .1) ledger.burn.set(p.id, (ledger.burn.get(p.id) ?? 0) + dt);
+    if (room?.fire > .1) ledger.burn.set(p.id, (ledger.burn.get(p.id) ?? 0) + dt);
     const foes = c.enemy.crew.some(e => e.health > 0 && e.shipId === p.shipId && e.room === p.room && e.transit?.phase !== 'crossing');
     if (foes && p.travel === 0) { const key = `${p.shipId}:${p.room}`; fighting.set(key, [...(fighting.get(key) ?? []), p.id]); }
   }
@@ -138,7 +142,7 @@ export function recordBattle(run: RunState, c: Combat, ledger?: BattleLedger) {
   const beaten = startHull - c.player.hull >= c.player.maxHull * LEDGER.beatenShare;
   for (const p of c.player.crew) {
     const downed = p.health <= 0 || !!ledger?.downed.has(p.id);
-    const burned = (ledger?.burn.get(p.id) ?? 0) >= LEDGER.burnSeconds || (!ledger && p.health > 0 && c[p.shipId].rooms[p.room].fire > .1);
+    const burned = (ledger?.burn.get(p.id) ?? 0) >= LEDGER.burnSeconds || (!ledger && p.health > 0 && c[p.shipId].rooms[p.room]?.fire > .1);
     if (burned) remember(run, p.id, 'burned');
     if (downed) remember(run, p.id, 'downed');
     if (beaten) remember(run, p.id, 'beaten');

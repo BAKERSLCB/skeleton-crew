@@ -7,9 +7,11 @@ import {
 import { defaultEquipment, deriveModifiers } from '../equipment';
 import type { FeatureAdapters } from '../contracts';
 import { createPortStock } from '../port';
+import { DECK_STATIONS } from '../locations';
+import { makeExpandedShip } from '../roster';
 
 export type Camera = ShipId | 'sea';
-export const shortNames = ['Cannons', 'Ward', 'Sails', 'Pumps', 'Cargo', 'Quarters'];
+export const shortNames = ['Cannons', 'Ward', 'Sails', 'Pumps', 'Cargo', 'Quarters', ...DECK_STATIONS.map(s => s.name)];
 export const battleSeed = 61;
 const features: FeatureAdapters = {
   boarding: { queueBoard, queueRetreat, moveCrewById, stepBoarding, finalizeBoarding, mount: () => ({ dispose() {} }) },
@@ -18,9 +20,9 @@ const features: FeatureAdapters = {
 /** No run, save store, or clock here. Camera changes cannot consume simulation time or randomness. */
 export class Duel {
   readonly combat;
-  constructor(fullCrew = false) {
-    const player = makeShip();
-    if (fullCrew) {
+  constructor(fullCrew = false, readonly expanded = false, count = 4) {
+    const player = expanded ? makeExpandedShip(count) : makeShip();
+    if (fullCrew && !expanded) {
       // Optional five-card layout check, with the same two recruits the port would offer.
       for (const item of createPortStock(battleSeed, 'preview').items) {
         if (item.recruit) player.crew.push(item.recruit);

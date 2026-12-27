@@ -1,4 +1,5 @@
-import { healingRate, postOf, systemOutput, type Combat, type Pirate } from '../combat';
+import { isDeck, RAIL } from '../locations';
+import { stationWorker, healingRate, postOf, systemOutput, type Combat, type Pirate } from '../combat';
 import { engaged, occupants, type ShipId } from '../boarding';
 import { jobText, openPosts } from '../enemy-crew';
 import { playerThreats } from '../threats';
@@ -30,6 +31,7 @@ export function duty(c: Combat, p: Pirate) {
   if (engaged(c, p)) return 'Fighting';
   if (healingRate(c, p)) return 'Healing';
   if (p.shipId !== p.faction) return 'Raiding';
+  if (isDeck(p.room)) return stationWorker(c, p.shipId, p.room) === p ? names[p.room] : 'On deck';
   const r = c[p.shipId].rooms[p.room];
   if (r.fire > .01) return 'Dousing';
   if (r.breach > .01) return 'Sealing';
@@ -47,6 +49,12 @@ export function message(d: Duel) {
     const { ship, room } = inspected;
     const r = c[ship].rooms[room];
     const crew = occupants(c, ship, room).map(q => `${q.name} ${Math.ceil(q.health)} HP`);
+    if (isDeck(room)) {
+      const worker = stationWorker(c, ship, room);
+      const station = room === RAIL ? 'Rail · Harpoon' : names[room];
+      const danger = occupants(c, ship, room).some(q => q.health > 0 && q.faction !== ship);
+      return [station, worker ? 'Staffed by ' + worker.name : danger ? 'Contested' : 'Open', ...crew].join(' · ');
+    }
     const detail = r.fire > .01 ? 'On fire' : r.breach > .01 ? 'Leaking' : r.water > .05 ? 'Flooded' :
       c.boarding.capture[ship][room].captured ? 'Captured' : ship === 'player' && room === 5 ? 'Sick bay' : '';
     return [`${names[room]} ${Math.round(r.health)}%`, detail, ...crew, ship === 'enemy' && !p ? 'Tap Aim to target' : ''].filter(Boolean).join(' · ');
@@ -57,6 +65,7 @@ export function message(d: Duel) {
     const t = p.transit;
     if (t) return `${p.name} → ${t.retreat ? 'home' : 'enemy'} ${names[t.destinationRoom]} · ${t.phase}${t.remaining ? ' ' + t.remaining.toFixed(1) + 's' : ''}`;
     if (p.travel > 0) return `${p.name} → ${names[p.destination]} · ${arrivalSeconds(c[p.shipId].rooms, p).toFixed(1)}s`;
+    if (d.expanded) return `${p.name} · ${Math.ceil(p.health)} HP · Tap a room or deck post to move`;
     return `${p.name} · ${Math.ceil(p.health)} HP · Tap ${p.shipId === 'player' ? 'your' : 'an enemy'} room to move`;
   }
   if (camera !== 'player') {

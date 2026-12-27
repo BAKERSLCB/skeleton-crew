@@ -1,6 +1,7 @@
 import type { Combat, Pirate, Ship } from './combat';
 import { enemyJobs, jobText } from './enemy-crew';
 import { stand, walk, walkTo } from './movement';
+import { DECK_STATIONS, isDeck, isInterior, validLocation } from './locations';
 export type Faction = 'player' | 'enemy';
 export type ShipId = Faction;
 export type CommandMode = 'inspect' | 'move' | 'aim' | 'board' | 'retreat';
@@ -39,24 +40,25 @@ function release(c: Combat, p: Pirate) {
 export function fall(c: Combat, p: Pirate) { release(c, p); stand(p); }
 export function cancelBoard(c: Combat, id: string): OrderResult {
   const p = find(c, id), result = validate(c, p); if (!result.ok || !p) return result;
-  release(c, p); stand(p); return yes;
+  release(c, p); walkTo(c[p.shipId].rooms, p, p.room); return yes;
 }
 export function moveCrewById(c: Combat, id: string, shipId: ShipId, room: number): OrderResult {
   const p = find(c, id), result = validate(c, p); if (!result.ok || !p) return result;
-  if (!Number.isInteger(room) || room < 0 || room > 5 || p.shipId !== shipId) return no('Room unavailable');
+  if (p.shipId !== shipId || !validLocation(c[shipId], room) || !validLocation(c[shipId], p.room)) return no('Room unavailable');
   release(c, p); walkTo(c[shipId].rooms, p, room); return yes;
 }
 function queue(c: Combat, p: Pirate, room: number, retreat: boolean): OrderResult {
-  release(c, p); stand(p); delete p.job;
+  release(c, p); walkTo(c[p.shipId].rooms, p, p.room); delete p.job;
   p.transit = { originShip: p.shipId, originRoom: 4, destinationShip: retreat ? p.faction : p.faction === 'player' ? 'enemy' : 'player', destinationRoom: room, phase: 'queued', remaining: 0, retreat };
   c.boarding.hooks[p.faction].queue.push(p.id);
   c.events.push(`${p.name}: ${retreat ? 'retreat queued' : `boarding ${roomName(room)}`}.`);
   return yes;
 }
-const roomName = (room: number) => ['Cannons', 'Ward', 'Sails', 'Pumps', 'Cargo hold', 'Quarters'][room];
+const names = ['Cannons', 'Ward', 'Sails', 'Pumps', 'Cargo hold', 'Quarters', ...DECK_STATIONS.map(s => s.name)];
+const roomName = (room: number) => names[room];
 export function queueBoard(c: Combat, id: string, enemyRoom: number): OrderResult {
   const p = find(c, id), result = validate(c, p); if (!result.ok || !p) return result;
-  if (!Number.isInteger(enemyRoom) || enemyRoom < 0 || enemyRoom > 5 || p.shipId !== p.faction) return no('Room unavailable');
+  if (!isInterior(enemyRoom) || p.shipId !== p.faction) return no('Room unavailable');
   if (c.boarding.hooks[p.faction].cooldown > 0) return no('Hook cooling down');
   return queue(c, p, enemyRoom, false);
 }
@@ -157,7 +159,7 @@ export function shipId(c: Combat, ship: Ship): ShipId { return ship === c.player
 export function commandRoom(c: Combat, crewId: string | null, mode: CommandMode, ship: ShipId, room: number): OrderResult {
   if (c.result) return no('Battle finished');
   if (!c.paused) { c.paused = true; return yes; }
-  if (!Number.isInteger(room) || room < 0 || room > 5) return no('Room unavailable');
+  if (!validLocation(c[ship], room) || (isDeck(room) && (mode === 'aim' || mode === 'board'))) return no('Room unavailable');
   if (mode === 'inspect') return yes;
   if (mode === 'aim') { if (ship !== 'enemy') return no('Choose an enemy room'); c.target = room; return yes; }
   if (!crewId) return no('Select crew');

@@ -2,6 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cancelBoard, moveCrewById, queueBoard } from './boarding';
 import { createCombat, makeShip, seeded, step, type Combat, type Pirate } from './combat';
 import { drawBattle, layoutRooms, roomTab } from './render';
+import { drawCrew, roomIndex, type Actor } from './render-crew';
+import { makeExpandedShip } from './roster';
+import { HELM, RIGGING, RAIL } from './locations';
+import { layout, Lens } from './views/lens';
+import { anchorBay } from './views/ink';
 
 type Sprite = { id: string; x: number; feetY: number; height: number; faceLeft: boolean };
 const sprites = vi.hoisted(() => [] as Sprite[]);
@@ -287,5 +292,178 @@ describe('incoming broadside marker (#43)', () => {
     c.elapsed = 1; const a = record(c, 844, 160).points, still = record(c, 844, 160, true).points;
     c.elapsed = 1.3; expect(record(c, 844, 160).points).not.toEqual(a);
     expect(record(c, 844, 160, true).points).toEqual(still);
+  });
+});
+
+describe('Ink open deck crew (#69)', () => {
+  // The cutaway keeps both interior sets first, then the two open decks.
+  function draw(c: Combat, selected?: Pirate, scale = .5, reduced = false) {
+    const lens = new Lens();
+    lens.resize(2 * 1820 * scale, 714 * scale, false);
+    const boxes = layout('sea', lens.w, lens.h, lens, 0, true);
+    boxes.forEach(anchorBay);
+    const actors: Actor[] = [], lines: [number, number][] = [];
+    const ctx = new Proxy({ lineTo: (x: number, y: number) => lines.push([x, y]) },
+      { get: (o, k) => Reflect.get(o, k) ?? (() => {}) }) as unknown as CanvasRenderingContext2D;
+    const before = JSON.stringify(c);
+    const hidden = drawCrew(ctx, c, boxes, selected, c.elapsed, undefined, reduced, {
+      place: a => actors.push(a), draw() {},
+    });
+    expect(JSON.stringify(c)).toBe(before);
+    expect(new Set(actors.map(a => a.pirate.id)).size).toBe(actors.length);
+    expect(actors.every(a => Number.isFinite(a.x) && Number.isFinite(a.y))).toBe(true);
+    return { boxes, actors, lines, hidden };
+  }
+
+  it('draws an expanded battle without changing its outcome or random draws', () => {
+    function play(render: boolean) {
+      const rolls: number[] = [], next = seeded(61);
+      const c = createCombat(makeExpandedShip(), false, () => {
+        const roll = next(); rolls.push(roll); return roll;
+      });
+      const nell = c.player.crew[1];
+      moveCrewById(c, nell.id, 'player', HELM);
+      c.paused = false;
+      for (let i = 0; i < 6000 && !c.result; i++) {
+        if (i === 42) moveCrewById(c, nell.id, 'player', RAIL);
+        if (render && (i < 90 || i % 31 === 0)) draw(c, nell, i % 2 ? .5 : 1, i % 3 === 0);
+        advance(c, 1);
+      }
+      expect(c.result).not.toBeNull();
+      expect(rolls.length).toBeGreaterThan(10);
+      return { state: JSON.stringify(c), rolls };
+    }
+    expect(play(true)).toEqual(play(false));
+  });
+
+  it('puts the worker beside each fitting on both ships', () => {
+    const c = createCombat(makeExpandedShip(6));
+    c.enemy.crew[0].room = c.enemy.crew[0].destination = RIGGING;
+    c.enemy.crew[1].room = c.enemy.crew[1].destination = RAIL;
+    const { boxes, actors } = draw(c);
+    for (const ship of ['player', 'enemy'] as const) for (const [id, x] of [[HELM, 157], [RIGGING, 300], [RAIL, 145]]) {
+      const box = boxes[roomIndex(ship, id)];
+      expect(box).toMatchObject({ index: id, enemy: ship === 'enemy' });
+      const actor = actors.find(a => a.pirate.shipId === ship && a.pirate.room === id)!;
+      expect(actor.x).toBeCloseTo(box.x + (ship === 'player' ? x : 450 - x) / 2);
+      expect(actor.y).toBeCloseTo(box.feetY!);
+      if (ship === 'player') expect(box.crewTargets.map(p => p.id)).toEqual([actor.pirate.id]);
+    }
+  });
+
+  it.each(['player', 'enemy'] as const)('keeps the %s climb and preview on the hatch through zoom and redirection', ship => {
+    const c = createCombat(makeExpandedShip());
+    c.boarding.aiEnabled = false; c.paused = false;
+    const p = c[ship].crew[0];
+    p.room = p.destination = 2;
+    moveCrewById(c, p.id, ship, HELM);
+    let samples = 0;
+    for (let tick = 0; tick <= 6; tick++) {
+      const scale = tick < 4 ? .5 : 1;
+      const { actors, boxes, lines } = draw(c, p, scale);
+      const actor = actors.find(a => a.pirate === p)!;
+      const upper = boxes[roomIndex(ship, HELM)], lower = boxes[roomIndex(ship, 2)];
+      const hatch = lower.x + scale * (ship === 'player' ? 72 : 378);
+      expect(lines.some(([x, y]) => Math.abs(x - hatch) < .01 && Math.abs(y - (upper.feetY! - 3)) < .01)).toBe(true);
+      if (actor.y < lower.feetY! && actor.y > upper.feetY!) {
+        expect(actor.x).toBeCloseTo(hatch);
+        samples++;
+      }
+      if (tick === 6) {
+        c.paused = true;
+        moveCrewById(c, p.id, ship, 1);
+        const held = draw(c, p, scale).actors.find(a => a.pirate === p)!;
+        expect(held.x).toBeCloseTo(actor.x, 9);
+        expect(held.y).toBeCloseTo(actor.y, 9);
+      } else advance(c, 1);
+    }
+    expect(samples).toBeGreaterThan(2);
+    c.paused = false; advance(c, 12);
+    const { boxes, actors } = draw(c, p);
+    expect(actors.find(a => a.pirate === p)!.y).toBeCloseTo(boxes[roomIndex(ship, 1)].feetY!);
+  });
+
+  it('returns the posted pirate to the wheel without a jump past the relief pirate', () => {
+    const c = createCombat(makeExpandedShip());
+    c.boarding.aiEnabled = false; c.paused = false;
+    const rook = c.player.crew[0], kit = c.player.crew[3];
+    rook.room = rook.destination = HELM;
+    kit.room = kit.destination = 2;
+    moveCrewById(c, kit.id, 'player', HELM);
+    let last = draw(c, kit).actors.find(a => a.pirate === kit)!;
+    for (let tick = 0; tick < 12; tick++) {
+      advance(c, 1);
+      const next = draw(c, kit).actors.find(a => a.pirate === kit)!;
+      expect(Math.abs(next.x - last.x)).toBeLessThan(32);
+      last = next;
+    }
+    expect(last.x).toBeCloseTo(draw(c).boxes[12].x + 157 / 2);
+  });
+
+  it('draws a recalled climber returning on the simulation clock, even without intervening frames', () => {
+    function recall(render: boolean) {
+      const c = createCombat(makeExpandedShip()), kit = c.player.crew[3];
+      c.paused = false; c.boarding.aiEnabled = false;
+      moveCrewById(c, kit.id, 'player', 2);
+      const pose = () => draw(c, kit).actors.find(a => a.pirate === kit)!;
+      advance(c, 8);
+      const outward = render ? pose() : null;
+      c.paused = true;
+      moveCrewById(c, kit.id, 'player', HELM);
+      if (outward) expect(pose()).toMatchObject({ x: outward.x, y: outward.y, action: 'walk' });
+      c.paused = false;
+      advance(c, 4);
+      const midway = pose();
+      expect(midway.action).toBe('walk');
+      advance(c, 4);
+      const arrived = pose();
+      expect(arrived.action).toBe('idle');
+      expect(arrived.y).toBeCloseTo(draw(c).boxes[12].feetY!);
+      expect(midway.y).toBeGreaterThan(arrived.y);
+      return [midway.x, midway.y, arrived.x, arrived.y];
+    }
+    expect(recall(true)).toEqual(recall(false));
+  });
+
+  it.each([[HELM, 2, 42], [RIGGING, 1, 26], [RIGGING, 1, 30]])(
+    'holds position when turning from station %i back to room %i on tick %i', (target, origin, ticks) => {
+    const c = createCombat(makeExpandedShip()), nell = c.player.crew[1];
+    c.paused = false;
+    moveCrewById(c, nell.id, 'player', target);
+    const pose = () => draw(c, nell, 1).actors.find(a => a.pirate === nell)!;
+    for (let i = 0; i < ticks; i++) { pose(); advance(c, 1); }
+    const outward = pose();
+    c.paused = true;
+    expect(nell.room).toBe(origin);
+    moveCrewById(c, nell.id, 'player', origin);
+    const returning = pose();
+    expect(returning.x).toBeCloseTo(outward.x, 9);
+    expect(returning.y).toBeCloseTo(outward.y, 9);
+  });
+
+  it('keeps all positions finite when a worker turns back into a crowd', () => {
+    const c = createCombat(makeExpandedShip(24));
+    c.boarding.aiEnabled = false; c.paused = false;
+    for (const p of c.player.crew) p.room = p.destination = HELM;
+    const kit = c.player.crew[3];
+    moveCrewById(c, kit.id, 'player', 2);
+    advance(c, 6); draw(c, kit);
+    moveCrewById(c, kit.id, 'player', HELM);
+    draw(c, kit);
+  });
+
+  it('keeps the selected pirate and the worker visible among 24 people, also in reduced motion', () => {
+    const c = createCombat(makeExpandedShip(24));
+    for (const p of c.player.crew) p.room = p.destination = HELM;
+    const selected = c.player.crew.at(-1)!;
+    for (const reduced of [false, true]) {
+      const { boxes, actors, hidden } = draw(c, selected, .5, reduced);
+      const helm = roomIndex('player', HELM);
+      expect(hidden[helm]).toBe(21);
+      const shown = boxes[helm].crewTargets;
+      expect(shown.map(a => a.id)).toEqual(expect.arrayContaining(['kit', selected.id]));
+      expect(new Set(shown.map(a => a.x)).size).toBe(3);
+      expect(actors.find(a => a.pirate.id === 'kit')!.x).toBeCloseTo(boxes[helm].x + 157 / 2);
+    }
   });
 });

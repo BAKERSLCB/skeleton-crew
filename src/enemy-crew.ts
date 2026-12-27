@@ -7,8 +7,9 @@
  * moves them; that, and the gap between the "start" and "done" levels in `UPKEEP`, is what stops dithering.
  */
 import { conscious, occupants } from './boarding';
-import { postOf, ROOM_NAMES, SYSTEMS, type Combat, type Pirate, type Room } from './combat';
+import { postOf, stationWorker, SYSTEMS, type Combat, type Pirate, type Room } from './combat';
 import { AVOID, roomDistance } from './movement';
+import { DECK_STATIONS, isDeck, LOCATION_NAMES } from './locations';
 
 export type Duty = 'repel' | 'fire' | 'breach' | 'repair' | 'post';
 /** `rest` has no weight: it is what a badly hurt pirate does when their post is burning or flooded. */
@@ -58,12 +59,15 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
       .sort((a, b) => weights[b] - weights[a] || Number(inHand(b)) - Number(inHand(a)));
     if (needs.length) open.push({ kind: needs[0], room });
   });
+  if (c.enemy.expanded) for (const { id } of DECK_STATIONS) {
+    if (invaded.has(id)) open.push({ kind: 'repel', room: id });
+  }
   for (const p of crew) open.push({ kind: 'post', room: postOf(p), owner: p });
 
   const hurt = (p: Pirate) => p.health < UPKEEP.hurt;
   const can = (p: Pirate, job: typeof open[number]) => (!job.owner || job.owner === p)
     && (!p.transit || job.kind === 'repel')
-    && (job.kind === 'repel' || !hurt(p) || p.room === job.room || !harmful(rooms[job.room]));
+    && (job.kind === 'repel' || !hurt(p) || p.room === job.room || isDeck(job.room) || !harmful(rooms[job.room]));
   // The hurt meet a boarder only when nobody fitter is free. Then the nearest, then whoever has no hook to drop.
   const order = (p: Pirate, job: Job) => [job.kind === 'repel' && hurt(p) ? 1 : 0, roomDistance(p.room, job.room), p.transit ? 1 : 0];
   for (const weight of [...new Set(open.map(job => weights[job.kind]))].sort((a, b) => b - a)) {
@@ -86,7 +90,9 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
   }
   // Nothing they can safely do: wait here, or in the nearest room that will not hurt them.
   for (const p of crew) if (!jobs.has(p) && !p.transit) {
-    const safe = rooms.map((_, room) => room).filter(room => !harmful(rooms[room])).sort((a, b) => roomDistance(p.room, a) - roomDistance(p.room, b) || a - b);
+    const safe = rooms.map((_, room) => room).filter(room => !harmful(rooms[room]));
+    if (c.enemy.expanded) for (const { id } of DECK_STATIONS) if (!invaded.has(id)) safe.push(id);
+    safe.sort((a, b) => roomDistance(p.room, a) - roomDistance(p.room, b) || a - b);
     jobs.set(p, { kind: 'rest', room: safe[0] ?? p.room });
   }
   return jobs;
@@ -98,7 +104,7 @@ export function jobOf(p: Pirate): Job | null {
 }
 /** "putting out a fire in Ward-witch". */
 export function jobText({ kind, room }: Job): string {
-  const where = ROOM_NAMES[room];
+  const where = LOCATION_NAMES[room];
   switch (kind) {
     case 'repel': return `fighting boarders in ${where}`;
     case 'fire': return `putting out a fire in ${where}`;
@@ -113,6 +119,7 @@ export function openPosts(c: Combat): { pirate: Pirate; post: number; job: Job }
   const manned = new Set(occupants(c, 'enemy').filter(p => p.faction === 'enemy' && conscious(p)).map(p => p.room));
   return c.enemy.crew.flatMap(p => {
     const job = jobOf(p), post = postOf(p);
-    return job && job.room !== post && !manned.has(post) ? [{ pirate: p, post, job }] : [];
+    const staffed = isDeck(post) ? stationWorker(c, 'enemy', post) : manned.has(post);
+    return job && job.room !== post && !staffed ? [{ pirate: p, post, job }] : [];
   });
 }
