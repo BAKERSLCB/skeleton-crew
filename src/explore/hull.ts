@@ -4,13 +4,14 @@ import { lamp } from '../decks/props';
 import { gallery, prow } from '../decks/weather-deck';
 import { black, deep, navy, sea, teal, mist, paper, gold, wood, oak } from '../decks/palette';
 import { wave } from '../decks/tide';
-import { burgundy, indigo, pennants, rigging } from './rig';
+import { burgundy, crownfall, indigo, lapis, royal, pennants, rigging } from './rig';
 import { W, H, type Vessel, type Hull } from './ships';
 
 const paint = {
   sloop: { band: sea, trim: teal, light: paper },
   brigantine: { band: navy, trim: sea, light: gold },
   frigate: { band: indigo, trim: burgundy, light: gold },
+  galleon: { band: royal, trim: lapis, light: gold },
 };
 
 function strakes(c: Ctx, ship: Vessel, width: number, depth: number) {
@@ -38,6 +39,11 @@ function strakes(c: Ctx, ship: Vessel, width: number, depth: number) {
       const reach = (beam - 28) * (1 - i / (ship.decks + 1));
       line(`M0 8L${reach} -32`, black, 21);
       line(`M0 6L${reach} -34`, light, 9);
+      if (ship.id === 'galleon' && i === 0 && d === 1) {
+        // The carved figurehead occupies the whole first bay of the stem.
+        pop();
+        continue;
+      }
       // Keep the eyes of the carved figureheads clear of the brass ports.
       const windows = i === 0 && d === -1 && ship.id !== 'sloop' ? 2 : 1;
       for (let j = 0; j < windows; j++) {
@@ -64,8 +70,74 @@ function strakes(c: Ctx, ship: Vessel, width: number, depth: number) {
   }
 }
 
+// A vaulted lantern tower with three tiers of stained glass. Keep its
+// furthest cornice inside x = -235, the common stern edge of the hull cache.
+function palace(c: Ctx) {
+  const { group, pop, dot, path, line, seg, shade, fill } = brushes(c);
+  group(-102);
+  path('M-81 38L-109 -352Q-106 -432 0 -470Q80 -434 84 -359L97 39Z', royal, black, 12);
+  path('M-107 -361Q-64 -478 -11 -480Q54 -477 90 -361Z', lapis, black, 9);
+  line('M-101 -359Q-49 -459 -12 -461Q26 -460 85 -359', gold, 9);
+  group(-10, -405, 0, 0.54);
+  crownfall(c);
+  pop();
+  for (let i = 0; i < 3; i++) {
+    group(-7 + 3 * i, -316 + i * 104);
+    for (const x of [-57, 0, 57]) {
+      group(x);
+      path('M-23 60V10Q-22 -12 0 -22Q21 -13 23 10V60Z', gold, black, 6);
+      path('M-17 55V10Q-16 -8 0 -15Q16 -7 17 10V55Z', shade(-15, 52, paper, gold, wood), oak, 4);
+      line('M0 -11V56M-17 14H17M-17 41H17', oak, 4);
+      fill('M-12 10L-6 -1V10Z M4 35V18H13Z', paper);
+      path('M0 9L12 26 0 42 -12 26Z', teal, deep, 4);
+      dot(-2, 22, 3, paper);
+      pop();
+    }
+    pop();
+  }
+  for (let i = 0; i < 4; i++) {
+    group(-8 + 3 * i, -354 + i * 104);
+    seg(-105, 0, 101, 0, black, 31);
+    seg(-104, 0, 100, 0, gold, 17);
+    seg(-101, -5, 99, -5, paper, 5);
+    for (let x = -90; x <= 90; x += 30) dot(x, 2, 4, oak);
+    pop();
+  }
+  for (let x = -58; x < 70; x += 58) {
+    group(x, -2);
+    path('M-26 -23L0 -14 26 -23 23 4 0 24 -23 4Z', lapis, black, 5);
+    gleam(c, 0, -2, 18, gold);
+    pop();
+  }
+  lamp(c, -11, -489, 1.36);
+  for (const x of [-68, 51]) lamp(c, x, -406, 0.74);
+  pop();
+}
+
+// A winged skull in profile, above a gold volute at the waterward end.
+function gildedProw(c: Ctx) {
+  const { group, pop, path, line, dot, fill } = brushes(c);
+  path('M17 213Q57 122 37 54L125 -9Q167 120 17 213Z', gold, black, 9);
+  fill('M29 195Q113 92 78 44L112 42Q123 119 29 195Z', wood);
+  path('M28 161Q89 111 34 83Q116 66 96 126Q88 149 63 131Z', royal, black, 6);
+  line('M41 147Q82 112 54 94Q105 93 83 123L71 118', gold, 7);
+  path('M113 18Q43 15 2 -85L103 -37 124 -5Z M107 37L64 68 34 50 61 39 24 24 14 -15Z', gold, black, 7);
+  line('M20 -60L86 -10M39 7L80 28M52 54L68 49', paper, 7);
+  group(152, 28, 0.15);
+  path('M-43 29Q-73 5 -51 -32Q-34 -63 24 -51Q53 -44 54 -11L43 2 64 18 47 22 44 51H8L-6 31Z', gold, black, 9);
+  fill('M-43 18Q-65 -28 -6 -40L38 -31 -12 -29Q-48 -18 -43 18Z M9 30L39 26 37 45H12Z', paper);
+  fill('M-6 0L34 -17Q34 18 11 17Q-5 18 -6 0Z M39 10L48 17 35 19Z', deep);
+  dot(16, 3, 5, burgundy);
+  line('M8 49V31M21 50V33M34 48V31', deep, 6);
+  path('M-46 -36L-69 -79 -29 -64 -14 -104 9 -68 39 -90 28 -43Z', gold, black, 8);
+  line('M-44 -44L23 -51', paper, 6);
+  path('M-26 -64L-15 -80 -4 -65 -14 -54Z', burgundy, deep, 4);
+  pop();
+}
+
 function stern(c: Ctx, id: Hull) {
   const { group, pop, dot, path, seg, line, fill, shade } = brushes(c);
+  if (id === 'galleon') return palace(c);
   if (id === 'brigantine') {
     gallery(c, false);
     return;
@@ -132,7 +204,9 @@ function bowsprit(c: Ctx, id: Hull, width: number) {
   for (let i = 0; i < 4; i++) seg(111 + i * 24, -103 - i * 11, 124 + i * 24, -73 - i * 11, gold, 5);
   line('M-9 -9Q102 -49 200 -87L105 112', black, 11);
   line('M1 -8Q98 -39 189 -77L108 103', gold, 5);
-  if (id === 'brigantine') {
+  if (id === 'galleon') {
+    gildedProw(c);
+  } else if (id === 'brigantine') {
     group(-1350);
     prow(c, false);
     pop();
@@ -199,7 +273,7 @@ export function drawFlags(c: Ctx, ship: Vessel, t: number) {
     keel = H * ship.decks;
   c.save();
   c.lineJoin = 'round';
-  pennants(c, ship.id, t);
+  pennants(c, ship, t);
   for (let i = 0; i < ship.cols * 2; i++) {
     const x = 112 + i * 225;
     group(x + 17 * Math.sin(t + i), keel + 77 + Math.sin(2 * t + i) * 6);

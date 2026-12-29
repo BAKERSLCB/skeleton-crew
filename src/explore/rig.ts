@@ -1,3 +1,4 @@
+import { skull } from '../decks/props';
 import { brushes, type Ctx } from '../study/ink';
 import { black, deep, navy, paper, gold, teal, sea, red, wood, oak } from '../decks/palette';
 import { gleam } from '../study/woodcut';
@@ -9,24 +10,54 @@ interface Mast {
   x: number;
   height: number;
   scale: number;
+  staysail?: number;
+  yards: [y: number, width: number, height: number, crest?: boolean][];
 }
-const rig: Record<Hull, Mast[]> = {
-  sloop: [{ x: 451, height: 658, scale: 0.88 }],
+
+// Heights and yard widths are measured in deck coordinates. Both explorers
+// share the same gear, but the longer hulls carry more canvas between masts.
+const compactCols = { sloop: 2, brigantine: 3, frigate: 4 };
+const original: Record<keyof typeof compactCols, Mast[]> = {
+  sloop: [{ x: 451, height: 658, scale: 0.88, yards: [] }],
   brigantine: [
-    { x: 435, height: 810, scale: 1 },
-    { x: 900, height: 677, scale: 0.75 },
+    { x: 435, height: 810, scale: 1, yards: [[-716, 502, 172], [-549, 782, 296, true]] },
+    { x: 900, height: 677, scale: 0.75, yards: [[-610, 401, 143], [-461, 551, 222]] },
   ],
   frigate: [
-    { x: 425, height: 751, scale: 0.74 },
-    { x: 895, height: 995, scale: 1.15 },
-    { x: 1350, height: 829, scale: 0.85 },
+    { x: 425, height: 751, scale: 0.74, yards: [[-688, 426, 148]] },
+    { x: 895, height: 995, scale: 1.15, yards: [[-902, 450, 173], [-739, 607, 211], [-542, 814, 296, true]] },
+    { x: 1350, height: 829, scale: 0.85, yards: [[-730, 460, 179], [-545, 647, 270]] },
   ],
 };
+const wide: Record<Hull, Mast[]> = {
+  sloop: [{ x: 435, height: 704, scale: 0.98, staysail: 865, yards: [] }],
+  brigantine: [
+    { x: 435, height: 875, scale: 1.12, yards: [[-777, 640, 208], [-576, 998, 340, true]] },
+    { x: 1350, height: 759, scale: 0.93, yards: [[-682, 560, 171], [-510, 831, 266]] },
+  ],
+  frigate: [
+    { x: 425, height: 806, scale: 0.85, staysail: 988, yards: [[-731, 566, 172]] },
+    { x: 1345, height: 1043, scale: 1.19, yards: [[-943, 498, 178], [-773, 711, 206], [-576, 926, 338, true]] },
+    { x: 1800, height: 856, scale: 0.93, yards: [[-776, 491, 201], [-573, 702, 308]] },
+  ],
+  galleon: [
+    { x: 435, height: 932, scale: 0.97, yards: [[-843, 520, 157], [-695, 687, 183], [-516, 861, 271]] },
+    { x: 1335, height: 1211, scale: 1.4, yards: [[-1094, 610, 191], [-912, 841, 260], [-661, 1100, 427, true]] },
+    { x: 2250, height: 1040, scale: 1.13, yards: [[-943, 484, 185], [-766, 641, 207], [-565, 904, 313]] },
+    { x: 2700, height: 798, scale: 0.86, yards: [[-724, 459, 185], [-542, 675, 284]] },
+  ],
+};
+function sailPlan({ id, cols }: Vessel): Mast[] {
+  if (id !== 'galleon' && cols === compactCols[id]) return original[id];
+  return wide[id];
+}
 const flax = '#edbc76',
   sunlight = '#fff8ce',
   amber = '#d8893a';
 export const burgundy = '#992332',
-  indigo = '#30294f';
+  indigo = '#30294f',
+  royal = '#243776',
+  lapis = '#4265ad';
 
 function mast(c: Ctx, m: Mast) {
   const { group, pop, dot, seg, path, line } = brushes(c);
@@ -84,10 +115,44 @@ function lookout(c: Ctx, m: Mast) {
   pop();
 }
 
+// Crownfall's winged death's-head. The crown heels to starboard, leaving one
+// temple exposed. Repeat the same mark in gilt on the stern.
+export function crownfall(c: Ctx) {
+  const { group, pop, path, line, fill, dot } = brushes(c);
+  for (const d of [-1, 1]) {
+    group(0, 0, 0, d, 1);
+    path('M39 4Q80 -8 147 -50L128 -13 97 -1 128 -7 108 17 85 19 103 23 82 40 39 33Z', gold, deep, 5);
+    fill('M65 6L139 -40 119 -18Z M70 17L112 2 102 10Z', sunlight);
+    fill('M53 19L87 30 73 37 44 27Z', amber);
+    pop();
+  }
+  path('M-52 11Q-69 -46 -11 -49Q60 -58 54 9L48 19 52 35 32 44 25 78H-27L-32 44 -52 35 -47 19Z', paper, deep, 7);
+  fill('M-48 7Q-52 -40 -8 -43L30 -39Q-30 -28 -41 9L-47 28Z', sunlight);
+  fill('M31 -31L51 -12 49 9 40 18 44 31 22 39 17 74H-25L-28 62 12 61 16 32 33 22Z', flax);
+  for (const d of [-1, 1]) {
+    group(0, 0, 0, d, 1);
+    fill('M8 8Q24 0 40 -4Q43 23 24 25Q7 25 8 8Z', deep);
+    dot(29, 9, 4, red);
+    line('M11 79L13 56', deep, 6);
+    pop();
+  }
+  fill('M0 22L10 40 0 37 -10 40Z', deep);
+  line('M0 79V55', deep, 6);
+  group(10, -37, 0.21);
+  path('M-45 13L-65 -45 -24 -25 -4 -67 19 -25 62 -53 45 12Q0 0 -45 13Z', gold, deep, 7);
+  fill('M-50 -27L-38 3 28 -7 -34 -7Z M-14 -26L-4 -56 0 -40Z', sunlight);
+  path('M0 -37L13 -21 0 -7 -13 -21Z', burgundy, deep, 4);
+  dot(1, -25, 3, paper);
+  line('M-41 12Q0 0 42 11', sunlight, 4);
+  pop();
+}
+
 // Marks remain coherent on the different aspect ratios of each sail.
 function crest(c: Ctx, id: Hull) {
   const { dot, path, fill, line } = brushes(c);
-  if (id === 'brigantine') {
+  if (id === 'galleon') {
+    crownfall(c);
+  } else if (id === 'brigantine') {
     dot(0, -64, 22, navy);
     dot(0, -64, 10, paper);
     fill(
@@ -116,18 +181,21 @@ function crest(c: Ctx, id: Hull) {
   }
 }
 
-function square(c: Ctx, x: number, y: number, width: number, height: number, id: Hull, mark = false) {
+function square(c: Ctx, x: number, y: number, width: number, height: number, id: Hull, mark = false, enemy = false) {
   const { group, pop, seg, path, line, fill, dot } = brushes(c);
-  const stripe = id === 'frigate' ? burgundy : sea;
-  const outline = id === 'frigate' ? indigo : teal;
+  const gilt = id === 'galleon';
+  const silk = gilt && mark;
+  const stripe = enemy ? burgundy : gilt ? (silk ? gold : royal) : id === 'frigate' ? burgundy : sea;
+  const outline = enemy ? red : gilt ? (silk ? paper : gold) : id === 'frigate' ? indigo : teal;
   group(x, y, -0.035, width / 600, height / 255);
   seg(-296, 0, 296, 0, black, 24);
   seg(-291, -3, 292, -3, wood, 10);
   seg(-290, -6, 292, -6, flax, 3);
   const cloth = c.createLinearGradient(-263, 0, 226, 190);
-  [flax, paper, sunlight, paper, flax].forEach((col, i) => cloth.addColorStop(i / 4, col));
+  const colours = enemy ? [black, '#25354b', '#30435a', '#172b40', black] : silk ? [deep, royal, lapis, royal, deep] : [flax, paper, sunlight, paper, flax];
+  colours.forEach((col, i) => cloth.addColorStop(i / 4, col));
   path('M-247 6Q-257 152 -304 241Q-144 194 -45 237Q87 273 279 211Q218 129 238 6Z', cloth, black, 8);
-  fill('M-242 10H229L218 51 191 30 76 25 133 17 -95 24 -205 35 -223 67Z', '#eda75b');
+  fill('M-242 10H229L218 51 191 30 76 25 133 17 -95 24 -205 35 -223 67Z', enemy ? '#532636' : silk ? deep : '#eda75b');
   fill(
     'M-232 9H-195Q-210 172 -249 223L-284 230Q-237 140 -232 9Z M156 9H198Q195 160 246 218L195 229Q148 118 156 9Z',
     stripe,
@@ -138,11 +206,11 @@ function square(c: Ctx, x: number, y: number, width: number, height: number, id:
   );
   for (let x = -144; x <= 129; x += 43) {
     const hem = x < -69 ? 211 : 236;
-    line(`M${x} 19Q${x - 19} 128 ${x + Math.round(0.19 * x)} ${hem}`, '#a55c3a52', 2);
+    line(`M${x} 19Q${x - 19} 128 ${x + Math.round(0.19 * x)} ${hem}`, silk ? '#11133f73' : '#a55c3a52', 2);
   }
   fill(
     'M-279 227L-218 192 -232 210 -174 201 -148 180 -159 203 -107 211 -91 189 -97 211 -18 228Q102 251 240 212Q61 272 -67 225Q-159 194 -279 227Z',
-    amber,
+    enemy ? burgundy : silk ? deep : amber,
   );
   line('M-278 230Q-137 197 -43 233Q107 269 261 211', outline, 6);
   for (let i = 0; i < 15; i++) {
@@ -150,17 +218,31 @@ function square(c: Ctx, x: number, y: number, width: number, height: number, id:
     seg(x, -9, x - 1, 15, black, 5);
     dot(x - 1, 12, 2, gold);
   }
+  if (gilt) {
+    for (let i = 0; i < 4; i++) {
+      for (const d of [-1, 1]) {
+        group(d * (196 + 2.8 * i * i) - 18, 45 + i * 48, -0.09 * d * i);
+        fill('M0 -16L9 0 0 16 -9 0Z', silk ? royal : gold);
+        pop();
+      }
+    }
+  }
   if (mark) {
     group(-12, 126, 0, ((height / width) * 600) / 255, 1);
-    crest(c, id);
+    if (enemy) {
+      skull(c, 0, 5, 1.59, paper, black);
+      seg(-42, -12, -22, -6, red, 7);
+      seg(42, -12, 22, -6, red, 7);
+    } else crest(c, id);
     pop();
   }
   pop();
 }
 
-function gaff(c: Ctx, sloop: boolean) {
+function gaff(c: Ctx, m: Mast, sloop: boolean) {
   const { group, pop, seg, fill, path, line } = brushes(c);
-  group(sloop ? 451 : 425, -223, 0, sloop ? 1 : 0.83, sloop ? 1 : 0.85);
+  const depth = sloop ? (m.height - 236) / 422 : (m.height - 241) / 600;
+  group(m.x, -223, 0, sloop ? 1 : 0.83, depth);
   // A four-cornered mainsail hung from an angled yard. The boom is
   // carried by a topping lift extending from the masthead.
   line(sloop ? 'M0 -422L-572 -377 -617 -111' : 'M0 -600L-572 -377 -617 -111', black, 6);
@@ -191,13 +273,13 @@ function gaff(c: Ctx, sloop: boolean) {
   pop();
 }
 
-function jib(c: Ctx, m: Mast, width: number, id: Hull) {
+function jib(c: Ctx, m: Mast, tack: number, id: Hull) {
   const { group, pop, path, fill, line } = brushes(c);
-  group(m.x + 30, -m.height + 120, 0, (width + 160 - m.x) / 568, (m.height - 345) / 345);
+  group(m.x + 30, -m.height + 120, 0, (tack - m.x) / 568, (m.height - 345) / 345);
   path('M5 0Q141 128 530 337Q334 267 43 329Q75 141 5 0Z', paper, black, 8);
   fill(
     'M27 40Q136 141 410 298L341 288Q144 180 60 103L98 292 57 310Q73 154 27 40Z',
-    id === 'frigate' ? burgundy : sea,
+    id === 'galleon' ? royal : id === 'frigate' ? burgundy : sea,
   );
   fill('M74 72Q207 190 475 312L439 305 122 116Z', gold);
   line('M112 151Q188 202 266 255M157 226L212 264M156 288L124 176', flax, 3);
@@ -207,7 +289,7 @@ function jib(c: Ctx, m: Mast, width: number, id: Hull) {
 export function rigging(c: Ctx, ship: Vessel) {
   const { seg, line } = brushes(c);
   const width = ship.cols * W;
-  const masts = rig[ship.id];
+  const masts = sailPlan(ship);
   for (const [i, m] of masts.entries()) {
     const next = masts[i + 1];
     if (next)
@@ -220,33 +302,36 @@ export function rigging(c: Ctx, ship: Vessel) {
     if (i === 0) seg(-123, -117, m.x, 30 - m.height, black, 6);
     mast(c, m);
   }
-  jib(c, masts[masts.length - 1], width, ship.id);
-  if (ship.id === 'sloop') {
-    gaff(c, true);
-  } else if (ship.id === 'brigantine') {
-    square(c, 900, -610, 401, 143, ship.id);
-    square(c, 900, -461, 551, 222, ship.id);
-    square(c, 435, -716, 502, 172, ship.id);
-    square(c, 435, -549, 782, 296, ship.id, true);
-  } else {
-    gaff(c, false);
-    square(c, 425, -688, 426, 148, ship.id);
-    square(c, 1350, -730, 460, 179, ship.id);
-    square(c, 1350, -545, 647, 270, ship.id);
-    square(c, 895, -902, 450, 173, ship.id);
-    square(c, 895, -739, 607, 211, ship.id);
-    square(c, 895, -542, 814, 296, ship.id, true);
+  jib(c, masts[masts.length - 1], width + 160, ship.id);
+  if (ship.id === 'sloop' || ship.id === 'frigate') {
+    const aft = masts[0];
+    // A second staysail fills the extra bay between the gaff and the bow
+    // (sloop) or main course (frigate).
+    const tack = aft.staysail;
+    if (tack) {
+      seg(aft.x, 100 - aft.height, tack, -64, black, 5);
+      jib(c, aft, tack, ship.id);
+    }
+    gaff(c, aft, ship.id === 'sloop');
   }
+  // Set the main course last so the crest stays clear of overlapping sails.
+  const main = masts.find(m => m.yards.some(([, , , mark]) => mark));
+  const setYards = (m: Mast) => {
+    for (const [y, w, h, mark] of m.yards) square(c, m.x, y, w, h, ship.id, mark, ship.enemy);
+  };
+  for (const m of masts) if (m !== main) setYards(m);
+  if (main) setYards(main);
   for (const m of masts) lookout(c, m);
 }
 
-export function pennants(c: Ctx, id: Hull, time: number) {
+export function pennants(c: Ctx, ship: Vessel, time: number) {
+  const { id } = ship;
   const { group, pop, path, fill, line } = brushes(c);
-  for (const { x, height, scale } of rig[id]) {
+  for (const { x, height, scale } of sailPlan(ship)) {
     group(x, -height + 7, 0, scale);
     const a = 12 * Math.sin(time * 3 + x),
       b = 14 * Math.sin(time * 3 - 1.2 + x);
-    const colour = id === 'frigate' ? burgundy : id === 'sloop' ? gold : red;
+    const colour = id === 'galleon' ? royal : id === 'frigate' ? burgundy : id === 'sloop' ? gold : red;
     path(
       `M-7 0Q-65 ${a - 12} -145 -8L-271 ${b - 25} -212 ${b + 8} -269 ${b + 38}Q-166 ${a + 48} -120 ${a + 40}L-7 54Z`,
       colour,
@@ -254,6 +339,10 @@ export function pennants(c: Ctx, id: Hull, time: number) {
       6,
     );
     fill(`M-9 7L-141 ${a + 5} -234 ${b - 16} -152 ${a + 16}Z`, id === 'sloop' ? red : gold);
+    if (id === 'galleon') {
+      line(`M-12 47Q-86 ${a + 21} -158 ${a + 36}L-237 ${b + 32}`, gold, 6);
+      gleam(c, -63, 23 + a / 2, 15, paper);
+    }
     line('M-17 -1V53', paper, 4);
     pop();
   }

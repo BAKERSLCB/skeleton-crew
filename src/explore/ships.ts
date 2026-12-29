@@ -8,13 +8,14 @@ export const labels = {
   infirmary: 'Infirmary', brig: 'Brig', oars: 'Oars',
 } as const;
 export type Kind = keyof typeof labels;
-export type Hull = 'sloop' | 'brigantine' | 'frigate';
+export type Hull = 'sloop' | 'brigantine' | 'frigate' | 'galleon';
 export interface Bay { id: number; row: number; col: number; kind: Kind; name: string }
 export interface Vessel {
   id: Hull; name: string; type: string; crew: number; cols: number; decks: number;
+  watches?: number[][]; enemy?: boolean;
   rise: number; rooms: Bay[]; rows: string[];
 }
-function vessel(id: Hull, name: string, crew: number, rise: number, rows: string[], layout: Kind[][]): Vessel {
+export function vessel(id: Hull, name: string, crew: number, rise: number, rows: string[], layout: Kind[][]): Vessel {
   const cols = layout[0].length;
   const rooms = layout.flatMap((kinds, row) => kinds.map((kind, col) => ({
     id: row * cols + col, kind, row, col, name: labels[kind],
