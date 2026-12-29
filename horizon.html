@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#061628">
+  <link rel="icon" href="data:,">
+  <title>Skeleton Crew · The Black Fin</title>
+</head>
+<body>
+  <aside id="turn" aria-label="Landscape required">
+    <div id="mark"></div>
+    <h1>Turn your phone sideways</h1>
+    <p>Both ships share one sea. Play in landscape.</p>
+    <small>Turn off orientation lock if your screen stays upright.</small>
+  </aside>
+  <main>
+    <header>
+      <button id="fleet" aria-label="Change ship"></button>
+      <nav id="views" aria-label="Battlefield">
+        <button id="home">
+          <span id="anchor"></span><span class="vessel"><strong id="name"></strong><span class="health"><i></i></span></span>
+          <span class="hp"></span>
+        </button>
+        <button id="wide"></button>
+        <button id="enemy">
+          <span class="hp"></span><span class="vessel"><strong>Black Fin</strong><span class="health"><i></i></span></span>
+          <span id="flag"></span>
+        </button>
+      </nav>
+      <div id="options"><button id="pause"></button><button id="help" aria-label="Captain’s guide"></button></div>
+    </header>
+    <section id="field" aria-label="Ocean">
+      <canvas tabindex="0" id="sea" aria-describedby="instructions"></canvas>
+      <div id="targets"></div>
+      <div id="zoom">
+        <button id="plus" aria-label="Zoom in">+</button>
+        <button id="minus" aria-label="Zoom out">−</button>
+      </div>
+      <div id="notice" role="status" hidden></div>
+      <div id="result" hidden>
+        <h2></h2><div><button id="again" class="primary">Play again</button><button id="swap">Change ship</button></div>
+      </div>
+    </section>
+    <footer>
+      <button id="crew"></button>
+      <div id="selection" hidden>
+        <button id="locate"><canvas width="84" height="84"></canvas><span><strong id="chosen"></strong><small id="duty"></small></span></button>
+        <button id="clear" aria-label="Deselect pirate">×</button>
+      </div>
+      <nav id="decks" aria-label="Jump to deck"></nav>
+      <nav id="actions" aria-label="Battle orders">
+        <button id="steer"></button>
+        <button id="line"></button>
+        <button id="aim"></button>
+        <button id="fire" class="primary"></button>
+      </nav>
+    </footer>
+  </main>
+  <dialog aria-labelledby="heading"></dialog>
+  <p hidden id="instructions">Tap a ship to zoom in. Drag to pan, pinch to zoom and use Sea to see both ships. Tap Crew, a pirate and a destination to give an order. Fire or Hook starts the duel.</p>
+  <script type="module" src="./src/horizon/main.ts"></script>
+</body>
+</html>

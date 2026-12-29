@@ -35,7 +35,9 @@ Run `npm run dev` and open [the Ink battle](http://localhost:5173/skeleton-crew/
 
 Open [the ship explorer](http://localhost:5173/skeleton-crew/explore.html) to compare a sloop, brigantine and frigate. The [phone guide](docs/SHIP-EXPLORER.md) walks through a crew order on all three.
 
-`npm run build` checks all three playtests and writes them to `work/ink-preview/`. Only the regular voyage in `dist/` goes to GitHub Pages.
+Play [the landscape duel](http://localhost:5173/skeleton-crew/horizon.html) on one continuous sea. The [battle guide](docs/HORIZON.md) covers the four wider hulls, steering, aiming and boarding.
+
+`npm run build` checks all four playtests and writes them to `work/ink-preview/`. Only the regular voyage in `dist/` goes to GitHub Pages.
 
 ## Develop and verify
 

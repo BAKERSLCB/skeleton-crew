@@ -29,16 +29,23 @@ const crew = [
   ['Kit', '#f4a3c6', 6], ['Rook', '#ff9c67', 5], ['Nell', '#ffd071', 2],
   ['Vesper', '#c1acff', 4], ['Ada', '#82eac9', 0], ['Bo', '#a3dffb', 3],
   ['Cove', '#e3eb8b', 3], ['Dax', '#ff8b88', 5], ['Etta', '#ffb48e', 5],
-  ['Fox', '#77d5f7', 0],
+  ['Fox', '#77d5f7', 0], ['Gale', '#e2ca8a', 6], ['Ivy', '#97e092', 1],
+  ['Lark', '#a6c3ff', 3], ['Moss', '#ebaded', 5],
 ] as const;
 
 // One timetable per hull. The first bay is the opening station, then the
 // remainder cycle until the captain sends this individual on a specific job.
-const watches: Record<Hull, number[][]> = {
+const watches: Record<Exclude<Hull, 'galleon'>, number[][]> = {
   sloop: [[0], [3], [1, 2], [2]],
   brigantine: [[0], [5], [8], [4], [1, 7, 2], [3, 6]],
   frigate: [[0], [5], [15], [11], [1, 13, 4], [2, 3, 7], [10, 9], [7], [14, 8, 12], [6]],
 };
+
+function watchFor(ship: Vessel) {
+  if (ship.watches) return ship.watches;
+  if (ship.id === 'galleon') throw new Error('A galleon must specify its watch');
+  return watches[ship.id];
+}
 
 const stations: Partial<Record<Kind, [number, Face]>> = {
   sails: [367, -1], ward: [305, -1], pumps: [295, -1], quarters: [339, -1], cargo: [173, 1],
@@ -100,7 +107,7 @@ export class Company {
 
   constructor(private ship: Vessel) {
     let patrols = 0;
-    this.members = this.sailors = watches[ship.id].map((rounds, index): Sailor => {
+    this.members = this.sailors = watchFor(ship).map((rounds, index): Sailor => {
       const [name, color, kind] = crew[index];
       const bay = ship.rooms[rounds[0]];
       const [stand, facing] = station(bay);
@@ -189,15 +196,16 @@ export class Company {
     c.lineJoin = c.lineCap = 'round';
     if (selected) trail(c, selected, time);
     // Keep the selected character in front in a crowded compartment.
-    for (const m of this.sailors) if (m !== selected) drawMate(c, m, time, quiet);
+    for (const m of this.sailors) if (m !== selected) drawMate(c, m, time, quiet, this.ship.enemy);
     if (selected) drawMate(c, selected, time, quiet);
     c.restore();
   }
 }
 
-function drawMate(c: CanvasRenderingContext2D, m: Mate, time: number, quiet: boolean) {
+function drawMate(c: CanvasRenderingContext2D, m: Mate, time: number, quiet: boolean, enemy = false) {
   const action = quiet || !m.moving ? 'idle' : m.climbing ? 'climb' : 'walk';
   const clock = action === 'idle' ? time : time * (m.climbing ? 1.95 : 1.48);
+  if (enemy) return hand(c, m.x, m.y, .89 * m.facing, clock, m.kind, true, action);
   figure(c, m, m.x, m.y, .89 * m.facing, clock, action);
 }
 

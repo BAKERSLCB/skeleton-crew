@@ -5,6 +5,6 @@ export default defineConfig(({ mode }) => mode === 'ink' ? {
   base: './',
   build: {
     outDir: 'work/ink-preview',
-    rollupOptions: { input: { views: 'views.html', shot: 'shot.html', explore: 'explore.html' } },
+    rollupOptions: { input: { views: 'views.html', shot: 'shot.html', explore: 'explore.html', horizon: 'horizon.html' } },
   },
 } : { base: '/skeleton-crew/' });
