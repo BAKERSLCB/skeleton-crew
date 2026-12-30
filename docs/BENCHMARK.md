@@ -10,6 +10,8 @@ npm run benchmark -- --repeat 1 --json > out.json  # machine-readable
 npm run benchmark -- --items                       # adds the ISOLATED ITEM comparison
 npm run benchmark -- --no-targets                  # leaves out the TARGETING COMPARISON
 npm run benchmark -- --no-sickbay                  # leaves out the SICK BAY COMPARISON
+npm run benchmark -- --no-pacing                   # leaves out the PACING COMPARISON
+npm run benchmark -- --weapons                     # adds the WEAPON COMPARISON
 ```
 
 `npm test` only runs a two-seed slice (`src/benchmark.test.ts`) to keep the runner
@@ -44,6 +46,7 @@ and policies deterministic.
 | `rook-nell-power` | As `rook-nell`, then power 3 Cannons / 3 Ward (Sails and Pumps freed first). |
 | `threat-response` | Rook → Cannons. Before every step it reacts to **visible** threats only: an enemy hook attached or crossing towards a room, a boarder in a room, or visible fire, breach or deep water. The nearest free pirate (stable-ID tie-break, Rook only leaves Cannons for a Cannons threat) pauses, is ordered there and the battle resumes. Pirates return to their post when the threat clears. |
 | `brace-broadside` | As `original-stations`. When the enemy marks a room nobody covers, the pirate whose post does not charge a system (Nell) runs there and braces, puts out any fire or breach in that room, then returns to the pumps. Rook and Vesper never leave their posts. |
+| `tips-only` | As `original-stations`. In each fight the first fire shot gets the pirate its tip names, who then stays in that room. Nothing else is ever answered (#16). |
 
 ## Output format
 
@@ -64,7 +67,7 @@ when the first-listed route passes it) and **boss**. Per stage:
 - `incap` player crew incapacitations (total)
 - `fires` mean number of times a player room caught fire or was breached (including spread; new in #43)
 
-`--json` emits the same summaries (`summaries[]`, `stages.opening|second|boss`, `targeting[]`, `sickBay[]`) plus the seed
+`--json` emits the same summaries (`summaries[]`, `stages.opening|second|boss`, `targeting[]`, `sickBay[]`, `pacing[]`, `isolatedItems[]`, `weapons[]`) plus the seed
 range, step, limit, repeat count and the `identical` repeat check.
 
 ## Baseline at 03c14f9 (Round 2, before Round 3 changes)
@@ -326,3 +329,158 @@ lowest: mean of the lowest health any pirate reached in the fight. healed: mean 
   leaves a hurt pirate in Quarters: Rook heals, then beats Keel instead of falling aboard the enemy.
 - The rate is `SICK_BAY` in `src/combat.ts`. The benchmark now takes about six minutes, twice as long as before;
   `--no-sickbay` skips the new part.
+
+## Pacing comparison (#16)
+
+Seconds and hull cannot tell a tense minute from an idle one, so this separate section counts what a fight asks for.
+Single fights with a fresh ship, the voyage policies, the same seeds. It changes none of the voyage rows.
+
+A **call** is something on the screen that an order can still change for the better: a boarder bound for a room nobody
+defends, a marked shot the ward will not stop in a room nobody stands in, or a fire or leak nobody is seeing to. A
+hook on a room with crew in it, or a broadside the ward will swallow, is a warning and not a call. `untouched` is fights without hull
+loss, `first` the mean second of the first call, `longest` the mean longest wait between calls, `open%` the share of the
+fight with a call unanswered.
+
+## Fire shot and a shorter Black Fin (#16)
+
+Seeds 1–100, against 72c60bb (**before**). Every earlier figure in this file for the opening, the second fight or a raider was
+measured with her old 130 hull and without fire shot; read those as history. The Pale Sovereign's rules did not change: every
+boss single fight is identical, digit for digit, and so is its fixed-seed fingerprint.
+
+The opening before: 221.5 s, no hull lost by any policy, and **no call at all** from start to finish. Now:
+
+| Opening, orders | Seconds before → now | Hull lost | First call | Longest wait before → now |
+| --- | --- | --- | --- | --- |
+| Ignore it (original stations) | 221.5 → 144.7 | 0 → 21.9 | none → 30.1 s | 221.5 → 36.7 s |
+| Race (3 Cannons / 3 Ward) | 139.6 → 88.0 | 0 → 12.4 | none → 30.9 s | 139.6 → 31.6 s |
+| Contain (defend visible threats) | 221.5 → 144.7 | 0 → 14.1 | none → 30.1 s | 221.5 → 31.1 s |
+| Answer (stand in the marked room) | 221.5 → 144.7 | 0 → **0** | none → 30.1 s | 221.5 → 40.2 s |
+| Only what the tips say | new policy, 144.8 | 13.0 | 30.1 s | 39.9 s |
+
+Every policy wins all 100 voyages, before and now. Hull lost per fight in those voyages:
+
+| Orders | Opening before → now | Second before → now | Boss before → now |
+| --- | --- | --- | --- |
+| Original stations | 0 → 21.9 | 0 → 23.1 | 61.8 → 63.3 |
+| Rook + Nell at Cannons | 0 → 22.2 | 0 → 23.1 | 70.0 → 74.2 |
+| Rook + Nell at Cannons + power 3 / 3 | 0 → 12.4 | 0 → 12.4 | 0 → 0 |
+| Rook at Cannons + defend visible threats | 0 → 14.1 | 0 → 13.6 | 53.8 → 56.1 |
+| Original stations + brace the marked room | 0 → 0 | 0 → 0 | 44.9 → 45.3 |
+| Original stations + only what the tips say | n/a → 13.0 | n/a → 13.7 | n/a → 63.1 |
+
+- **The order pays, and there is more than one.** Standing in the marked room costs nothing. Putting the fire out afterwards
+  costs a third less hull than ignoring it. Racing with three power in Cannons and Ward takes fewer fire shots by ending sooner.
+- **No fixed setup clears everything untouched any more.** 3 / 3 loses 12.4 hull to every Black Fin. It still beats the Pale
+  Sovereign without a scratch: that is a boss question, left alone here.
+- **Boss rows moved in voyages only** because all of a voyage's battles share one stream of dice, and the fight before is shorter.
+- **How much harder a voyage is.** One-off, seeds 1–50: hull left at the end was 118 for original stations and is 106 (lowest
+  95 → 64); for the answering captain 135 both times; for 3 / 3, 180 → 176. Started on a wrecked ship, 100 hull of 180, original
+  stations now lose 7 of 50 voyages, defending visible threats 2, only following the tips 1, answering and 3 / 3 none. Before, none lost.
+- **The 180–300 s expectation** is gone for the first fight, 90–150 s now, because nothing in the old one filled the time. 3 / 3 is
+  just under it at 88 s. The boss keeps 180–300 s.
+- **No 2× speed.** It was to be tried only if waiting was still the main problem. The longest wait in the opening fell from the
+  whole fight to 30–40 s, and a captain who speeds through that is late for an 8 s warning.
+- Without crew in it a fire shot costs 5 hull at once and the rest by burning. The numbers are `FIRE_SHOT` in `src/fire-shot.ts`
+  and `ENEMY_HULL` in `src/combat.ts`.
+
+The targeting comparison's raider rows, now that she sinks sooner (boss rows unchanged):
+
+```
+fight / enemy room aimed at        fights  win   secs  hull-  shots/m  target%  guns%  open%   vs Cannons  longest  fire s
+Raider · Cannons                      100  100  144.7   21.9     2.90     96.4   96.4    0.0            -      0.0     0.0
+Raider · Ward-witch                   100  100  144.7   22.0     2.90     74.8  100.0   32.6  +32.6 ± 0.5     29.8     4.4
+Raider · Sails                        100  100  144.7   22.0     2.90     75.7  100.0   34.7  +34.7 ± 0.8     31.2     6.8
+Raider · Bilge pumps                  100  100  144.7   22.2     2.90     74.2  100.0   39.0  +39.0 ± 0.7     28.2     4.9
+Raider · Cargo hold                   100  100  144.7   22.4     2.90     60.3  100.0   24.6  +24.6 ± 0.8      9.0     8.4
+Raider · Quarters                     100  100  144.7   22.2     2.90     56.1  100.0   34.3  +34.3 ± 1.1     15.1    12.4
+```
+
+Resting the badly hurt against the raider: 186.8 s and 30.8 hull (was 266.6 s and none). Hiding in Quarters still loses every fight.
+
+## Weapon comparison (#25)
+
+`--weapons`. Both weapons on the same 100 seeds, for each enemy room aimed at, with the original stations and with the defensive
+setup (Rook and Nell at Cannons, power 3 / 3). Single fights with a fresh ship and nobody boarding. `down%` is the share of the fight in
+which the system aimed at did nothing at all; `safer` counts the seeds on which that weapon lost less hull than the other.
+(The raider has no power in her Sails, so there is nothing to stop.)
+
+Before (72c60bb: Chainshot 6 damage and no jam), aimed at Cannons:
+
+| Fight | Roundshot | Chainshot | Chainshot safer |
+| --- | --- | --- | --- |
+| Raider · original stations | 221.5 s, 0 hull | 340.8 s, 0 hull | 0 of 100 |
+| Raider · 3 / 3 | 139.6 s, 0 hull | 197.0 s, 0 hull | 0 of 100 |
+| Boss · original stations | 302.9 s, 61.8 hull | 461.9 s, 114.9 hull | 1 of 100 |
+| Boss · 3 / 3 | 183.4 s, 0 hull | 266.9 s, 0 hull | 0 of 100 |
+
+Now (7 damage, and a hit past the ward stops the system for 3 s):
+
+```
+WEAPON COMPARISON (single fights, not voyages: fresh ship, cannons on one enemy room all fight, no player boarding)
+Raider · Original stations                                        fights   win    secs   hull-   shots   down%   safer
+  Cannons · Roundshot                                                100   100   144.7    21.9     7.0     0.0      89
+  Cannons · Chainshot                                                100   100   184.4    26.1     7.0    22.8      11
+  Ward-witch · Roundshot                                             100   100   144.7    22.0     7.0     0.0      96
+  Ward-witch · Chainshot                                             100   100   173.3    31.3     9.0    22.6       4
+  Sails · Roundshot                                                  100   100   144.7    22.0     7.0     0.0      97
+  Sails · Chainshot                                                  100   100   184.4    32.8     9.0     0.0       3
+  Bilge pumps · Roundshot                                            100   100   144.7    22.2     7.0     0.0      97
+  Bilge pumps · Chainshot                                            100   100   184.4    32.5     9.0    22.8       2
+  Cargo hold · Roundshot                                             100   100   144.7    22.4     7.0     0.0      98
+  Cargo hold · Chainshot                                             100   100   184.4    32.5     9.0     0.0       2
+  Quarters · Roundshot                                               100   100   144.7    22.2     7.0     0.0      97
+  Quarters · Chainshot                                               100   100   184.4    32.5     9.0     0.0       2
+Raider · Rook + Nell at Cannons + power 3 Cannons / 3 Ward        fights   win    secs   hull-   shots   down%   safer
+  Cannons · Roundshot                                                100   100    88.0    12.4     4.0     0.0       0
+  Cannons · Chainshot                                                100   100   114.5     8.1     3.0    34.1     100
+  Ward-witch · Roundshot                                             100   100    88.0    12.6     4.0     0.0      97
+  Ward-witch · Chainshot                                             100   100   107.0    14.5     5.0    33.7       2
+  Sails · Roundshot                                                  100   100    88.0    12.6     4.0     0.0      99
+  Sails · Chainshot                                                  100   100   113.5    19.6     5.9     0.0       1
+  Bilge pumps · Roundshot                                            100   100    88.0    12.6     4.0     0.0     100
+  Bilge pumps · Chainshot                                            100   100   114.1    20.1     6.0    34.1       0
+  Cargo hold · Roundshot                                             100   100    88.0    12.6     4.0     0.0     100
+  Cargo hold · Chainshot                                             100   100   109.5    16.3     5.3     0.0       0
+  Quarters · Roundshot                                               100   100    88.0    12.6     4.0     0.0     100
+  Quarters · Chainshot                                               100   100   109.2    16.1     5.3     0.0       0
+Boss · Original stations                                          fights   win    secs   hull-   shots   down%   safer
+  Cannons · Roundshot                                                100   100   302.9    61.8    17.0     0.0      10
+  Cannons · Chainshot                                                100   100   381.6    25.2    16.5    23.5      90
+  Ward-witch · Roundshot                                             100   100   300.3    70.2    17.7     0.0      89
+  Ward-witch · Chainshot                                             100   100   382.5   100.4    22.8    23.3      11
+  Sails · Roundshot                                                  100   100   300.3    70.6    17.8     0.0      89
+  Sails · Chainshot                                                  100   100   379.0    98.8    22.4    23.6      11
+  Bilge pumps · Roundshot                                            100   100   302.4    74.5    17.9     0.0      84
+  Bilge pumps · Chainshot                                            100   100   381.0    99.2    22.6    23.5      16
+  Cargo hold · Roundshot                                             100   100   302.2    74.2    17.9     0.0      85
+  Cargo hold · Chainshot                                             100   100   381.0    99.2    22.6     0.0      15
+  Quarters · Roundshot                                               100   100   301.9    74.2    17.9     0.0      84
+  Quarters · Chainshot                                               100   100   381.0    99.2    22.6     0.0      16
+Boss · Rook + Nell at Cannons + power 3 Cannons / 3 Ward          fights   win    secs   hull-   shots   down%   safer
+  Cannons · Roundshot                                                100   100   183.4     0.0     9.4     0.0       0
+  Cannons · Chainshot                                                100   100   225.7     0.0     6.2    35.1       0
+  Ward-witch · Roundshot                                             100   100   183.4    11.4    10.8     0.0      83
+  Ward-witch · Chainshot                                             100   100   222.4    18.8    12.9    35.1      17
+  Sails · Roundshot                                                  100   100   182.3    11.1    10.7     0.0      78
+  Sails · Chainshot                                                  100   100   220.9    18.0    12.8    35.7      21
+  Bilge pumps · Roundshot                                            100   100   183.5    11.3    10.8     0.0      83
+  Bilge pumps · Chainshot                                            100   100   225.4    18.3    13.2    35.2      17
+  Cargo hold · Roundshot                                             100   100   183.5    11.3    10.8     0.0      83
+  Cargo hold · Chainshot                                             100   100   225.7    18.5    13.2     0.0      17
+  Quarters · Roundshot                                               100   100   183.5    11.3    10.8     0.0      83
+  Quarters · Chainshot                                               100   100   225.7    18.3    13.2     0.0      17
+shots: broadsides and fire shots the enemy fired. down%: share of the fight the system aimed at did nothing at all. safer: seeds on which this weapon lost less hull than the other.
+```
+
+- **Where Chainshot wins:** aimed at the Pale Sovereign's Cannons by a crew at its stations, 25.2 hull against 61.8, on 90 of 100
+  seeds, with her guns stopped for 23.5% of the fight. It costs 79 s, 26% longer. Racing the Black Fin at 3 / 3 it also
+  saves one fire shot (8.1 hull against 12.4).
+- **Where Roundshot wins:** every other target, in all four fights, and time always. At the default stations against the Black Fin it
+  is 40 s quicker and 4 hull cheaper; with 3 / 3 the boss does no damage either way, so Chainshot only adds 42 s.
+- **Why 7 damage and not 6:** at 6 the boss took 460 s whatever the jam. The jam was tried from 2 to 7 s: at 4 s she hardly
+  hurt a captain at all (1.6 hull over 24 seeds), at 2 s it saved only about a quarter.
+- **The price stays 45 gold.** A repair is 15 gold for 30 hull, so the 37 hull it saves on the boss is worth about 18 gold of
+  repairs. A recruit left in Quarters saves 11 on the boss for 40 gold. It is worth having now and still no bargain, so nothing asks
+  for another price.
+- **In voyages** (isolated item test, Chainshot loaded in every fight): 100 wins; opening 184.4 s and 26.1 hull, second 184.4 s and 26.9,
+  boss 380.6 s and 25.1. With Roundshot: 144.7 s and 21.9, 144.7 s and 23.1, 300.4 s and 63.3.
