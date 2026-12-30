@@ -70,6 +70,12 @@ export function validateChart(chart: Chart): boolean {
   for (let d = 5; d >= 0; d--) edges.filter(e => reachesBoss.has(e.to)).forEach(e => reachesBoss.add(e.from));
   return nodes.every(n => reachable.has(n.id) && reachesBoss.has(n.id));
 }
+/** Every place still ahead: one or more passages on from `id`. */
+export function reachableFrom(chart: Chart, id: string): Set<string> {
+  const found = new Set<string>(), next = [id];
+  for (let from = next.pop(); from !== undefined; from = next.pop()) for (const e of passages(chart, from)) if (!found.has(e.to)) { found.add(e.to); next.push(e.to); }
+  return found;
+}
 export function generateChart(seed: number, candidate: (seed: number) => Chart = s => authored(s, true)): Chart {
   try { const chart = candidate(seed); if (validateChart(chart)) return chart; } catch { /* use known valid graph */ }
   return authored(0, false);

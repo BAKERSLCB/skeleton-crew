@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCombat, type Pirate, type Trait } from './combat';
+import { createCombat, moraleRate, type Pirate, type Trait } from './combat';
 import { generateChart, passages, type EncounterId } from './chart';
 import type { RunState } from './contracts';
 import { checkMutiny, recordOf, remember, resolveMutiny, tiesOf } from './crew-memory';
@@ -191,14 +191,63 @@ describe('preview, outcome and journal', () => {
     const after = structuredClone(run);
     expect(completeVisit(run, visit, { kind: 'encounter', choice: index })).toBe(false); expect(run).toEqual(after);
   });
+  it('previews the morale each pirate can really gain or lose', () => {
+    const run = facing(BELL), effect = (i: number) => encounterAnswers(run).find(a => a.index === i)!.effect;
+    const morale = (...values: number[]) => run.player.crew.forEach((p, i) => { p.morale = values[i]; });
+    morale(75, 75, 75); expect(effect(1)).toBe('−10 gold · +15 morale · +loyalty'); expect(effect(0)).toContain('−12 morale · ');
+    morale(95, 95, 95); expect(effect(1)).toContain('+5 morale (then full)');
+    morale(95, 60, 100); expect(effect(1)).toContain('up to +15 morale');
+    morale(95, 60, 90); expect(effect(1)).toContain('+5 to +15 morale');
+    morale(100, 100, 100); expect(effect(1)).toContain('morale already full');
+    morale(5, 5, 5); expect(effect(0)).toContain('−5 morale (then 0)');
+    morale(95.4, 95.4, 95.4); expect(effect(1)).toContain('+5 morale (then full)');
+    morale(95, 95, 95); expect(answer(run, 1)).toBe(true); expect(run.player.crew.map(p => p.morale)).toEqual([100, 100, 100]);
+  });
+  it('says who starts or stops working slowly, exactly where the work rate changes', () => {
+    const run = facing(BELL), effect = (i: number) => encounterAnswers(run).find(a => a.index === i)!.effect;
+    const morale = (...values: number[]) => run.player.crew.forEach((p, i) => { p.morale = values[i]; });
+    morale(47, 75, 75); expect(effect(0)).not.toContain('35'); // 35 itself is full speed
+    morale(46.9, 75, 75); expect(effect(0)).toContain('−12 morale · Rook below 35: slower work');
+    morale(40, 40, 75); expect(effect(0)).toContain('2 crew below 35: slower work');
+    morale(40, 40, 40); expect(effect(0)).toContain('all crew below 35: slower work');
+    morale(20, 75, 75); expect(effect(1)).toContain('+15 morale · Rook back to 35: full speed'); expect(effect(0)).not.toContain('35');
+    morale(19, 75, 75); expect(effect(1)).not.toContain('35');
+    for (const p of run.player.crew) for (const m of [34.9, 35]) expect(moraleRate({ ...p, morale: m })).toBe(m < 35 ? .6 : 1);
+  });
+  it('says how much gold an unaffordable choice still needs', () => {
+    const run = facing(WIDOW), short = () => encounterAnswers(run).map(a => [a.affordable, a.short]).slice(0, 2);
+    run.gold = 20; expect(short()).toEqual([[true, 0], [true, 0]]);
+    run.gold = 13; expect(short()).toEqual([[false, 7], [true, 0]]); refused(run, 0);
+  });
+  it('names the choice that sank the ship, whichever it was', () => {
+    for (const e of Object.values(encounters)) for (const c of e.choices) expect(!!c.fatal).toBe(c.hull < 0);
+    const wreck = facing(BELL, r => { keep('rook')(r); r.player.hull = 15; });
+    expect(answer(wreck, special(wreck)!.index)).toBe(true);
+    expect(wreck).toMatchObject({ terminalOutcome: 'lose', terminalReason: 'The wreck beneath the drowned bell sank the Wayward' });
+    const reef = facing(WIDOW, r => { r.player.hull = 15; }); expect(answer(reef, 1)).toBe(true);
+    expect(reef.terminalReason).toBe('The haunted reef claimed the Wayward');
+  });
   it('previews a repair cut short by a full hull and a fatal hull cost', () => {
     const run = facing(WIDOW), effect = (i: number) => encounterAnswers(run).find(a => a.index === i)!.effect;
     expect(effect(MENDER)).toBe('hull already full · +5 morale · Nell −30 health · +loyalty');
     run.player.hull = 173.5; expect(effect(0)).toBe('−20 gold · +6.5 hull (then full) · +8 morale · +loyalty');
+    run.player.hull = 179.96; expect(effect(0)).toBe('−20 gold · +0.1 hull or less (then full) · +8 morale · +loyalty');
     run.player.hull = 18; expect(effect(1)).toContain('−18 hull (sinks the Wayward)');
     const wreck = facing(BELL, r => { keep('rook')(r); r.player.hull = 20; });
     expect(special(wreck)!.effect).toContain('sinks the Wayward');
     expect(answer(wreck, GUNNER)).toBe(true); expect(wreck.terminalOutcome).toBe('lose');
+  });
+  it('says a repair fills the hull only when it does, at any fraction of a hull', () => {
+    const run = facing(WIDOW), effect = (i: number) => encounterAnswers(run).find(a => a.index === i)!.effect;
+    for (const hull of [44.1, 114.56428284309085, 120.63869394040155, 160]) {
+      run.player.hull = hull; expect(effect(0)).toBe('−20 gold · +20 hull · +8 morale · +loyalty');
+    }
+    run.player.hull = 120.63869394040155; expect(effect(MENDER)).toContain('+10 hull · ');
+    run.player.hull = 160.1; expect(effect(0)).toContain('+19.9 hull (then full)');
+    for (let i = 1; i < 1800; i++) {
+      const hull = run.player.hull = i / 10 + i / 7e4; // never a round number
+      expect(effect(0).includes('(then full)'), `at ${hull}`).toBe(hull > 160);
+    }
   });
   it('the health paid is carried into the next battle', () => {
     const run = facing(BELL, keep('vesper', 'nell')); answer(run, WITCH);

@@ -251,9 +251,11 @@ export const bribeCost = (e: MutinyEvent) => MUTINY.bribeShare * e.mutineers.len
 export function mutinyOptions(run: RunState): MutinyOption[] {
   const e = run.mutiny.pending; if (!e) return [];
   const leader = nameOf(run, e.ringleader), separation = (run.chart.nodes.find(n => n.id === run.currentNode)?.depth ?? 0) - run.fogFront;
+  // After a first contact, a night at anchor would close the last gap and make every next jump fatal.
+  const canRest = run.fogFront < MUTINY.restFogLimit && !(run.fogContacts && separation <= 1);
   if (e.kind === 'refusal') return [
     { id: 'pay', title: `Pay ${leader} a share`, effect: `−${MUTINY.payShare} gold · ${leader}: +loyalty, +10 morale`, available: run.gold >= MUTINY.payShare, reason: run.gold >= MUTINY.payShare ? '' : `Need ${MUTINY.payShare - run.gold} more gold` },
-    { id: 'rest', title: 'Drop anchor and rest', effect: `All crew +${MUTINY.restMorale} morale and +loyalty · fog front +1 (gap ${separation} → ${separation - 1})`, available: run.fogFront < MUTINY.restFogLimit, reason: run.fogFront < MUTINY.restFogLimit ? '' : 'The ghost armada is too close to rest' },
+    { id: 'rest', title: 'Drop anchor and rest', effect: `All crew +${MUTINY.restMorale} morale and +loyalty · fog front +1 (gap ${separation} → ${separation - 1})`, available: canRest, reason: canRest ? '' : 'The ghost armada is too close to rest' },
     { id: 'stand-firm', title: 'Stand firm', effect: `${leader} −${MUTINY.firmMorale} morale and −loyalty · others −5 morale · they may rise again`, available: true, reason: '' },
   ];
   const cost = bribeCost(e), rally = rallyOdds(run, e), quell = quellOdds(run, e), loyal = loyalCrew(run, e).length;

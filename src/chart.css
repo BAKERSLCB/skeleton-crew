@@ -6,15 +6,21 @@
 .chart-r2 .chart-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
 .chart-r2 .chart-scroll{overflow-x:auto;overflow-y:hidden;height:168px;min-height:168px;overscroll-behavior-x:contain;border:1px solid #54766a;background:#102c32}
 .chart-r2 .chart-map{position:relative;width:1070px;height:168px}
-.chart-r2 svg{position:absolute;inset:0;pointer-events:none}
+.chart-r2 .chart-map>svg{position:absolute;inset:0;pointer-events:none}
 .chart-r2 path{stroke:#7fa899;stroke-width:2;fill:none}
 .chart-r2 path.treacherous{stroke:#dfae79;stroke-dasharray:5 5}
 .chart-r2 .fog-bank{height:100%;position:absolute;background:repeating-linear-gradient(135deg,#b5bbc322 0 5px,#b5bbc344 5px 8px);border-right:3px dashed #c8d2cf;pointer-events:none}
 .chart-r2 .sea-node{position:absolute;width:110px;height:44px;background:#163f40;border:1px solid #739f8b;color:#e4ead4;font-size:13px;line-height:16px;z-index:1;padding:3px}
 .chart-r2 .sea-node small{display:block;font:10px var(--mono)}
-.chart-r2 .sea-node.covered{background:repeating-linear-gradient(135deg,#434d56 0 5px,#2b3b43 5px 9px)}
-.chart-r2 .sea-node.position{border:3px double #f1d697}
-.chart-r2 .sea-node.reachable{border-width:2px}
+.chart-r2 .sea-node.in-fog{background:repeating-linear-gradient(135deg,#434d56 0 5px,#2b3b43 5px 9px)}
+.chart-r2 .sea-node.here{border:3px double #f1d697}
+.chart-r2 .sea-node:is(.safe,.danger,.fatal){border-width:2px}
+.chart-r2 .sea-node.danger{border-color:#e9b872}
+.chart-r2 .sea-node.danger small{color:#f3c98b}
+.chart-r2 .sea-node.fatal{border-color:#ef9179;border-style:dashed}
+.chart-r2 .sea-node.fatal small{color:#ffb09c;font-weight:700}
+.chart-r2 .sea-node.ahead{border-color:#4f7668}
+.chart-r2 .sea-node.unreachable{background:#122f33;border:1px dotted #5d7d72;color:#a9b8a8}
 .chart-r2 .sea-node[aria-pressed=true]{outline:2px solid #e8d897;outline-offset:2px}
 .chart-r2 .chart-details{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;font-size:14px;line-height:1.4;padding-top:4px}
 .chart-r2 .chart-details button{flex-shrink:0;max-width:230px;white-space:normal}
@@ -23,3 +29,5 @@
 .chart-r2 .status-strip small{font-size:12px;color:#d9c492}
 .chart-r2 .chart-details{min-height:50px}
 @media(max-height:470px) and (orientation:landscape){.chart-r2{padding-top:0}.chart-r2 .status-strip{font-size:12px}.chart-r2 .status-strip small{font-size:11px}}
+
+@media(max-height:380px) and (orientation:landscape){.chart-r2 .chart-details{font-size:12px;line-height:1.35}}
