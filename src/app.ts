@@ -244,7 +244,9 @@ export function createApp(env: AppEnv): AppHandle {
     disposeView(); screen = 'port'; battle = null;
     app.innerHTML = header() + '<main id="port-root"></main>'; bindHeader();
     const visitId = run.activeVisit!.id;
-    const leave = () => { if (run && !modal && completeVisit(run, visitId, { kind: 'port' })) settleOnChart(); };
+    // Leave lies where Sail was, and Sail where Leave is: a double tap would pass the only shop, or pick the way on.
+    ignoreLeftovers($('#port-root')!);
+    const leave = () => { if (run && !modal && completeVisit(run, visitId, { kind: 'port' })) { settleOnChart(); ignoreLeftovers($('#chart-root')!); } };
     if (initializePort(run, features) && features.port) {
       view = features.port.mount($('#port-root')!, () => run!, {
         buy: itemId => {
