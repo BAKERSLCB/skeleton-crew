@@ -1,12 +1,20 @@
 import { brushes, type Ctx } from '../study/ink';
 import { gun } from '../study/woodcut';
-import { black, deep, navy, slate, sea, teal, mist, paper, gold, wood, oak, rust, random } from '../decks/palette';
-import { fixture, hawser, keg, lamp, pin, wheel } from '../decks/props';
+import { black, deep, navy, slate, sea, teal, mist, paper, gold, wood, oak, rust, red, random } from '../decks/palette';
+import { fixture, hawser, keg, lamp, pin, skull, wheel } from '../decks/props';
 import { drill } from '../decks/interior-state';
 import { powderRack, reliquary, rigging, sailLoft, wardLight } from '../decks/gun-deck';
 import { cargoLash, pumpHouse, pumpStroke, quarters, stores } from '../decks/hold';
 import { armoury, bench, cabin, cell, galley, glint, kettle, keys, sickroom, stroke } from './chambers';
+import { heals } from './bay-state';
+import { drawLandmark } from './landmarks';
 import { H, W, type Bay, type Kind, type Vessel } from './ships';
+
+/**
+ * `live` leaves out everything `drawBehind` and `drawFront` draw each frame.
+ * `landmarks` adds a number and a keepsake to every repeated room.
+ */
+export interface BayOptions { live?: boolean; landmarks?: boolean }
 
 const feet = 193.12;
 const wall: Partial<Record<Kind, string>> = {
@@ -15,7 +23,7 @@ const wall: Partial<Record<Kind, string>> = {
   cargo: '#714134', ward: '#17546a', pumps: '#1c455d', brig: '#21384e', oars: '#285060',
 };
 
-function lining(c: Ctx, bay: Bay) {
+export function lining(c: Ctx, bay: Bay) {
   const { seg, path, dot, shade, group, pop } = brushes(c);
   const rng = random(229 + bay.id);
   c.fillStyle = shade(7, 187, '#131427', wall[bay.kind] ?? '#753a30', '#1d1523');
@@ -152,7 +160,7 @@ function deckFittings(c: Ctx, bay: Bay, ship: Vessel) {
   }
 }
 
-function deckTools(c: Ctx, kind: Kind, workTime: number) {
+export function deckTools(c: Ctx, kind: Kind, workTime: number) {
   const { group, pop, path, fill, line, seg, dot, shade } = brushes(c);
   switch (kind) {
     case 'helm':
@@ -194,15 +202,14 @@ function deckTools(c: Ctx, kind: Kind, workTime: number) {
 
 // Keep the warm lamp silhouette clear of gauges, helmets and ladder routes.
 // The Ward and the Galley have their own luminous focus.
-const lamps: Partial<Record<Kind, [number, number]>> = {
+export const lamps: Partial<Record<Kind, [number, number]>> = {
   cannons: [322, 66], sails: [118, 46], pumps: [284, 31], quarters: [309, 44],
   cargo: [393, 55], cabin: [119, 37], armoury: [120, 37], infirmary: [118, 36],
   brig: [121, 44], oars: [121, 37],
 };
 
-function inside(c: Ctx, bay: Bay) {
+export function furnish(c: Ctx, bay: Bay, ship: Vessel, live = false) {
   const { group, pop, seg, path, shade } = brushes(c);
-  lining(c, bay);
   switch (bay.kind) {
     case 'cannons':
       // Elevate the shot rack behind the gun and keep the breech at hand height.
@@ -210,14 +217,18 @@ function inside(c: Ctx, bay: Bay) {
       group(50, 0, 0, .86);
       powderRack(c);
       pop();
+      if (live) break;
       group(6, -32, 0, .47);
       gun(c, 0);
       pop();
       break;
-    case 'sails': sailLoft(c, false); break;
+    case 'sails': sailLoft(c, live && !!ship.enemy); break;
     case 'ward': reliquary(c); break;
     case 'quarters':
+      if (live && ship.enemy) { quarters(c, true); break; }
       quarters(c, false);
+      // A hull with a real infirmary keeps no medicine in the berths.
+      if (live && !heals(ship, bay)) { footlocker(c); break; }
       // Folded laundry occupies the otherwise empty medical shelf.
       path('M322 124H370L365 112H329Z', teal, black, 3);
       seg(327, 113, 365, 113, paper, 3);
@@ -225,11 +236,14 @@ function inside(c: Ctx, bay: Bay) {
     case 'pumps': pumpHouse(c); break;
     case 'cargo':
       stores(c);
-      cargoLash(c, 0);
+      if (!live) cargoLash(c, 0);
       break;
     case 'cabin': cabin(c); break;
     case 'armoury': armoury(c); break;
-    case 'infirmary': sickroom(c); break;
+    case 'infirmary':
+      sickroom(c);
+      if (live && ship.enemy) colours(c);
+      break;
     case 'galley': galley(c); break;
     case 'brig': cell(c); break;
     case 'oars': bench(c); break;
@@ -238,22 +252,44 @@ function inside(c: Ctx, bay: Bay) {
   if (light) {
     const [x, y] = light;
     seg(x, 10, x, y - 4, black, 4);
-    lamp(c, x, y, .65);
+    if (!live) lamp(c, x, y, .65);
   }
 }
 
+function footlocker(c: Ctx) {
+  const { path, seg, dot } = brushes(c);
+  path('M311 102H384V172H311Z', wood, black, 5);
+  seg(347, 105, 347, 169, black, 5);
+  for (const y of [116, 158]) seg(314, y, 381, y, oak, 6);
+  for (const x of [338, 356]) {
+    dot(x, 137, 6, black);
+    dot(x, 137, 3.6, gold);
+  }
+}
+
+// The Black Fin flies its colours over the cots. Nobody gets better here.
+function colours(c: Ctx) {
+  const { path, seg } = brushes(c);
+  path('M231 27H319V86H231Z', rust, black, 5);
+  seg(236, 33, 314, 33, red, 4);
+  skull(c, 275, 60, .4);
+}
+
 /** Render once per vessel onto the static hull cache. */
-export function drawBays(c: Ctx, ship: Vessel) {
+export function drawBays(c: Ctx, ship: Vessel, { live = false, landmarks = false }: BayOptions = {}) {
   const { group, pop } = brushes(c);
   group();
   c.lineJoin = 'round';
   for (const bay of ship.rooms) {
     group(bay.col * W, (bay.row - 1) * H);
-    if (bay.row) inside(c, bay);
-    else deckFittings(c, bay, ship);
+    if (bay.row) {
+      lining(c, bay);
+      furnish(c, bay, ship, live);
+    } else deckFittings(c, bay, ship);
     pop();
   }
   beams(c, ship);
+  if (landmarks) for (const bay of ship.rooms) drawLandmark(c, ship, bay);
   pop();
 }
 
