@@ -74,7 +74,7 @@ describe.each(HULL_IDS)('orders aboard the %s (#72)', hull => {
     // All hands: the poster comes back, whoever covered goes home, and the wheel is never left without anyone.
     const everyone = c.player.crew.map(p => p.id), plan = previewOrder(c, everyone, { kind: 'recall' });
     expect(plan.warnings.filter(w => w.includes('helm'))).toEqual([]);
-    expect(applyOrder(c, everyone, { kind: 'recall' }).find(o => o.id === 'kit')!.note).toMatch(/takes the wheel from Vesper\.$/);
+    expect(applyOrder(c, everyone, { kind: 'recall' }).find(o => o.id === 'kit')!.note).toMatch(/, taking the wheel from Vesper, who is then free for other work\.$/);
     expect(atWheel()).toEqual(['kit']);
   });
 
@@ -163,7 +163,7 @@ describe('single rules', () => {
   it('lets anyone defend the helm from a boarder', () => {
     const c = calm(fight('sloop')), helm = planOf(c.player).helm!;
     invade(c, helm);
-    expect(applyOrder(c, ['rook'], { kind: 'move', space: helm })[0]).toMatchObject({ ok: true, note: expect.stringMatching(/to join the fight\.$/) });
+    expect(applyOrder(c, ['rook'], { kind: 'move', space: helm })[0]).toMatchObject({ ok: true, note: expect.stringMatching(/ to join the fight; only one can have the wheel after it\.$/) });
     expect(applyOrder(c, ['kit'], { kind: 'recall' })[0].note).toBe('Kit is fighting in Helm and stays.');
     expect(previewOrder(c, ['kit'], { kind: 'move', space: 5 })).toMatchObject({ emptied: [], people: [{ note: expect.stringMatching(/^Kit leaves the fight in Helm and goes to Cargo/) }] });
   });
@@ -177,9 +177,88 @@ describe('single rules', () => {
     const events = c.events.length;
     expect(applyOrder(c, party, order).map(o => o.note)).toEqual(['Nell already has orders to board enemy Armoury.', 'Rook already has orders to board enemy Armoury.']);
     expect([c.boarding.hooks.player.active, c.boarding.hooks.player.queue, c.events.length]).toEqual(['nell', ['rook'], events]);
-    expect(applyOrder(c, ['rook'], { kind: 'retreat' })[0].ok).toBe(false);
     expect(applyOrder(c, ['rook'], { kind: 'move', space: who(c, 'rook').room })[0].note).toBe('Rook calls off the boarding and stays in Cannons.');
     expect(c.boarding.hooks.player.queue).toEqual([]);
+    // Retreat does the same for whoever has not crossed yet. Nell is halfway out of the room and turns round.
+    expect(applyOrder(c, ['nell', 'rook'], { kind: 'retreat' }).map(o => [o.ok, o.note])).toEqual([
+      [true, expect.stringMatching(/^Nell calls off the boarding and (turns back to|stays in) Harpoon/)], [false, 'Rook is already aboard your ship.']]);
+    expect(c.boarding.hooks.player).toMatchObject({ active: null, queue: [] });
+  });
+  it('lets a boarder whose helm is covered call it off, without a tap ever sending a second to the wheel', () => {
+    const c = calm(fight('brigantine')), helm = planOf(c.player).helm!, to: Order = { kind: 'move', space: helm };
+    applyOrder(c, ['rook', 'kit'], { kind: 'board', space: 6 });
+    expect(applyOrder(c, ['nell', 'kit'], to).map(o => o.note)).toEqual([expect.stringMatching(/^Nell goes to Helm/),
+      'Kit keeps their orders to board enemy Armoury: Nell is on the way to the wheel, and only one can hold it. Use Retreat to call off the boarding.']);
+    run(c, 6);
+    const plan = previewOrder(c, ['kit'], { kind: 'retreat' });
+    expect(plan.people).toMatchObject([{ ok: true, note: 'Kit calls off the boarding and stays in Helm, taking the wheel from Nell, who is then free for other work.' }]);
+    expect(plan.warnings).toEqual(['Helm: only Kit will have the wheel, and Nell will be spare there']);
+    expect(applyOrder(c, ['kit'], { kind: 'retreat' })).toEqual(plan.people);
+    run(c, 40);
+    expect(who(c, 'kit')).toMatchObject({ shipId: 'player', room: helm, transit: null });
+    expect(stationWorker(c, 'player', helm)?.id).toBe('kit');
+  });
+  it('says what those it refuses go on doing', () => {
+    const c = calm(fight('frigate')), helm = planOf(c.player).helm!, to: Order = { kind: 'move', space: helm };
+    applyOrder(c, ['rook'], { kind: 'move', space: 16 });
+    run(c, 1);
+    expect(applyOrder(c, ['rook'], to)[0].note).toBe('Rook keeps walking to Oars: Kit has the wheel, and only one can hold it.');
+    applyOrder(c, ['kit'], { kind: 'move', space: 13 });
+    applyOrder(c, ['rook'], to);
+    run(c, 12);
+    // The poster is on the way to relieve Rook; asking again does not contradict it.
+    applyOrder(c, ['kit'], { kind: 'recall' });
+    run(c, 1);
+    expect(applyOrder(c, ['kit'], to)[0]).toMatchObject({ ok: true, note: expect.stringMatching(/^Kit is already on the way to Helm \(/) });
+    // During the cooldown a boarder keeps the old target, and is told so.
+    for (const p of c.enemy.crew) p.health = 0;
+    applyOrder(c, ['nell', 'vesper'], { kind: 'board', space: 3 });
+    while (who(c, 'nell').shipId !== 'enemy') step(c, .1);
+    expect(applyOrder(c, ['vesper'], { kind: 'board', space: 4 })[0].note).toMatch(/^Vesper keeps their orders to board enemy [\w ]+: the target can change when the hook is ready, in 12s\.$/);
+    expect(who(c, 'vesper').transit?.destinationRoom).toBe(3);
+    applyOrder(c, ['nell'], { kind: 'retreat' });
+    expect(applyOrder(c, ['nell'], { kind: 'recall' })[0].note).toBe('Nell is still coming home.');
+  });
+  it('says who is spare when the poster comes back to a covered helm', () => {
+    const c = calm(fight('sloop')), helm = planOf(c.player).helm!;
+    for (const p of c.enemy.crew) p.health = 0;
+    applyOrder(c, ['kit'], { kind: 'board', space: 2 });
+    while (who(c, 'kit').shipId !== 'enemy') step(c, .1);
+    applyOrder(c, ['rook'], { kind: 'move', space: helm });
+    run(c, 8);
+    const spare = ['Helm: only Kit will have the wheel, and Rook will be spare there'], plan = previewOrder(c, ['kit'], { kind: 'retreat' });
+    expect(plan).toMatchObject({ warnings: spare, people: [{ note: 'Kit comes home over the enemy rail, taking the wheel from Rook, who is then free for other work.' }] });
+    applyOrder(c, ['kit'], { kind: 'retreat' });
+    applyOrder(c, ['rook'], { kind: 'move', space: 4 });
+    expect(applyOrder(c, ['rook'], { kind: 'move', space: helm })[0].note).toMatch(/^Rook .*Helm.* until Kit is back\.$/);
+    run(c, 30);
+    expect(stationWorker(c, 'player', helm)?.id).toBe('kit');
+    // Recall says the same.
+    applyOrder(c, ['kit'], { kind: 'move', space: 4 });
+    run(c, 6);
+    expect(previewOrder(c, ['kit'], { kind: 'recall' })).toMatchObject({ warnings: ['Leaves nobody at Cannons', ...spare], people: [{ note: expect.stringMatching(/taking the wheel from Rook, who is then free for other work\.$/) }] });
+  });
+  it('keeps the wheel to one while a boarder only passes through', () => {
+    const c = calm(fight('galleon')), helm = planOf(c.player).helm!, group = ['rook', 'nell', 'vesper'], to: Order = { kind: 'move', space: helm };
+    applyOrder(c, ['kit'], { kind: 'move', space: 5 });
+    invade(c, helm);
+    expect(previewOrder(c, group, to)).toMatchObject({ people: group.map(() => ({ ok: true })), warnings: expect.arrayContaining(['Helm: only one can have the wheel after the fight, and 2 others will be spare there']) });
+    Object.assign(c.enemy.crew[0], { destination: 3, travel: 3.6 });
+    expect(oks(applyOrder(c, group, to))).toEqual([true, false, false]);
+  });
+  it('still saves after a paused crew is sent to one target after another', () => {
+    const c = createFleetCombat(makeFleetShip('galleon', 24)), all = c.player.crew.map(p => p.id);
+    for (let space = 1; space <= 6; space++) {
+      applyOrder(c, all, { kind: 'board', space });
+      expect(c.events.length).toBeLessThanOrEqual(24);
+      expect(restoreBattle(snapshotBattle(c)).status).toBe('ok');
+    }
+    expect(c.events.at(-1)).toMatch(/: boarding /);
+  });
+  it('does not warn of an empty ship when the order changes nothing', () => {
+    const c = calm(fight('sloop'));
+    for (const p of c.player.crew) if (p.id === 'kit') p.shipId = 'enemy'; else p.health = 0;
+    expect(previewOrder(c, ['rook'], { kind: 'board', space: 2 })).toMatchObject({ people: [{ ok: false }], emptied: [], warnings: [] });
   });
   it('orders people about the enemy ship and home again', () => {
     const c = calm(fight('sloop')), rail = planOf(c.enemy).rail;

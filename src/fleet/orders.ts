@@ -5,8 +5,8 @@
  *
  * Orders work paused or running and never touch the pause, the random sequence or the selection.
  */
-import { conscious, engaged, moveCrewById, occupants, queueBoard, queueRetreat, stationary, BOARDING, type ShipId } from '../boarding';
-import { isStation, postOf, type Combat, type Pirate, type Ship } from '../combat';
+import { cancelBoard, conscious, engaged, moveCrewById, occupants, queueBoard, queueRetreat, stationary, BOARDING, type ShipId } from '../boarding';
+import { isStation, postOf, stationPriority, type Combat, type Pirate, type Ship } from '../combat';
 import { DUTY } from '../duty';
 import type { Kind } from '../explore/ships';
 import { arrivalSeconds } from '../movement';
@@ -22,6 +22,7 @@ export type Order =
   | { kind: 'recall' }
   /** `space` is on the enemy ship. */
   | { kind: 'board'; space: number }
+  /** Come home. Someone who has not crossed yet calls off the boarding and stays aboard. */
   | { kind: 'retreat' };
 /** `ok` means they do it, or were already on their way. Otherwise nothing about them changed. */
 export interface Outcome { id: string; name: string; ok: boolean; note: string }
@@ -42,21 +43,39 @@ const boundFor = (c: Combat, space: number) => c.player.crew.filter(p => conscio
 const seconds = (n: number) => `${n.toFixed(1)}s`;
 const others = (n: number) => `${n} other${n > 1 ? 's' : ''}`;
 
-const contested = (c: Combat, space: number) => occupants(c, 'player', space).some(q => q.faction === 'enemy' && conscious(q));
+const boarders = (c: Combat, space: number) => occupants(c, 'player', space).filter(q => q.faction === 'enemy' && conscious(q));
+/** A boarder has stopped here. One who only passes through does not make a room worth storming. */
+const contested = (c: Combat, space: number) => boarders(c, space).some(stationary);
 /**
  * Who keeps `p` from going to the helm, or null. Coming back to your own post outranks someone covering it: the
- * poster takes the wheel on arrival. With a boarder at the helm it is a fight, and anyone may join.
+ * poster takes the wheel on arrival. With a boarder standing at the helm nobody can steer, and anyone may join the fight.
  */
 function wheelTaken(c: Combat, p: Pirate, space: number, recall: boolean): Pirate | null {
   if (space !== planOf(c.player).helm || contested(c, space)) return null;
   return boundFor(c, space).find(q => q !== p && (!recall || postOf(q) === space)) ?? null;
 }
+/** Everyone who will end up at the helm, those coming home to it included. The first of them gets the wheel. */
+function helmsmen(c: Combat): Pirate[] {
+  const helm = planOf(c.player).helm!, returning = c.player.crew.filter(p => conscious(p) && p.transit?.retreat && p.transit.destinationRoom === helm);
+  return [...boundFor(c, helm), ...returning].sort((a, b) => stationPriority(helm, a, b));
+}
+/** What it means for `p` to be at the helm along with the others there: who steers and who is left over. */
+function wheelNote(c: Combat, p: Pirate): string {
+  const helm = planOf(c.player).helm!, first = helmsmen(c).find(q => q !== p);
+  if (!first) return '';
+  if (contested(c, helm)) return ' to join the fight; only one can have the wheel after it';
+  if (stationPriority(helm, p, first) < 0) return first.transit ? '' : `, taking the wheel from ${labelOf(c, first)}, who is then free for other work`;
+  return first.transit ? ` until ${labelOf(c, first)} is back` : ` to stand by: ${labelOf(c, first)} has the wheel`;
+}
+/** What someone who is refused an order goes on doing. */
+const goesOn = (c: Combat, p: Pirate) => p.transit ? p.transit.retreat ? 'is still coming home' : `keeps their orders to board ${placeName(c, 'enemy', p.transit.destinationRoom)}`
+  : p.travel > 0 ? `keeps walking to ${placeName(c, p.shipId, p.destination)}` : 'stays';
 
 type Told = [ok: boolean, note: string];
 function walk(c: Combat, p: Pirate, space: number, order: 'move' | 'post' | 'recall', ship: ShipId = 'player'): Told {
-  const who = labelOf(c, p), t = p.transit, place = placeName(c, ship, space), save = order === 'post' && postOf(p) !== space;
-  if (!validLocation(c[ship], space)) return [false, `${who} stays: there is no such place.`];
-  if (p.shipId !== ship) return [false, ship === 'player' ? `${who} is away on the enemy ship. Use Retreat to bring them home.` : `${who} is still aboard your ship. Use Board to send them over.`];
+  const who = labelOf(c, p), t = p.transit, stays = `${who} ${goesOn(c, p)}`, place = placeName(c, ship, space), save = order === 'post' && postOf(p) !== space;
+  if (!validLocation(c[ship], space)) return [false, `${stays}: there is no such place.`];
+  if (p.shipId !== ship) return [false, t ? `${stays}${ship === 'player' ? '' : ' and has not crossed yet'}.` : ship === 'player' ? `${who} is away on the enemy ship. Use Retreat to bring them home.` : `${who} is still aboard your ship. Use Board to send them over.`];
   const fighting = engaged(c, p) && stationary(p);
   if (order === 'recall') {
     // As All hands does (#45): it breaks up no fight and no boarding party. A plain move still can.
@@ -67,7 +86,7 @@ function walk(c: Combat, p: Pirate, space: number, order: 'move' | 'post' | 'rec
     const owner = c.player.crew.find(q => q !== p && postOf(q) === space);
     if (owner) {
       const name = labelOf(c, owner), reachable = conscious(owner) && owner.shipId === 'player' && !owner.transit;
-      return [false, `${who} stays: the helm is ${name}'s post. ${reachable ? `Give ${name} another post first.` : `Move ${who} there to cover it.`}`];
+      return [false, `${stays}: the helm is ${name}'s post. ${reachable ? `Give ${name} another post first.` : `Move ${who} there to cover it.`}`];
     }
   }
   const settled = !t && p.travel === 0 && p.room === space, coming = !t && p.travel > 0 && p.destination === space;
@@ -76,43 +95,49 @@ function walk(c: Combat, p: Pirate, space: number, order: 'move' | 'post' | 'rec
     p.post = space;
     return [true, `${who} stays in ${place}, now their post.`];
   }
-  const holder = ship === 'player' ? wheelTaken(c, p, space, order === 'recall') : null;
-  if (holder) return [false, `${who} stays: ${labelOf(c, holder)} ${holder.travel > 0 ? 'is on the way to' : 'has'} the wheel, and only one can hold it.`];
+  const holder = ship === 'player' && !coming ? wheelTaken(c, p, space, order === 'recall') : null;
+  if (holder) return [false, `${stays}: ${labelOf(c, holder)} ${holder.travel > 0 ? 'is on the way to' : 'has'} the wheel, and only one can hold it.${t ? ' Use Retreat to call off the boarding.' : ''}`];
   const there = ship === 'player' ? boundFor(c, space).filter(q => q !== p) : [];
   const leaving = t ? t.retreat ? 'gives up the way home and ' : 'calls off the boarding and ' : fighting && p.room !== space ? `leaves the fight in ${placeName(c, ship, p.room)} and ` : '';
   const result = moveCrewById(c, p.id, ship, space);
-  if (!result.ok) return [false, `${who} stays: ${result.reason.toLowerCase()}.`];
+  if (!result.ok) return [false, `${stays}: ${result.reason.toLowerCase()}.`];
   if (save) p.post = space;
-  const kept = save ? ', now their post' : '';
-  if (p.travel === 0) return [true, `${who} ${leaving}stays in ${place}${kept}.`];
+  const kept = save ? ', now their post' : '', wheel = ship === 'player' && space === planOf(c.player).helm ? wheelNote(c, p) : '';
+  if (p.travel === 0) return [true, `${who} ${leaving}stays in ${place}${kept}${wheel}.`];
   const time = seconds(arrivalSeconds(c[ship].rooms, p, planOf(c[ship])));
   if (coming) return [true, `${who} is already on the way to ${place}${kept} (${time}).`];
-  const crowd = !there.length || there.length < workersAt(c.player, space) ? ''
-    : space !== planOf(c.player).helm ? `, to help or wait: ${there.length} ${there.length > 1 ? 'are' : 'is'} there already`
-      : contested(c, space) ? ' to join the fight' : ` and takes the wheel from ${labelOf(c, there[0])}`;
+  const crowd = wheel || (space === planOf(c.player).helm || there.length < workersAt(c.player, space) ? '' : `, to help or wait: ${there.length} are there already`);
   return [true, `${who} ${leaving}goes to ${place}${kept} (${time})${crowd}.`];
 }
 function board(c: Combat, p: Pirate, space: number): Told {
   const who = labelOf(c, p), t = p.transit, hook = c.boarding.hooks.player;
-  if (!validLocation(c.enemy, space)) return [false, `${who} stays: there is no such place.`];
+  if (!validLocation(c.enemy, space)) return [false, `${who} ${goesOn(c, p)}: there is no such place.`];
   const place = placeName(c, 'enemy', space);
-  if (p.shipId === 'enemy') return [false, `${who} is already aboard the enemy ship.`];
+  if (p.shipId === 'enemy') return [false, `${who} is already aboard the enemy ship${t ? ' and coming home' : ''}.`];
   // Asking again would send them to the back of the line, or drop a hook already flying.
   if (t && t.destinationRoom === space) return [true, `${who} already has orders to board ${place}.`];
+  if (t && hook.cooldown > 0) return [false, `${who} ${goesOn(c, p)}: the target can change when the hook is ready, in ${Math.ceil(hook.cooldown)}s.`];
   const result = queueBoard(c, p.id, space);
   if (!result.ok) return [false, `${who} cannot set off${hook.cooldown > 0 ? `: the hook is ready in ${Math.ceil(hook.cooldown)}s` : `: ${result.reason.toLowerCase()}`}.`];
   const ahead = hook.queue.length - 1 + Number(hook.active !== null);
   return [true, ahead ? `${who} will board ${place} after ${others(ahead)}.` : `${who} goes to the rail to board ${place}.`];
 }
 function retreat(c: Combat, p: Pirate): Told {
-  const who = labelOf(c, p), hook = c.boarding.hooks.player;
-  if (p.shipId === 'player') return [false, p.transit ? `${who} has not left yet. Move them to call off the boarding.` : `${who} is already aboard your ship.`];
+  const who = labelOf(c, p), hook = c.boarding.hooks.player, { helm } = planOf(c.player);
+  if (p.shipId === 'player') {
+    if (!p.transit) return [false, `${who} is already aboard your ship.`];
+    // They keep to the room they are in, so this sends nobody to the wheel, even when someone else has it by now.
+    cancelBoard(c, p.id);
+    const back = p.travel > 0 ? `turns back to ${spaceName(c.player, p.destination)} (${seconds(arrivalSeconds(c.player.rooms, p, planOf(c.player)))})` : `stays in ${spaceName(c.player, p.room)}`;
+    return [true, `${who} calls off the boarding and ${back}${p.destination === helm ? wheelNote(c, p) : ''}.`];
+  }
   if (p.transit) return [true, `${who} is already on the way home.`];
   // Those coming home go ahead of anyone waiting to leave.
   const ahead = hook.queue.filter(id => c.player.crew.some(q => q.id === id && q.transit?.retreat)).length + Number(hook.active !== null);
   const fighting = engaged(c, p) && stationary(p), result = queueRetreat(c, p.id);
   if (!result.ok) return [false, `${who} stays: ${result.reason.toLowerCase()}.`];
-  return [true, `${who} ${fighting ? 'leaves the fight and ' : ''}comes home over the enemy rail${ahead ? ` after ${others(ahead)}` : ''}.`];
+  const wheel = postOf(p) === helm && !contested(c, helm) ? wheelNote(c, p) : '';
+  return [true, `${who} ${fighting ? 'leaves the fight and ' : ''}comes home over the enemy rail${ahead ? ` after ${others(ahead)}` : ''}${wheel}.`];
 }
 
 /** One order to one person: checked, then carried out. */
@@ -131,10 +156,14 @@ function give(c: Combat, id: string, order: Order): Outcome {
     case 'retreat': return told(...retreat(c, p));
   }
 }
+/** A combat step cuts the log to this. Orders write to it too, and on a paused battle no step comes: left to grow, a save is refused. */
+const LOG_LINES = 24;
 /** Gives the order to each person in turn. Someone picked twice is asked once. */
 export function applyOrder(c: Combat, ids: readonly string[], order: Order): Outcome[] {
   if (!c.player.hullClass) throw new Error('Not a fleet battle');
-  return [...new Set(ids)].map(id => give(c, id, order));
+  const told = [...new Set(ids)].map(id => give(c, id, order));
+  c.events = c.events.slice(-LOG_LINES);
+  return told;
 }
 
 /** A copy that takes orders without the battle noticing. Orders write to people, the hook line and the log only. */
@@ -145,15 +174,24 @@ function rehearsal(c: Combat): Combat {
     boarding: { ...c.boarding, hooks: { ...hooks, player: { ...hooks.player, queue: [...hooks.player.queue] } } },
   };
 }
+/** Whether anyone is left to work the captain's ship. */
+const hands = (c: Combat) => c.player.crew.some(p => conscious(p) && p.shipId === 'player' && !p.transit);
 /** What leaving this space unattended means, or nothing worth stopping for. */
 function neglect(c: Combat, space: number): string[] {
   const r = c.player.rooms[space], name = spaceName(c.player, space), lines: string[] = [];
   if (isStation(c.player, space)) lines.push(`Leaves nobody at ${space === planOf(c.player).helm ? 'the helm' : name}`);
-  if (contested(c, space)) lines.push(`Leaves ${name} to the boarders`);
+  if (boarders(c, space).length) lines.push(`Leaves ${name} to the boarders`);
   if (r.fire > 0) lines.push(`Leaves the fire in ${name} burning`);
   else if (r.breach > 0) lines.push(`Leaves the breach in ${name} open`);
   else if (r.water > DUTY.puddle && !hasSystem(c.player, 'pumps')) lines.push(`Leaves the water in ${name}`);
   return lines;
+}
+/** Several people will end up at the one wheel: who gets it. */
+function crowdedHelm(c: Combat, going: Set<string>): string[] {
+  const [first, ...rest] = helmsmen(c), helm = planOf(c.player).helm!;
+  if (!rest.length || ![first, ...rest].some(p => going.has(p.id))) return [];
+  const fighting = contested(c, helm), spare = fighting || rest.length > 1 ? others(rest.length) : labelOf(c, rest[0]);
+  return [`${spaceName(c.player, helm)}: only ${fighting ? 'one can have the wheel after the fight' : `${labelOf(c, first)} will have the wheel`}, and ${spare} will be spare there`];
 }
 /** The same answers `applyOrder` would give now, and what the ship loses by it. Changes nothing. */
 export function previewOrder(c: Combat, ids: readonly string[], order: Order): Preview {
@@ -161,12 +199,13 @@ export function previewOrder(c: Combat, ids: readonly string[], order: Order): P
   const emptied = planOf(c.player).spaces.map(s => s.id).filter(id => boundFor(c, id).length && !boundFor(after, id).length);
   const warnings = emptied.flatMap(id => neglect(c, id));
   for (const { id } of planOf(c.player).spaces) {
+    if (id === planOf(c.player).helm) { warnings.push(...crowdedHelm(after, going)); continue; }
     const there = boundFor(after, id), room = workersAt(c.player, id);
     if (there.length > room && there.some(p => going.has(p.id))) warnings.push(`${spaceName(c.player, id)}: ${room} can work here, ${there.length - room} will help or wait`);
   }
   if (order.kind === 'board') {
     if (going.size > 1) warnings.push(`The hook takes one at a time, with ${BOARDING.cooldown}s between them`);
-    if (!after.player.crew.some(p => conscious(p) && p.shipId === 'player' && !p.transit)) warnings.push('Leaves nobody to work the ship');
+    if (hands(c) && !hands(after)) warnings.push('Leaves nobody to work the ship');
   }
   return { people, emptied, warnings };
 }
