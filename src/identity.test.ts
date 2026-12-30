@@ -1,11 +1,13 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { createCombat, makeShip, seeded, step, type Combat } from './combat';
 import { generateChart } from './chart';
-import { createRun } from './run';
+import { commitJump, completeVisit, createRun } from './run';
+import { commandPrompt, createCommandUI } from './commands';
+import { describeSave, snapshotRun } from './save';
 import { crewMarks, ensureRecords } from './crew-memory';
 import { createPortStock } from './port';
 import { emitCue } from './cues';
-import { assignMarks, emblemSvg, enemyIdentity, HOME_MARKS, initialOf, MARK_SHAPES, markSvg, pirateMark, SHIPS, type ShipIdentityId } from './identity';
+import { assignMarks, emblemSvg, enemyIdentity, HOME_MARKS, initialOf, MARK_SHAPES, markSvg, nodeName, pirateMark, shipInText, SHIPS, type ShipIdentityId } from './identity';
 import { drawBattle, layoutRooms } from './render';
 import { popupMotion, shakeOffset, VFX, VfxState } from './vfx';
 
@@ -44,6 +46,21 @@ describe('ship identities (#31)', () => {
       else if (n.kind === 'battle') expect(id).toBe(n.depth >= 4 ? 'salvage' : 'black-fin');
       else expect(id).toBeNull();
     }
+  });
+
+  it('names the enemy alike on the chart, in the log, in the save and in battle, without changing the saved chart', () => {
+    const run = createRun(22), rig = run.chart.nodes.find(n => n.kind === 'battle' && n.depth === 4)!;
+    expect([rig.name, rig.shortName]).toEqual(['The Black Fin', 'Black Fin']);
+    expect([nodeName(rig), nodeName(rig, true)]).toEqual(['The Black Fin salvage rig', 'Salvage rig']);
+    const c = createCombat(makeShip()); expect(commandPrompt(c, createCommandUI(shipInText('salvage'))).primary.text).toMatch(/^Sink the Black Fin salvage rig: cannons/);
+    expect(commandPrompt(c, createCommandUI(shipInText('black-fin'))).primary.text).toMatch(/^Sink the Black Fin: cannons/);
+    run.currentNode = run.chart.edges.find(e => e.to === rig.id)!.from; run.clearedNodeIds.push(run.currentNode);
+    expect(commitJump(run, rig.id).ok).toBe(true); expect(run.journal.at(-1)).toMatch(/^Sailed to The Black Fin salvage rig\./);
+    expect(describeSave(snapshotRun(run)!).where).toBe('In battle · The Black Fin salvage rig');
+    const lost = createCombat(run.player); lost.result = 'lose';
+    expect(completeVisit(run, run.activeVisit!.id, { kind: 'battle', combat: lost })).toBe(true); expect(run.terminalReason).toBe('The Wayward sank to The Black Fin salvage rig');
+    // Every other stop keeps the name in the chart.
+    for (const n of run.chart.nodes.filter(n => n !== rig)) expect([nodeName(n), nodeName(n, true)]).toEqual([n.name, n.shortName]);
   });
 
   it('emblems are original inline SVG drawn in currentColor and hidden from assistive tech unless titled', () => {

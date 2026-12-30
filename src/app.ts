@@ -2,7 +2,7 @@ import './style.css';
 import './round3.css';
 import './polish.css';
 import './phone.css';
-import { portraitUrl } from './battle-art';
+import { artLoaded, portraitUrl } from './battle-art';
 import ferrymanUrl from './assets/hollow-sea/ferryman.webp';
 import { allocate, createCombat, healingRate, ROOM_NAMES, seeded, step, SYSTEMS, type Combat, type Pirate, type System } from './combat';
 import { drawBattle, type Box } from './render';
@@ -25,9 +25,10 @@ import { createAudio, type AudioController, type Sfx } from './audio';
 import { CueReader } from './cues';
 import { soundFor } from './sound';
 import { VfxState } from './vfx';
+import { Repaint } from './repaint';
 import { UPKEEP, type JobKind } from './enemy-crew';
-import { emblemSvg, enemyIdentity, jobSvg, markSvg, pirateMark, SHIPS, type MarkShape, type ShipIdentityId } from './identity';
-import { checkMutiny, createLedger, crewMarks, crewRisk, loyaltyOf, MEMORY_TEXT, mutinyOptions, observeBattle, pirateRisk, recordOf, resolveMutiny, riskLevel, riskWarning, tiesOf, type BattleLedger, type MutinyChoiceId } from './crew-memory';
+import { emblemSvg, enemyIdentity, jobSvg, markSvg, pirateMark, shipInText, SHIPS, type MarkShape, type ShipIdentityId } from './identity';
+import { checkMutiny, createLedger, crewMarks, crewRisk, loyaltyOf, MEMORY_TEXT, mutinyOptions, observeBattle, pirateRisk, recordOf, resolveMutiny, riskLevel, tiesOf, warningKeys, type BattleLedger, type MutinyChoiceId } from './crew-memory';
 
 export type AppScreen = 'start' | 'map' | 'battle' | 'port' | 'end';
 export interface AppEnv {
@@ -67,7 +68,8 @@ export function createApp(env: AppEnv): AppHandle {
   const phonePortrait = env.isPortrait ? null : win.matchMedia('(orientation: portrait) and (max-width: 600px) and (pointer: coarse) and (hover: none)');
   const isPortrait = env.isPortrait ?? (() => phonePortrait!.matches);
   const isHidden = env.isHidden ?? (() => doc.hidden);
-  const reducedMotion = env.reducedMotion ?? (() => win.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const stillness = env.reducedMotion ? null : win.matchMedia('(prefers-reduced-motion: reduce)');
+  const reducedMotion = env.reducedMotion ?? (() => stillness!.matches);
   const newSeed = env.seed ?? (() => win.crypto.getRandomValues(new Uint32Array(1))[0]);
   const requestFrame = env.requestFrame ?? (cb => win.requestAnimationFrame(cb));
   const cancelFrame = env.cancelFrame ?? (id => win.cancelAnimationFrame(id));
@@ -84,6 +86,7 @@ export function createApp(env: AppEnv): AppHandle {
   let boardingView: (MountedView & { render?(): void }) | null = null;
   let boxes: Box[] = [], accumulated = 0, previous = 0, uiClock = 0, frameId = 0, disposed = false;
   let lastLayout = '';
+  const repaint = new Repaint();
   // ---- presentation: sound, effects and identity (#31, #32) ---------------------
   const audio = env.audio ?? createAudio({ storage: env.storage ?? (() => win.localStorage) });
   const soundCues = new CueReader();
@@ -183,7 +186,11 @@ export function createApp(env: AppEnv): AppHandle {
     run = hydrateRun(loaded.data); ui = createCommandUI();
     if (run.screen === 'battle') { restoredBattle = true; startBattle(); }
     else if (run.screen === 'port') showPort();
-    else { renderMap(); if (run.screen === 'encounter') showEncounter(); else if (run.mutiny.pending) showMutiny(); }
+    else {
+      // This chart gave its warning before the reload. Behind an unanswered encounter it has not yet: it sounds after the answer.
+      if (run.screen === 'map') audio.markHeard(warningKeys(run));
+      renderMap(false); if (run.screen === 'encounter') showEncounter(); else if (run.mutiny.pending) showMutiny();
+    }
   }
   function confirmDialog(opener: HTMLElement, title: string, body: string, keep: string, proceed: string, action: () => void) {
     if (modal) return;
@@ -196,14 +203,13 @@ export function createApp(env: AppEnv): AppHandle {
   }
 
   // ---- chart, encounter, port --------------------------------------------
-  function renderMap() {
+  function renderMap(sound = true) {
     if (!run) return;
     disposeView(); screen = 'map'; battle = null; modal = false;
     app.innerHTML = header() + '<main id="chart-root"></main>';
     bindHeader();
     // The risk warning sounds once per arrival; a pending mutiny sounds with its own dialog.
-    const warning = riskWarning(run);
-    if (warning && !run.mutiny.pending) audio.play('mutiny', `risk:${run.seed}:${run.arrival}:${warning.level}`);
+    if (sound && !run.mutiny.pending) for (const key of warningKeys(run)) audio.play('mutiny', key);
     view = mountChart($('#chart-root')!, () => run!, { journal: () => showJournal($('[data-log]') ?? undefined), crew: () => showCrew($<HTMLElement>('[data-crew-roster]') ?? undefined), sail: id => {
       if (!run || modal || isPortrait()) { renderMap(); return; }
       const result = commitJump(run, id); if (!result.ok) return;
@@ -292,7 +298,7 @@ export function createApp(env: AppEnv): AppHandle {
   function showMutiny() {
     if (!run || modal || !run.mutiny.pending) return;
     const e = run.mutiny.pending, leader = run.player.crew.find(p => p.id === e.ringleader);
-    audio.play('mutiny', `mutiny:${e.id}`);
+    for (const key of warningKeys(run)) audio.play('mutiny', key);
     const rebels = run.player.crew.filter(p => e.mutineers.includes(p.id));
     overlay(`<p class="eyebrow mutiny-eyebrow">⚠ ${e.kind === 'refusal' ? 'CREW REFUSAL' : 'MUTINY'}</p><h2 id="dialog-title"></h2><p class="story" id="mutiny-story"></p><ul class="mutiny-crew" aria-label="Mutineers">${rebels.map(p => `<li>${markSvg(markOf(p.id, p.name), 20)}<span class="mutiny-name"></span><small>☺ ${Math.round(p.morale)} · ⚑ ${Math.round(loyaltyOf(run!, p.id))} loyalty</small></li>`).join('')}</ul><div class="choices">${mutinyOptions(run).map(o => `<button class="choice" data-mutiny="${o.id}" ${o.available ? '' : 'disabled'}><strong>${esc(o.title)}</strong><small>${esc(o.effect)}${o.available ? '' : ` · ${esc(o.reason)}`}</small></button>`).join('')}</div>`, null, 'mutiny-modal');
     $('#dialog-title')!.textContent = e.kind === 'refusal' ? `${leader?.name ?? 'A pirate'} refuses to sail.` : `${leader?.name ?? 'The crew'} leads a mutiny.`;
@@ -341,17 +347,18 @@ export function createApp(env: AppEnv): AppHandle {
   // ---- battle --------------------------------------------------------------
   function startBattle() {
     if (!run) return;
-    disposeView(); screen = 'battle'; ui = createCommandUI(); coach = null;
+    disposeView(); screen = 'battle'; coach = null;
     const boss = nodeAt(run.chart, run.currentNode)!.kind === 'boss';
     battle = features.createBattle!(run, boss); accumulated = 0; lastLayout = '';
     // Fresh effect and sound positions for a fresh battle: a restored or restarted fight replays nothing.
     vfx = new VfxState(); soundCues.skip(battle); battleInstance++; ledger = createLedger(battle);
     const node = nodeAt(run.chart, run.currentNode)!;
     identities = { player: 'wayward', enemy: enemyIdentity(node.kind, node.depth) ?? (boss ? 'pale-sovereign' : 'black-fin') };
+    ui = createCommandUI(shipInText(identities.enemy));
     marks = crewMarks(run);
     const player = run.player, enemyShip = SHIPS[identities.enemy];
     app.innerHTML = header() + `<main class="battle-screen">
-      <div class="battle-status"><div class="ship-status"><span class="status-label">${emblemSvg(SHIPS.wayward.emblem, 12)} WAYWARD</span><span class="hull-bar"><i id="player-hull-bar"></i></span><b id="player-hull"></b><span class="ward-label" id="player-ward"></span></div><div class="time-label" id="battle-time">00:00</div><div class="ship-status enemy-status"><span class="status-label">${emblemSvg(enemyShip.emblem, 12)} ${enemyShip.label.replace(/^THE /, '')}</span><span class="hull-bar"><i id="enemy-hull-bar"></i></span><b id="enemy-hull"></b><span class="ward-label" id="enemy-ward"></span></div></div>
+      <div class="battle-status"><div class="ship-status"><span class="status-label">${emblemSvg(SHIPS.wayward.emblem, 12)} WAYWARD</span><span class="hull-bar"><i id="player-hull-bar"></i></span><b id="player-hull"></b><span class="ward-label" id="player-ward"></span></div><div class="time-label" id="battle-time">00:00</div><div class="ship-status enemy-status"><span class="status-label">${emblemSvg(enemyShip.emblem, 12)} ${enemyShip.label.replace(/^THE /, '').replace(/ · .*/, '<span class="ship-kind">$&</span>')}</span><span class="hull-bar"><i id="enemy-hull-bar"></i></span><b id="enemy-hull"></b><span class="ward-label" id="enemy-ward"></span></div></div>
       <div class="battlefield" id="battlefield"><canvas id="battle-canvas" aria-label="Side-on cutaway view of your ship on the left and the enemy ship on the right"></canvas><div id="room-controls"></div><div class="pause-banner" id="pause-banner" aria-hidden="true"><span>Ⅱ PAUSED</span></div></div>
       <div class="command-strip"><section class="coach" id="coach" hidden aria-labelledby="coach-title" aria-live="polite"><div class="coach-text"><b id="coach-title"></b> <span id="coach-body"></span> <em id="coach-example"></em></div><div class="coach-actions"><button class="primary" id="coach-ok">Got it</button><button class="secondary" id="coach-skip">Skip tips</button></div></section><p id="command-hint" aria-live="polite"><b id="hint-primary"></b><span id="hint-secondary"></span></p><span class="charge-badge" id="charge-badge"></span><span class="last-event" id="last-event"></span><button class="orders-button all-hands" id="all-hands" hidden>All hands</button><button class="orders-button" id="boarding-orders" aria-haspopup="dialog">Crew orders</button><button class="resume" id="pause">Resume ▶</button></div>
       <div class="crew-roster" style="--crew-count:${player.crew.length}" aria-label="Crew">${player.crew.map((p, i) => `<button class="crew-card" data-crew="${esc(p.id)}" data-mark="${marks.get(p.id) ?? ''}" aria-pressed="false" style="--crew-color:${crewColors[i % 5]}"><span class="crew-avatar" aria-hidden="true"><span class="crew-mark">${markSvg(pirateMark(p.name, marks.get(p.id) ?? 'circle'), 18)}</span></span><span class="crew-name" id="crew-name-${i}"></span><span class="crew-trait" id="crew-trait-${i}"></span><span class="crew-location" id="crew-location-${i}"></span><span class="crew-vitals"><span class="crew-hp" id="crew-health-${i}"></span><span class="crew-morale" id="crew-morale-${i}"></span></span><span class="health-track"><i id="health-bar-${i}"></i></span></button>`).join('')}</div>
@@ -373,6 +380,8 @@ export function createApp(env: AppEnv): AppHandle {
       avatar.appendChild(image);
     });
     bindHeader();
+    // A phone may drop the picture while the game is in the background.
+    $('#battle-canvas')!.addEventListener('contextrestored', () => repaint.request());
     $('#pause')!.addEventListener('click', togglePause);
     $('#battlefield')!.addEventListener('click', e => { if ((e.target as HTMLElement).tagName !== 'BUTTON') { pause(); updateBattleUI(); } });
     app.querySelectorAll<HTMLButtonElement>('[data-crew]').forEach(b => b.addEventListener('click', () => act(c => selectCrew(c, ui, b.dataset.crew!))));
@@ -401,7 +410,7 @@ export function createApp(env: AppEnv): AppHandle {
     if (!battle || !run) return;
     const el = $('#coach')!;
     if (kind === 'aim') {
-      $('#coach-title')!.textContent = `Sink the ${battle.ghost ? 'Pale Sovereign' : 'Black Fin'}.`;
+      $('#coach-title')!.textContent = `Sink ${shipInText(identities.enemy)}.`;
       $('#coach-body')!.textContent = `Your cannons fire every time they charge, at one room (now: enemy ${ROOM_NAMES[battle.target]}).`;
       $('#coach-example')!.textContent = 'To aim: tap ✹ Cannons, then an enemy room. Then Resume ▶.';
       el.dataset.dock = 'crew';
@@ -470,9 +479,15 @@ export function createApp(env: AppEnv): AppHandle {
     tapRoom(battle, ui, box.enemy ? 'enemy' : 'player', box.index, features, id);
     accumulated = 0; updateBattleUI(); draw();
   }
+  /** All a paused picture depends on besides the battle and the orders. Read every frame, because no event reports every change of size, pixel ratio or motion setting. */
+  function surface(canvas: HTMLCanvasElement) {
+    const { width, height } = canvas.getBoundingClientRect();
+    return `${width}x${height}@${win.devicePixelRatio} ${reducedMotion()} ${artLoaded()}`;
+  }
   function draw() {
     if (!battle || screen !== 'battle') return;
     const canvas = $<HTMLCanvasElement>('#battle-canvas'); if (!canvas) return;
+    repaint.drawn(surface(canvas));
     vfx.update(battle);
     boxes = drawBattle(canvas, battle, ui.selectedId, ui.mode === 'aim', battle.elapsed, { reducedMotion: reducedMotion(), identities, marks, vfx });
     const key = boxes.map(b => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`).join(';');
@@ -498,7 +513,9 @@ export function createApp(env: AppEnv): AppHandle {
     const where = `${p.shipId === p.faction ? '' : 'Enemy '}${ROOM_NAMES[p.room]}`;
     return p.travel > 0 ? `→ ${ROOM_NAMES[p.destination]}` : where;
   }
-  function updateBattleUI() {
+  /** After anything the captain did: the panels now, and the picture with the next frame at the latest. */
+  function updateBattleUI() { repaint.request(); refreshPanels(); }
+  function refreshPanels() {
     if (!battle || screen !== 'battle' || !run) return;
     const c = battle, player = run.player;
     syncCommands(c, ui);
@@ -539,7 +556,7 @@ export function createApp(env: AppEnv): AppHandle {
       if (card) {
         const label = `${p.name} (${cardIdentity(p)}), ${p.trait}: ${Math.ceil(p.health)} health, ${Math.round(p.morale)} morale, ${shortLocation(p).replace('✚ Healing', 'healing in Quarters')}${ui.selectedId === p.id ? ', selected' : ''}`;
         if (card.getAttribute('aria-label') !== label) card.setAttribute('aria-label', label);
-        card.setAttribute('aria-pressed', String(ui.selectedId === p.id));
+        const pressed = String(ui.selectedId === p.id); if (card.getAttribute('aria-pressed') !== pressed) card.setAttribute('aria-pressed', pressed);
         card.classList.toggle('selected', ui.selectedId === p.id); card.classList.toggle('down', p.health <= 0);
         card.classList.toggle('hurt', p.health > 0 && p.health < UPKEEP.hurt); card.classList.toggle('low-morale', p.morale < 35);
       }
@@ -552,7 +569,8 @@ export function createApp(env: AppEnv): AppHandle {
       const el = doc.getElementById(`pips-${s}`);
       const markup = [0, 1, 2].map(i => `<i class="${i < n ? 'filled' : ''}"></i>`).join(''); if (el && el.innerHTML !== markup) el.innerHTML = markup;
       const minus = app.querySelector<HTMLButtonElement>(`[data-power="${s}"][data-delta="-1"]`), plus = app.querySelector<HTMLButtonElement>(`[data-power="${s}"][data-delta="1"]`);
-      if (minus) minus.disabled = n === 0 || !!c.result; if (plus) plus.disabled = n === 3 || used === 6 || !!c.result;
+      const disable = (b: HTMLButtonElement | null, off: boolean) => { if (b && b.disabled !== off) b.disabled = off; };
+      disable(minus, n === 0 || !!c.result); disable(plus, n === 3 || used === 6 || !!c.result);
       app.querySelector(`[data-system="${s}"]`)?.classList.toggle('aiming', s === 'cannons' && ui.mode === 'aim');
       const readout = systemReadout(c, s), box = app.querySelector<HTMLElement>(`[data-system="${s}"]`);
       set(`system-value-${s}`, readout.value); set(`system-unit-${s}`, readout.unit); set(`system-cause-${s}`, readout.cause?.word ?? '');
@@ -604,9 +622,9 @@ export function createApp(env: AppEnv): AppHandle {
       if (pirate) { e.preventDefault(); act(c => selectCrew(c, ui, pirate.id)); }
     } else if (e.key === 'Escape' && (ui.selectedId || ui.mode !== 'inspect')) { e.preventDefault(); ui.selectedId = null; ui.mode = 'inspect'; ui.feedback = null; updateBattleUI(); draw(); }
   });
-  on(doc, 'visibilitychange', () => { if (isHidden()) pause(); syncAudioLifecycle(); syncFireLoop(); });
+  on(doc, 'visibilitychange', () => { if (isHidden()) pause(); repaint.request(); syncAudioLifecycle(); syncFireLoop(); });
   on(win, 'pagehide', () => { pause(); audio.setActive(false); });
-  on(win, 'pageshow', () => syncAudioLifecycle());
+  on(win, 'pageshow', () => { repaint.request(); syncAudioLifecycle(); });
   // iPhone Safari: audio may only start inside a user gesture. Every gesture retries until it runs.
   const unlockAudio = () => { if (audio.status === 'locked' || audio.status === 'suspended') { if (audio.active) audio.unlock(); } };
   for (const type of ['pointerdown', 'touchend', 'keydown', 'click']) on(doc, type, unlockAudio);
@@ -643,8 +661,11 @@ export function createApp(env: AppEnv): AppHandle {
         while (accumulated >= .1 && !battle.result && !battle.paused) { step(battle, .1); if (ledger) observeBattle(ledger, battle, .1); accumulated -= .1; if (checkHookTip()) break; }
       } else accumulated = 0;
       playCues();
-      draw(); uiClock += dt;
-      if (uiClock > .1) { updateBattleUI(); uiClock = 0; }
+      const canvas = $<HTMLCanvasElement>('#battle-canvas');
+      if (canvas && repaint.needed(!battle.paused, surface(canvas))) {
+        draw(); uiClock += dt;
+        if (uiClock > .1 || battle.paused) { refreshPanels(); uiClock = 0; }
+      }
       if (battle.result && !modal) resolveBattle();
     }
     syncFireLoop();

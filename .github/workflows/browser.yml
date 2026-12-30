@@ -32,13 +32,18 @@ jobs:
       - run: npm run build
       - name: Play the voyage
         run: npm run test:browser
+      # A server and a condition of their own, so a failed voyage does not hide what the Ink pages do.
+      - name: Serve the Ink build
+        if: success() || failure()
+        run: |
+          python3 -m http.server 4972 --bind 127.0.0.1 --directory work/ink-preview > /dev/null 2>&1 &
+          curl --silent --show-error --fail --output /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:4972/horizon.html
       - name: Play the landscape duel
+        if: success() || failure()
         env:
           CAPTURES: work/browser-failures/horizon
         run: |
           mkdir -p "$CAPTURES"
-          python3 -m http.server 4972 --bind 127.0.0.1 --directory work/ink-preview > /dev/null 2>&1 &
-          curl --silent --show-error --fail --output /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:4972/horizon.html
           node scripts/horizon-browser.mjs http://127.0.0.1:4972/horizon.html
       - name: Play the fleet battle
         if: success() || failure()

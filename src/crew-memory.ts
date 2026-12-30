@@ -213,6 +213,13 @@ export function riskWarning(run: Pick<RunState, 'player' | 'memory'>): { level: 
     : { level: 'uneasy', text: `! Crew uneasy: ${names(risk.uneasy)} muttering` };
 }
 
+/** Sound keys for what the chart is warning about: each sounds once per arrival. A pending mutiny takes the risk's place. */
+export function warningKeys(run: Pick<RunState, 'player' | 'memory' | 'mutiny' | 'seed' | 'arrival'>): string[] {
+  if (run.mutiny.pending) return [`mutiny:${run.mutiny.pending.id}`];
+  const warning = riskWarning(run);
+  return warning ? [`risk:${run.seed}:${run.arrival}:${warning.level}`] : [];
+}
+
 // ---- mutiny events --------------------------------------------------------------
 /** Raises a mutiny on the chart when risk boils over. At most once per arrival, then a quiet spell. */
 export function checkMutiny(run: RunState): MutinyEvent | null {
