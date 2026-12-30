@@ -17,6 +17,8 @@ export interface Pose {
   /** The ship whose deck `x` and `y` are measured on. While crossing, `x` runs 0-1 from home rail to landing rail. */
   ship: ShipId; to?: ShipId; x: number; y: number; facing: -1 | 1; action: Action; task: Task | null;
   room: number; destination: number;
+  /** Seconds since a blow landed on them. */
+  hurt?: number;
 }
 export interface Spot { space: number; x: number }
 
@@ -100,10 +102,18 @@ export class Cast {
   poses: Pose[] = [];
   private places: Places;
   private strides = new Map<string, Stride>();
+  private health = new Map<string, { health: number; hit: number }>();
   constructor(vessels: Record<ShipId, Vessel>) { this.places = new Places(vessels); }
+  /** A blow takes a visible bite. Fire and cold wear people down without one. */
+  private hurt(c: Combat, p: Pirate) {
+    const was = this.health.get(p.id), lost = (was?.health ?? p.health) - p.health, fighting = engaged(c, p);
+    const hit = lost > 2 || (lost > 0 && fighting && c.elapsed - (was?.hit ?? -9) > .8) ? c.elapsed : was?.hit ?? -9;
+    this.health.set(p.id, { health: p.health, hit });
+    return hit < 0 ? undefined : c.elapsed - hit;
+  }
   update(c: Combat, dt: number): Pose[] {
     this.places.update(c, dt);
-    return this.poses = [...c.player.crew, ...c.enemy.crew].map(p => this.pose(c, p));
+    return this.poses = [...c.player.crew, ...c.enemy.crew].map(p => ({ ...this.pose(c, p), hurt: this.hurt(c, p) }));
   }
   private pose(c: Combat, p: Pirate): Pose {
     const ship = p.shipId, plan = planOf(c[ship]), t = p.transit;
