@@ -12,7 +12,7 @@
  * state as optional, additive fields within version 1: a checkpoint written
  * before they existed still loads, with every pirate at default loyalty and
  * no mutiny pending. A checkpoint that carries them must carry valid ones.
- * Custom crew posts (#45) and promises (#23) work the same way: absent means none.
+ * Custom crew posts (#45), promises (#23) and the last refit (#26) work the same way: absent means none.
  */
 import { firstEditionChart, generateChart, nodeAt, START, type Chart } from './chart';
 import { nodeName } from './identity';
@@ -20,6 +20,7 @@ import { legalPower, makeShip, postOf, SYSTEMS, type Pirate, type System, type T
 import type { RunState, Screen, TutorialState } from './contracts';
 import { CHARMS, WEAPONS, type CharmId, type WeaponId } from './equipment';
 import { readOwed, type Owed } from './owed';
+import { REFIT, REFITS, type RefitId } from './shipwright';
 import { createPortStock, isPortStock, type ItemId } from './port';
 import { createRun, FOG, visitSeed } from './run';
 import { CAPTAIN, completeRecords, createMutinyState, ensureRecords, MEMORY_KINDS, memoryLimit, type CrewMemory, type MemoryKind, type MutinyState } from './crew-memory';
@@ -49,8 +50,8 @@ export interface SaveData {
   /** Optional for checkpoints written before crew memory existed; always written now. */
   memory?: CrewMemory;
   mutiny?: MutinyState;
-  /** Written only while a story's promise is open (#23). */
-  owed?: Owed[];
+  /** Written only while a story's promise is open (#23), and once the last shipwright has done a job (#26). */
+  owed?: Owed[]; refit?: RefitId;
 }
 export interface StorageLike { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
 export type LoadResult =
@@ -79,7 +80,7 @@ export function snapshotRun(run: RunState): SaveData | null {
     tutorial: { aim: !!run.tutorial?.aim, hook: !!run.tutorial?.hook },
     memory: { crew: completeRecords(run).map(r => ({ id: r.id, loyalty: r.loyalty, mark: r.mark, memories: r.memories.map(m => ({ kind: m.kind, arrival: m.arrival, ...(m.with ? { with: m.with } : {}) })) })) },
     mutiny: { pending: run.mutiny.pending ? { ...run.mutiny.pending, mutineers: [...run.mutiny.pending.mutineers] } : null, lastArrival: run.mutiny.lastArrival, quietUntil: run.mutiny.quietUntil, count: run.mutiny.count },
-    ...(run.owed?.length ? { owed: run.owed.map(o => ({ ...o })) } : {}),
+    ...(run.owed?.length ? { owed: run.owed.map(o => ({ ...o })) } : {}), ...(run.refit ? { refit: run.refit } : {}),
   };
 }
 
@@ -160,6 +161,7 @@ export function validateSave(value: unknown): SaveData | string {
   if (typeof mutiny === 'string') return mutiny;
   const owed = v.owed === undefined ? undefined : readOwed(v.owed, chart, cleared, current.depth);
   if (owed === null) return 'bad promise';
+  if (v.refit !== undefined && !(chart.edition && current.depth >= REFIT.depth && typeof v.refit === 'string' && Object.hasOwn(REFITS, v.refit))) return 'bad refit';
   return {
     version: SAVE_VERSION, seed: v.seed, chart, currentNode: v.currentNode, clearedNodeIds: [...cleared], arrival: v.arrival, screen, visit,
     gold: v.gold, fogFront: v.fogFront, fogContacts: v.fogContacts, journal: [...v.journal] as string[],
@@ -167,7 +169,7 @@ export function validateSave(value: unknown): SaveData | string {
     equipment: { weapon: v.equipment.weapon as WeaponId, charms: [...v.equipment.charms] as CharmId[] },
     tutorial: { aim: v.tutorial.aim, hook: v.tutorial.hook },
     ...(memory ? { memory } : {}), ...(mutiny ? { mutiny } : {}),
-    ...(owed ? { owed } : {}),
+    ...(owed ? { owed } : {}), ...(v.refit ? { refit: v.refit as RefitId } : {}),
   };
 }
 const PIRATE_ID = /^[\w:.-]+$/;
@@ -205,6 +207,7 @@ export function hydrateRun(data: SaveData): RunState {
   const run = createRun(data.seed);
   run.chart = structuredClone(data.chart);
   if (data.owed) run.owed = data.owed.map(o => ({ ...o }));
+  if (data.refit) run.refit = data.refit;
   run.currentNode = data.currentNode; run.clearedNodeIds = [...data.clearedNodeIds]; run.arrival = data.arrival; run.screen = data.screen;
   run.gold = data.gold; run.fogContacts = data.fogContacts; run.journal = [...data.journal];
   // Before #20 a first contact left the fog on top of the ship and every next jump fatal. Such a voyage slips clear on loading.

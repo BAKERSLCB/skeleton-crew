@@ -9,6 +9,7 @@ import old from './fixtures/voyage-before-stories.json';
 import { dueAt } from './owed';
 import { commitJump, completeVisit, createRun, FOG, previewJump } from './run';
 import { hydrateRun, parseSave, SAVE_LIMITS, snapshotRun, validateSave, VoyageStore } from './save';
+import { atApproach } from './shipwright';
 import { repeats, SALVAGE } from './story-deck';
 
 const SEEDS = 1000, IDS = Object.keys(encounters) as EncounterId[];
@@ -225,13 +226,13 @@ describe('voyages saved before the new stories (#23)', () => {
     expect(snapshotRun(run)!.chart).toEqual(old.chart);
     const store = new VoyageStore(() => ({ getItem: () => raw, setItem() {}, removeItem() {} })); expect(store.load().status).toBe('ok');
   });
-  it('it can be sailed to a win, with a reload at every stop, and gains no wreckage or promise', () => {
+  it('it can be sailed to a win, with a reload at every stop, and gains no wreckage, promise or shipwright', () => {
     const loaded = parseSave(raw); if (loaded.status !== 'ok') throw new Error('refused');
     let run = hydrateRun(loaded.data); run.player.hull = run.player.maxHull;
     for (let stop = 1; ; stop++) {
       expect(settle(run, encounterAnswers(run).find(a => a.affordable)?.index)).toBe(true);
       if (run.terminalOutcome) break;
-      run = reload(run);
+      run = reload(run); expect(atApproach(run)).toBe(false);
       for (const e of passages(run.chart, run.currentNode)) expect(stopOffers(run, e.to).arrival).toEqual([]);
       commitJump(run, quietStep(run)); run = reload(run); expect(run.owed).toBeUndefined();
       expect(run.chart).toEqual(old.chart);

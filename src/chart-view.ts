@@ -6,6 +6,7 @@ import { emblemSvg, enemyIdentity, nodeName, SHIPS } from './identity';
 import { riskWarning } from './crew-memory';
 import { offersText } from './encounters';
 import { dueAt } from './owed';
+import { atApproach, REFIT, REFITS } from './shipwright';
 import { escapeHtml as esc, hullText } from './text';
 /** Battle and boss nodes show the enemy ship's emblem (shape, not colour) beside the name. */
 function nodeIcon(n: ChartNode) {
@@ -34,12 +35,14 @@ export function passageForecast(p: JumpPreview): string {
 export function stopOffers(run: RunState, id: string): { arrival: string[]; offers: string } {
   const n = nodeAt(run.chart, id)!, p = previewJump(run, id);
   const arrival = p.ok && !p.fatal ? [...p.salvage ? [`◈ Wreck +${p.salvage} gold`] : [], ...dueAt(run, n.depth, p.damage).map(d => `${d.later.by}: ${d.effect}`)] : [];
-  return { arrival, offers: n.encounterId ? `Offers: ${offersText(n.encounterId).join(' <i>or</i> ')}` : '' };
+  if (n.encounterId) return { arrival, offers: `Offers: ${offersText(n.encounterId).join(' <i>or</i> ')}` };
+  if (n.kind !== 'boss' || !atApproach(run)) return { arrival, offers: '' };
+  return { arrival, offers: run.refit ? `✓ The last shipwright ${REFITS[run.refit].done}.` : '' };
 }
 const icons = { start: '⚓', encounter: '◇', battle: '☠', port: '☼', boss: '♛' };
 const x = (n: ChartNode) => 20 + n.depth * 150;
 const y = (n: ChartNode) => 6 + n.lane * 56;
-export function mountChart(root: HTMLElement, read: () => RunState, commands: { sail(nodeId: string): void; journal(): void; crew?(): void }): MountedView {
+export function mountChart(root: HTMLElement, read: () => RunState, commands: { sail(nodeId: string): void; journal(): void; crew?(): void; shipwright?(): void }): MountedView {
   const run = read(), choices = passages(run.chart, run.currentNode), outlook = chartOutlook(run);
   let selected = choices[0]?.to || run.currentNode, disposed = false;
   const controller = new AbortController();
@@ -51,7 +54,7 @@ export function mountChart(root: HTMLElement, read: () => RunState, commands: { 
     <div class="fog-bank" style="width:${Math.max(0, Math.min(1050, 150 * run.fogFront + 140))}px" aria-hidden="true"></div>
     <svg width="1070" height="168" aria-hidden="true">${run.chart.edges.map(e => { const a=nodeAt(run.chart,e.from)!,b=nodeAt(run.chart,e.to)!;return `<path class="${e.jumpCost === 2 ? 'treacherous' : ''}" d="M${x(a)+55},${y(a)+22} L${x(b)+55},${y(b)+22}"/>`; }).join('')}</svg>
     ${run.chart.nodes.map(n => { const state = outlook.get(n.id)!, enemy = enemyIdentity(n.kind, n.depth), p = previewJump(run, n.id), salvage = p.ok ? p.salvage : 0; return `<button class="sea-node ${state} ${n.depth <= run.fogFront ? 'in-fog' : ''}" data-node="${n.id}" style="left:${x(n)}px;top:${y(n)}px" aria-label="${nodeName(n)}, ${n.kind}${enemy ? ` (${SHIPS[enemy].epithet})` : ''}, depth ${n.depth}, ${OUTLOOK[state].spoken}${salvage ? `, a wreck on the way pays ${salvage} gold` : ''}">${nodeIcon(n)} ${nodeName(n, true)}<small>${OUTLOOK[state].label}${salvage ? ` ◈+${salvage}` : ''}</small></button>`; }).join('')}</div></div>
-    <div class="chart-details"><div data-detail aria-live="polite"></div><button data-sail class="primary">Sail →</button></div>`;
+    <div class="chart-details"><div data-detail aria-live="polite"></div>${commands.shipwright && atApproach(run) && !run.refit ? '<button data-shipwright class="secondary" aria-haspopup="dialog">Shipwright · ◈' + REFIT.price + '</button>' : ''}<button data-sail class="primary">Sail →</button></div>`;
   const scroll = root.querySelector<HTMLElement>('.chart-scroll')!;
   const detail = root.querySelector<HTMLElement>('[data-detail]')!, sail = root.querySelector<HTMLButtonElement>('[data-sail]')!;
   function select(id: string) {
@@ -66,6 +69,7 @@ export function mountChart(root: HTMLElement, read: () => RunState, commands: { 
   root.querySelectorAll<HTMLButtonElement>('[data-scroll]').forEach(b=>listen(b,()=>scroll.scrollBy({left:Number(b.dataset.scroll)*150,behavior:'auto'})));
   listen(root.querySelector('[data-log]')!,commands.journal);
   const crewButton = root.querySelector('[data-crew-roster]'); if (crewButton && commands.crew) listen(crewButton, commands.crew);
+  const shipwright = root.querySelector('[data-shipwright]'); if (shipwright && commands.shipwright) listen(shipwright, commands.shipwright);
   // Restored names reach the warning as text, never markup.
   const risk = root.querySelector('.mutiny-risk'); if (risk && warning) risk.textContent = warning.text;
   listen(sail,()=>{ if (disposed || sail.disabled) return; sail.disabled=true; commands.sail(selected); });
