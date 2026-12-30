@@ -20,6 +20,8 @@ export function lying(cruise: Cruise) {
   fitOut(player, cruise.loadout);
   const c = createFleetCombat(player);
   player.rooms = rooms;
+  // Nothing has been fired, so every harpoon lies on its mount.
+  for (const h of player.harpoons ?? []) h.charge = 1;
   return c;
 }
 export function drawMooring(canvas: HTMLCanvasElement, cruise: Cruise) {
