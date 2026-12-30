@@ -18,6 +18,7 @@ Six linked battles on one of the four fleet hulls, with a harbour before each ([
 - A leg is a harbour, then a battle. The first harbour comes before the first battle.
 - The seed decides the waters, the harbours, who is there and the Black Fin's size. She starts with two or three hands and grows. The last leg is her flagship. On every hull but the Kestrel the flagship has her best gun crews, which load faster and hit harder.
 - The Kestrel has one gun and no ward, so she meets each size a leg later.
+- The Black Fin fights every leg to [a plan](FLEET-RULES.md#the-black-fins-plan) of her own choosing ([#80](https://github.com/ch-leon/skeleton-crew/issues/80)), from the usual opening distance. With two hands she cannot raid. The plan is part of the battle's checkpoint. One saved before she had a plan still loads, and she makes one then.
 - How a captain gets a larger hull is not decided, so there is no way to.
 
 ## Harbours
@@ -72,23 +73,24 @@ People aboard as they sail, mean of seeds 1 to 200. Battles are replaced by a st
 | Crownfall | Hires first | 5.7 | 7.8 | 10.1 | 12.7 | 15.1 | 17.7 |
 | Any | Pays nobody | 4.7 | 5.3 | 6.0 | 6.6 | 7.2 to 7.3 | 7.7 to 8.0 |
 
-Cruises won out of 3, seeds 1 to 3, every battle fought on the real engine. Every loss came on the fifth or sixth leg:
+Cruises won out of 3, seeds 1 to 3, every battle fought on the real engine against her plans. The captain moves a point from the ward to the sails, closes on a ship that stands off or runs, holds range against one that wants to board, and cuts her lines:
 
 | Captain | Kestrel | Wayward | Tempest | Crownfall |
 | --- | ---: | ---: | ---: | ---: |
-| Hires first, repairs first or guns first | 3 | 2 | 3 | 3 |
-| Pays nobody | 2 | 2 | 3 | 3 |
-| Stays at four | 2 | 0 | 0 | 0 |
+| Hires first, repairs first or guns first | 3 | 3 | 3 | 3 |
+| Pays nobody | 3 | 3 | 3 | 2 |
+| Stays at four | 3 | 0 | 0 | 1 |
 
 - The first hire was affordable at the first harbour on all 200 seeds. A trained one was on 107 of them.
 - That hire competes with a second hand or, a leg later, with timber, chain shot or saving for a deck gun.
-- A free crew can finish on any hull, but on the smaller two it is a coin toss. Over seeds 1 to 20, a captain who paid nobody won 10 cruises on the Kestrel, with losses from the third leg on, and 11 on the Wayward, where every loss was to the flagship. Paying hands fill the Kestrel by leg 3 and the Wayward by leg 4 or 5, and put about 12 aboard the larger two by leg 4.
+- A free crew can finish on any hull, but on the smaller two it is a coin toss. Before she had plans, over seeds 1 to 20, a captain who paid nobody won 10 cruises on the Kestrel, with losses from the third leg on, and 11 on the Wayward, where every loss was to the flagship. Paying hands fill the Kestrel by leg 3 and the Wayward by leg 4 or 5, and put about 12 aboard the larger two by leg 4.
 
 ### Limits
 
 - Three seeds is a check that a cruise can be finished, not a win rate.
-- The simple captain never boards, never leaves a fight and never places power. In 143 of these battles one person went down, nobody was lost and neither ship got away. So the table says nothing about deaths, escapes or hiring to replace the lost. The tests cover those rules.
+- The simple captain never boards, never fires a harpoon and never leaves a fight. So the table says little about deaths, escapes or hiring to replace the lost. The tests cover those rules.
+- It matters that she is answered. Over seeds 1 to 6, a Wayward that hired but left her sails at one point and her helm on Hold range lost every cruise. She was outsailed on most legs, and an escape pays nothing. With one more point in the sails and the right helm order she won all six, as she had won four of six before there were plans. A Tempest or Crownfall that hired won all six either way.
 - Hiring first and repairing first came out almost the same, because money for both was usually there.
 - The Kestrel can still be won with four.
-- These battles were played before deck guns, harpoons, benches and chain shot worked, so the extra gun in "guns first" did nothing in them. They work now ([rules](FLEET-RULES.md)); the tables have not been run again.
+- The money table was made before the plans. They do not touch it, because the stand-in fights those battles.
 - Prices, prizes and the Black Fin's growth are first guesses for [#81](https://github.com/ch-leon/skeleton-crew/issues/81).
