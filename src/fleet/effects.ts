@@ -19,9 +19,13 @@ export class Shows {
   flights: Flight[] = [];
   vfx = new VfxState();
   private reader = new CueReader();
+  private fired = new Map<string, number>();
+  /** Seconds since a gun went off, for the way it jumps back. */
+  recoil(ship: ShipId, gun: number, now: number) { const at = this.fired.get(ship + gun); return at === undefined || now < at || now - at > 1 ? null : now - at; }
   update(c: Combat) {
     for (const cue of this.reader.read(c)) if (cue.kind === 'cannon') {
       const shot = c.shots?.find(s => s.side === cue.ship && s.gun === cue.gun);
+      if (cue.gun !== undefined) this.fired.set(cue.ship + cue.gun, cue.at);
       this.flights.push({ side: SIDE[cue.ship], gun: cue.gun ?? 0, room: cue.room, at: cue.at, flight: shot?.flight ?? .9 });
     }
     this.flights = this.flights.filter(f => c.elapsed - f.at < f.flight + .2);

@@ -4,8 +4,8 @@ import type { Combat, Pirate } from '../combat';
 import { ocean } from '../decks/tide';
 import { hand } from '../decks/props';
 import { black, paper } from '../decks/palette';
-import { operator } from '../duty';
-import { drawBays, drawTools } from '../explore/bays';
+import { drawBehind, drawFront } from '../explore/bay-live';
+import { drawBays } from '../explore/bays';
 import { crew, figure } from '../explore/crew';
 import { drawFlags, drawHull } from '../explore/hull';
 import { H, W, type Vessel } from '../explore/ships';
@@ -14,6 +14,7 @@ import { bounds, sides } from '../horizon/scene';
 import type { Threat } from '../threats';
 import { effects, type Shows } from './effects';
 import type { Pose } from './people';
+import { roomStates } from './room-state';
 import { spaceName } from '../plans';
 
 type Brush = CanvasRenderingContext2D;
@@ -41,7 +42,7 @@ function bake(c: Brush, ship: Vessel) {
   c.canvas.width = Math.ceil(w * s); c.canvas.height = Math.ceil(h * s);
   c.scale(s, s); c.translate(235, ship.rise);
   c.lineJoin = c.lineCap = 'round';
-  drawHull(c, ship); drawBays(c, ship);
+  drawHull(c, ship); drawBays(c, ship, { live: true, landmarks: true });
 }
 
 export class Sea {
@@ -71,38 +72,19 @@ export class Sea {
       c.scale(side ? -scale : scale, scale);
       c.lineJoin = c.lineCap = 'round';
       c.drawImage(this.hulls[side].canvas, -235, -ship.rise, span, height);
-      drawTools(c, ship, time, new Set(ship.rooms.filter(b => operator(v.c, id, b.id)).map(b => b.id)));
+      const states = roomStates(v.c, id, (ship, gun) => v.shows.recoil(ship, gun, v.now));
+      const inView = ship.rooms.filter(b => { const { left, top, width, height } = bounds(cam, side, b); return left < w && left + width > 0 && top < h && top + height > 0; });
+      for (const b of inView) drawBehind(c, ship, b, states[b.id], time, v.quiet, { landmarks: true });
       drawFlags(c, ship, time);
-      this.hazards(v, id, ship, time);
       for (const t of v.trails) if (t.ship === id) trail(c, t.points, t.color, time);
       const here = v.poses.filter(q => q.ship === id && q.action !== 'cross');
       for (const q of [...here.filter(q => q.action === 'down'), ...here.filter(q => q.action !== 'down' && !v.picked.has(q.id)), ...here.filter(q => v.picked.has(q.id))]) person(c, q, time, v);
+      for (const b of inView) drawFront(c, ship, b, states[b.id], time, v.quiet);
       c.restore();
       if (cam.canOrder) this.rooms(cam, side, v);
     }
     effects(c, cam, v);
     if (!cam.canOrder) this.pips(cam, v);
-  }
-  private hazards(v: View, id: ShipId, ship: Vessel, time: number) {
-    const c = this.c;
-    for (const b of ship.rooms) {
-      const r = v.c[id].rooms[b.id], x = b.col * W, y = (b.row - 1) * H;
-      if (r.water > .01 && b.row) {
-        const top = y + 187 - 171 * r.water;
-        c.fillStyle = '#2f8fa6a6'; c.fillRect(x + 8, top, W - 16, y + 193 - top);
-        c.strokeStyle = '#bdf3f0'; c.lineWidth = 4; c.beginPath();
-        for (let i = 0; i <= 12; i++) c.lineTo(x + 8 + i * (W - 16) / 12, top + 4 * Math.sin(i * 1.7 + time * 3));
-        c.stroke();
-      }
-      if (r.fire > .01) for (let i = 0; i < 2 + Math.ceil(r.fire * 4); i++) {
-        const fx = x + 96 + (i * 137) % (W - 170), tall = 60 + 90 * r.fire + 16 * Math.sin(time * 9 + i * 2.1);
-        for (const [k, color] of [[1.18, black], [1, '#fa6331'], [.62, '#ffbb45'], [.32, paper]] as const) {
-          c.fillStyle = color; c.beginPath(); c.moveTo(fx - 30 * k, y + 193);
-          c.quadraticCurveTo(fx - 40 * k, y + 193 - tall * k * .55, fx + 6 * k, y + 193 - tall * k);
-          c.quadraticCurveTo(fx + 36 * k, y + 193 - tall * k * .5, fx + 30 * k, y + 193); c.fill();
-        }
-      }
-    }
   }
   private rooms(cam: Camera, side: Side, v: View) {
     const c = this.c, id = SHIP[side], ship = v.vessels[side];

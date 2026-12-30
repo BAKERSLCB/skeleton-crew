@@ -30,6 +30,8 @@ export interface Ship { expanded?: boolean;
   hull: number; maxHull: number; ward: number; charge: number; hitAgo: number; power: Record<System, number>; rooms: Room[]; crew: Pirate[] }
 /** Structural snapshot seam: C derives these values; no equipment catalog logic lives here. */
 export interface CombatModifiers { weapon: { damage: number; reload: number; roomMultiplier: number }; damageControlMultiplier: number; wardCapacity: number }
+/** The Black Fin's ward holds this much, whatever the captain carries. */
+export const ENEMY_WARD = 12;
 export const DEFAULT_COMBAT_MODIFIERS: CombatModifiers = { weapon: { damage: 10, reload: 16, roomMultiplier: 2 }, damageControlMultiplier: 1, wardCapacity: 12 };
 export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; player: Ship; enemy: Ship; paused: boolean; elapsed: number; target: number; ghost: boolean;
   /** `escaped` ends fleet battles only (#73): one ship got away, nobody won and nothing is paid. */
@@ -273,7 +275,7 @@ export function impact(c: Combat, defender: Ship, roomIndex: number, damage: num
 function systems(c: Combat, ship: Ship, dt: number, enemy: boolean, fighting: Set<Pirate>) {
   ship.hitAgo += dt;
   const ward = systemOutput(c, ship, 'ward', dt, fighting);
-  if (ward.wait <= 0 && ward.amount > 0) ship.ward = Math.min(enemy ? 12 : c.modifiers.wardCapacity, ship.ward + ward.amount);
+  if (ward.wait <= 0 && ward.amount > 0) ship.ward = Math.min(enemy ? ENEMY_WARD : c.modifiers.wardCapacity, ship.ward + ward.amount);
   if (!ship.guns) ship.charge = Math.min(1, ship.charge + systemOutput(c, ship, 'cannons', dt, fighting).amount);
   for (let i = 0; i < ship.rooms.length; i++) {
     const r = ship.rooms[i];
