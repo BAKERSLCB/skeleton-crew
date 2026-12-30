@@ -59,6 +59,7 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
   const visit = run.activeVisit;
   if (!visit || visit.id !== visitId || run.terminalOutcome || run.pendingTransition) return false;
   const node = nodeAt(run.chart, visit.nodeId)!;
+  let sunkBy = 'The Wayward sank';
   if (outcome.kind === 'encounter') {
     if (run.screen !== 'encounter' || !node.encounterId) return false;
     // Only an answer on offer counts: a special one whose requirement is unmet is refused, whatever the caller sends.
@@ -69,6 +70,7 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     run.player.crew.forEach(p => p.morale = moraleAfter(p, choice.morale)); run.journal.push(answer.log);
     for (const p of unlock?.helpers ?? []) p.health -= choice.toll ?? 0;
     recordEncounter(run, choice);
+    sunkBy = choice.fatal ?? sunkBy;
   } else if (outcome.kind === 'battle') {
     const combat = outcome.combat;
     if (run.screen !== 'battle' || !['battle', 'boss'].includes(node.kind) || combat.player !== run.player || !combat.result || combat.ghost !== (node.kind === 'boss')) return false;
@@ -85,7 +87,7 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
   run.pendingTransition = false;
   recordLowMorale(run);
   run.clearedNodeIds.push(node.id); run.activeVisit = null; run.screen = 'map';
-  if (run.player.hull <= 0) endRun(run, 'lose', 'The haunted reef claimed the Wayward');
+  if (run.player.hull <= 0) endRun(run, 'lose', sunkBy);
   else if (node.kind === 'boss') endRun(run, 'win', 'The Pale Sovereign is gone. Dawn belongs to your crew.');
   return true;
 }

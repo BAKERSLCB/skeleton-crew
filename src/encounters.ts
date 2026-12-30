@@ -31,6 +31,8 @@ export interface Choice {
   requires?: Requirement;
   /** Health each helping pirate pays. They must have more than this to offer their help. */
   toll?: number;
+  /** How the voyage ends if this choice sinks the ship. Every choice that costs hull has one. */
+  fatal?: string;
 }
 export interface Encounter { title: string; text: string; choices: Choice[] }
 export const encounters: Record<EncounterId, Encounter> = {
@@ -38,12 +40,12 @@ export const encounters: Record<EncounterId, Encounter> = {
     { title: 'Take the drowned gold', gold: 25, hull: 0, morale: -12, log: 'Took the drowned gold. The bell still rings in our dreams.' },
     { title: 'Give the dead their due', gold: -10, hull: 0, morale: 15, log: 'Paid our respects to the drowned. The crew stood a little taller.' },
     { title: 'Let {who} take the toll alone', gold: 15, hull: 0, morale: 0, toll: 25, requires: { kind: 'trait', trait: 'Witch-touched' }, log: '{who} answered the drowned bell and took its toll alone. The rest of us never heard it ring.' },
-    { title: 'Have {who} shoot the bell loose', gold: 30, hull: -20, morale: 0, requires: { kind: 'trait', trait: 'Gunner' }, log: '{who} shot the drowned bell off its chain. We hauled up the bronze, and the wreck beneath clawed our keel.' },
+    { title: 'Have {who} shoot the bell loose', gold: 30, hull: -20, morale: 0, requires: { kind: 'trait', trait: 'Gunner' }, log: '{who} shot the drowned bell off its chain. We hauled up the bronze, and the wreck beneath clawed our keel.', fatal: 'The wreck beneath the drowned bell sank the Wayward' },
     { title: 'Send {who} down together', gold: 10, hull: 0, morale: 8, toll: 20, requires: { kind: 'bond' }, log: '{who} dived to the drowned bell on one line and came up together, half frozen, with silver in their fists.' },
   ] },
   'widows-passage': { title: 'The ferryman’s price', text: 'A boatman with no face blocks Widow’s Passage. “Pay for safe water,” he whispers, “or let your keel pay for you.”', choices: [
     { title: 'Pay the ferryman', gold: -20, hull: 20, morale: 8, log: 'Paid the faceless ferryman. He guided us through the teeth of the reef.' },
-    { title: 'Run the haunted reef', gold: 20, hull: -18, morale: -10, log: 'Ran the haunted reef and plundered a wreck. The sea took its share.' },
+    { title: 'Run the haunted reef', gold: 20, hull: -18, morale: -10, log: 'Ran the haunted reef and plundered a wreck. The sea took its share.', fatal: 'The haunted reef claimed the Wayward' },
     { title: 'Let {who} tend the ferryman', gold: 0, hull: 10, morale: 5, toll: 30, requires: { kind: 'trait', trait: 'Mender' }, log: '{who} closed the ferryman’s old wounds and caught his chill doing it. He asked no coin for the safe water.' },
     { title: 'Mend the keel with the {who}', gold: 0, hull: 28, morale: -8, requires: { kind: 'item', item: 'shipwrights-knot' }, log: 'Hung the Wayward off the reef with the {who} and mended her keel all night. The crew has had warmer work.' },
   ] },

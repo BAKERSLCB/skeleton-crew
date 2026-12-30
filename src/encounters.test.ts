@@ -219,6 +219,14 @@ describe('preview, outcome and journal', () => {
     run.gold = 20; expect(short()).toEqual([[true, 0], [true, 0]]);
     run.gold = 13; expect(short()).toEqual([[false, 7], [true, 0]]); refused(run, 0);
   });
+  it('names the choice that sank the ship, whichever it was', () => {
+    for (const e of Object.values(encounters)) for (const c of e.choices) expect(!!c.fatal).toBe(c.hull < 0);
+    const wreck = facing(BELL, r => { keep('rook')(r); r.player.hull = 15; });
+    expect(answer(wreck, special(wreck)!.index)).toBe(true);
+    expect(wreck).toMatchObject({ terminalOutcome: 'lose', terminalReason: 'The wreck beneath the drowned bell sank the Wayward' });
+    const reef = facing(WIDOW, r => { r.player.hull = 15; }); expect(answer(reef, 1)).toBe(true);
+    expect(reef.terminalReason).toBe('The haunted reef claimed the Wayward');
+  });
   it('previews a repair cut short by a full hull and a fatal hull cost', () => {
     const run = facing(WIDOW), effect = (i: number) => encounterAnswers(run).find(a => a.index === i)!.effect;
     expect(effect(MENDER)).toBe('hull already full · +5 morale · Nell −30 health · +loyalty');
