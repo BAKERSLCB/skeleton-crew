@@ -7,6 +7,7 @@
  */
 import { allCrew, BOARDING, type BoardingState, type Capture, type Hook, type ShipId, type Transit } from './boarding';
 import { legalPower, seeded, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Room, type Ship } from './combat';
+import { packLedger, readLedger, type SavedLedger } from './battle-ledger';
 import { beginCues } from './cues';
 import type { Gun, Shot } from './gunnery';
 import { BOARD_RANGE, ESCAPE_GAP, FULL_SPEED, HELM_ORDERS, lines, MIN_GAP, type HelmState } from './helm';
@@ -17,13 +18,13 @@ import { PLAYTEST_CAPACITY } from './roster';
 export const BATTLE_KEY = 'skeleton-crew.fleet-battle';
 export const BATTLE_VERSION = 2;
 export const BATTLE_LIMIT = 200_000;
-type Saved = Omit<Combat, 'rng'> & { version: number; rng: number };
+type Saved = Omit<Combat, 'rng' | 'ledger'> & { version: number; rng: number; ledger?: SavedLedger };
 
 export function snapshotBattle(c: Combat): string | null {
   const at = c.rng.state?.();
   if (!c.player.hullClass || !c.enemy.hullClass || c.result || at === undefined) return null;
-  const { rng: _, ...rest } = c;
-  return JSON.stringify({ ...rest, paused: true, effects: [], events: c.events.slice(-24), version: BATTLE_VERSION, rng: at } satisfies Saved);
+  const { rng: _, ledger, ...rest } = c;
+  return JSON.stringify({ ...rest, ...(ledger ? { ledger: packLedger(ledger) } : {}), paused: true, effects: [], events: c.events.slice(-24), version: BATTLE_VERSION, rng: at } satisfies Saved);
 }
 
 class Bad extends Error {}
@@ -175,6 +176,13 @@ export function restoreBattle(raw: string | null): BattleLoad {
       }),
       helm: readHelm(v.helm, crew),
     };
+    // A battle in a cruise says which one it is, and carries its ledger with it (#71).
+    need((v.battleId === undefined) === (v.ledger === undefined), 'bad battle id');
+    if (v.battleId !== undefined) {
+      const ledger = readLedger(v.ledger, player.crew.map(p => p.id), player.maxHull);
+      need(typeof v.battleId === 'string' && /^[\w:.-]{1,64}$/.test(v.battleId) && ledger, 'bad battle id');
+      combat.battleId = v.battleId; combat.ledger = ledger;
+    }
     const { hooks } = combat.boarding;
     need(allCrew(combat).every(p => !p.transit || hooks[p.faction].active === p.id || hooks[p.faction].queue.includes(p.id)), 'bad hook');
     need(!lines(combat).length || combat.helm!.gap <= BOARD_RANGE, 'a line across open water');

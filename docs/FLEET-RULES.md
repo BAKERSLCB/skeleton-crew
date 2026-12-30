@@ -75,7 +75,7 @@ Boarders walk to their own rail, cross, land on the other ship's rail and walk t
 
 ## Checkpoints
 
-`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 adds the gap and both helms; version 1 is refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
+`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 adds the gap and both helms; version 1 is refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused. A battle in a [fleet cruise](FLEET-CRUISE.md) also carries its id and what each pirate has been through; one without them still loads.
 
 ## Not decided here
 
