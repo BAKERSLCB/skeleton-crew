@@ -1,13 +1,17 @@
 import { BOARDING, allCrew, createBoarding, fall, occupants, engaged, stationary, stepBoarding, melee, updateCapture, finalizeBoarding, shipId, type Faction, type ShipId, type Transit, type BoardingState } from './boarding';
 export { queueBoard, queueRetreat, moveCrewById, stepBoarding, finalizeBoarding, occupants } from './boarding';
+import type { Ammo } from './ammo';
+import { mend } from './canvas';
 import { beginCues, emitCue, sweepCues } from './cues';
 import type { Job } from './enemy-crew';
 import { AVOID, stand, walkTo } from './movement';
 import { taskOf, type Task } from './duty';
 import { batteryRate, incomingShots, stepGuns, type Gun, type Shot } from './gunnery';
+import { stepHarpoons, type Harpoon } from './harpoon';
 import { DODGE, dodgeUnderHelm, escape, helmsman, stepHelm, type HelmState } from './helm';
 import { HELM, isDeck, ROOM_NAMES } from './locations';
-import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId } from './plans';
+import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId, type Loadout } from './plans';
+import { sailCondition, sailLosses } from './sails';
 export { ROOM_NAMES } from './locations';
 export type System = 'cannons' | 'ward' | 'sails' | 'pumps';
 export type Trait = 'Gunner' | 'Mender' | 'Witch-touched' | 'None';
@@ -27,6 +31,14 @@ export interface Ship { expanded?: boolean;
   hullClass?: HullId;
   /** Fleet hulls only: one entry per cannon room or deck gun. `charge` below is the six-room ship's single gun. */
   guns?: Gun[];
+  /** Fleet hulls only: what stands on the mounts of the open deck (#75). Absent means the plan's own fittings. */
+  mounts?: Loadout;
+  /** Fleet battles only: one entry per harpoon, with its reload and its line. */
+  harpoons?: Harpoon[];
+  /** Rigging bays whose canvas has torn since harbour and been sewn (#74), in order. Absent while there are none. */
+  patched?: number[];
+  /** What the guns load (#74). Absent on a ship that owns no chain shot. */
+  ammo?: Ammo;
   hull: number; maxHull: number; ward: number; charge: number; hitAgo: number; power: Record<System, number>; rooms: Room[]; crew: Pirate[] }
 /** Structural snapshot seam: C derives these values; no equipment catalog logic lives here. */
 export interface CombatModifiers { weapon: { damage: number; reload: number; roomMultiplier: number }; damageControlMultiplier: number; wardCapacity: number }
@@ -91,7 +103,7 @@ export function createCombat(player: Ship, ghost = false, rng = Math.random, mod
 }
 /** Every battle opens with a sound ship and every owned pirate at their post. */
 export function musterPlayer(player: Ship, modifiers: CombatModifiers) {
-  player.rooms = soundRooms(planOf(player).rooms); player.ward = hasSystem(player, 'ward') ? modifiers.wardCapacity : 0; player.charge = 0; player.hitAgo = 9;
+  player.rooms = soundRooms(planOf(player).rooms); delete player.patched; player.ward = hasSystem(player, 'ward') ? modifiers.wardCapacity : 0; player.charge = 0; player.hitAgo = 9;
   // Each battle opens with every owned pirate back at its post: the home station (#13), or a room given in Crew orders (#45). The
   // end-of-battle rescue still lands everyone in Cargo hold; this runs once, on entry.
   const watches = planOf(player).vessel?.watches;
@@ -170,7 +182,7 @@ export const SYSTEM_ROOM: Readonly<Record<System, number>> = { cannons: 0, ward:
 export const SPECIALIST: Readonly<Partial<Record<System, { trait: Trait; boost: number }>>> = { cannons: { trait: 'Gunner', boost: 1.25 }, ward: { trait: 'Witch-touched', boost: 1.5 } };
 /** Seconds without a hit before the ward recharges. */
 export const WARD_DELAY = 5;
-export type SystemProblem = 'captured' | 'unpowered' | 'damaged' | 'flooded' | 'specialist-away' | 'specialist-down' | 'unmanned' | 'absent';
+export type SystemProblem = 'captured' | 'unpowered' | 'damaged' | 'patched' | 'flooded' | 'specialist-away' | 'specialist-down' | 'unmanned' | 'absent';
 /** `loss` is the share of output this problem alone takes away, 0-1. */
 export interface SystemModifier { kind: SystemProblem; loss: number }
 export interface SystemOutput {
@@ -208,15 +220,18 @@ export function systemOutput(c: Combat, ship: Ship, system: System, dt = 1, figh
   const boost = expert && specialist ? expert.boost : 1;
   const amount = system === 'cannons' && ship.guns ? batteryRate(c, ship, dt, fighting) : system === 'cannons' ? dt / (id === 'enemy' ? enemyReload(c) : c.modifiers.weapon.reload) * power / 2 * condition * boost
     : system === 'ward' ? .18 * power * condition * boost * dt
-    : system === 'sails' ? c.helm ? dodgeUnderHelm(c, id, power * .05 * condition, fighting) : power * .05 * condition
+    : system === 'sails' ? c.helm ? dodgeUnderHelm(c, id, power * .05 * sailCondition(c, id), fighting) : power * .05 * condition
     : power * .035 * condition * dt;
   const problems: SystemModifier[] = [];
+  // A fleet ship's canvas is weighed bay by bay (#74), so what holds it back is too.
+  const canvas = system === 'sails' && c.helm ? sailLosses(c, id) : null;
+  if (canvas && canvas.captured >= NOTICEABLE && !captured) problems.push({ kind: 'captured', loss: canvas.captured });
   if (captured) problems.push({ kind: 'captured', loss: 1 });
   if (power <= 0) problems.push({ kind: 'unpowered', loss: 1 });
   else if (system === 'cannons' && ship.guns && !captured && amount <= 0) problems.push({ kind: 'unmanned', loss: 1 });
   else if (system === 'sails' && c.helm && !captured && !helmsman(c, id, fighting)) problems.push({ kind: 'unmanned', loss: 1 - DODGE.adrift });
-  const damage = 1 - mean(index => ship.rooms[index].health) / 100, flood = mean(index => ship.rooms[index].water) * .65;
-  if (damage >= NOTICEABLE) problems.push({ kind: 'damaged', loss: damage });
+  const damage = canvas?.damaged ?? 1 - mean(index => ship.rooms[index].health) / 100, flood = canvas?.flooded ?? mean(index => ship.rooms[index].water) * .65;
+  if (damage >= NOTICEABLE) problems.push({ kind: canvas?.stuck ? 'patched' : 'damaged', loss: damage });
   if (flood >= NOTICEABLE) problems.push({ kind: 'flooded', loss: flood });
   if (expert && !specialist && experts.length) {
     problems.push({ kind: experts.some(p => p.health > 0) ? 'specialist-away' : 'specialist-down', loss: 1 - 1 / expert.boost });
@@ -311,7 +326,7 @@ function crewWork(c: Combat, dt: number, fightingCrew: Set<Pirate>) {
       if (task === 'fire') r.fire = Math.max(0, r.fire - .20 * work);
       else if (task === 'breach') r.breach = Math.max(0, r.breach - .12 * work);
       else if (task === 'bail') r.water = Math.max(0, r.water - BAIL_RATE * work);
-      else if (task === 'repair') r.health = Math.min(100, r.health + 3 * work);
+      else if (task === 'repair') mend(ship, p.room, 3 * work);
     } else if (!ship.hullClass && stationary(p) && !fighting && p.shipId === p.faction) {
       const repair = dt * rate * (p.trait === 'Mender' ? 1.8 : 1) * (p.faction === 'player' ? c.modifiers.damageControlMultiplier : 1);
       if (r.fire > 0) r.fire = Math.max(0, r.fire - .20 * repair);
@@ -356,7 +371,7 @@ export function step(c: Combat, dt: number) {
       });
     }
   }
-  if (c.shots) stepGuns(c, dt, fighting);
+  if (c.shots) { stepGuns(c, dt, fighting); stepHarpoons(c, dt, fighting); }
   else if (c.player.charge >= 1 && systemOutput(c, c.player, 'cannons').amount > 0) { c.player.charge = 0; impact(c, c.enemy, c.target, c.modifiers.weapon.damage, false, c.modifiers.weapon.roomMultiplier); }
   // The enemy commits to a room once, late in the reload. Stalled guns hold both the charge and the
   // target; ward, dodge and bracing are all decided when the shot lands.

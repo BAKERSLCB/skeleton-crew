@@ -5,17 +5,21 @@
  *
  * The voyage's single repeating cannon stays in `combat.ts`.
  */
+import { loaded, loadFor } from './ammo';
 import { shipId, type ShipId } from './boarding';
 import { BROADSIDE, bracingPirate, efficiency, enemyReload, impact, SPECIALIST, type Broadside, type Combat, type Pirate, type Ship, type SystemModifier } from './combat';
 import { emitCue } from './cues';
 import { operator } from './duty';
 import { flightTime } from './helm';
 import { kindAt, planOf } from './plans';
+import { canvasState } from './sails';
 
 export interface Gun { space: number; charge: number;
   /** Player: a room picked for this gun alone, otherwise null to follow `Combat.target`. Enemy: the room it has committed to. */
   aim: number | null }
 export interface Shot { side: ShipId; gun: number; room: number; damage: number; roomMultiplier: number;
+  /** Chain shot (#74). Its effect is already in the two numbers above; this is for drawing it. */
+  chain?: true;
   /** Seconds until it lands, out of `flight`, which is settled as it leaves the gun. */
   left: number; flight: number }
 
@@ -64,16 +68,20 @@ export function aimGun(c: Combat, space: number, room: number | null): boolean {
 
 function fire(c: Combat, side: ShipId, gun: Gun, room: number) {
   const { damage, roomMultiplier } = side === 'player' ? c.modifiers.weapon : { damage: c.ghost ? 10 : 8, roomMultiplier: 2 };
-  const flight = flightTime(c);
-  c.shots!.push({ side, gun: gun.space, room, roomMultiplier, damage: damage * (light(c[side], gun.space) ? GUNNERY.deckgun.damage : 1),
-    left: flight, flight });
+  const flight = flightTime(c), load = loadFor(c[side], c[side === 'player' ? 'enemy' : 'player'], room);
+  c.shots!.push({ side, gun: gun.space, room, roomMultiplier: roomMultiplier * load.roomMultiplier, damage: damage * (light(c[side], gun.space) ? GUNNERY.deckgun.damage : 1) * load.damage,
+    ...(loaded(c[side]) === 'chain' ? { chain: true as const } : {}), left: flight, flight });
   gun.charge = 0;
   emitCue(c, { kind: 'cannon', ship: side, room, gun: gun.space });
 }
 export function stepGuns(c: Combat, dt: number, fighting: Set<Pirate>) {
   for (const shot of c.shots!) {
     shot.left = Math.max(0, shot.left - dt);
-    if (shot.left < 1e-8) impact(c, shot.side === 'player' ? c.enemy : c.player, shot.room, shot.damage, shot.side === 'enemy', shot.roomMultiplier, true);
+    if (shot.left >= 1e-8) continue;
+    const at = shot.side === 'player' ? 'enemy' : 'player', rigging = kindAt(c[at], shot.room) === 'rigging', before = rigging && canvasState(c, at, shot.room);
+    impact(c, c[at], shot.room, shot.damage, shot.side === 'enemy', shot.roomMultiplier, true);
+    const now = rigging && canvasState(c, at, shot.room);
+    if (now !== before) c.events.push(`${at === 'player' ? 'Our' : 'Enemy'} canvas is ${now === 'lost' ? 'shot away' : 'torn'}.`);
   }
   c.shots = c.shots!.filter(shot => shot.left >= 1e-8);
   for (const side of ['player', 'enemy'] as const) {

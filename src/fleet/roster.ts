@@ -40,7 +40,7 @@ export function labelOf(c: Combat, p: Pirate): string {
 }
 
 const STATION_WORK: Partial<Record<string, string>> = {
-  helm: 'Steering', rigging: 'Working the rigging', cannons: 'Working the gun', deckgun: 'Working the gun', harpoon: 'Keeping the rail', oars: 'At the oars',
+  helm: 'Steering', rigging: 'Working the rigging', cannons: 'Working the gun', deckgun: 'Working the gun', harpoon: 'Working the harpoon', oars: 'At the oars',
 };
 const WORDS: Record<JobKey, string> = {
   fire: 'Putting out a fire', breach: 'Sealing a breach', bail: 'Bailing water', repair: 'Repairing', work: 'On duty', heal: 'Recovering', idle: 'Standing by',

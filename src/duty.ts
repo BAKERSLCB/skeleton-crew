@@ -4,9 +4,10 @@
  * simulation, the readouts and the drawing all ask here.
  */
 import { engaged, stationary } from './boarding';
+import { mendable, mendLimit } from './canvas';
 import { healingRate, stationWorker, type Combat, type Pirate } from './combat';
 import { UPKEEP } from './enemy-crew';
-import { hasSystem } from './plans';
+import { hasSystem, kindAt } from './plans';
 
 export type Task = 'fire' | 'breach' | 'bail' | 'repair' | 'work' | 'heal' | 'idle';
 /** Below `broken` the machinery needs mending before anyone can use it. */
@@ -20,10 +21,12 @@ export function taskOf(c: Combat, p: Pirate, fighting?: Set<Pirate>): Task | nul
   if (r.breach > 0) return 'breach';
   if (r.water > DUTY.puddle && !hasSystem(ship, 'pumps')) return 'bail';
   // A raider told to mend a station finishes the job before anyone works it again, so the job can end.
-  const mending = p.faction === 'enemy' && p.job?.kind === 'repair' && p.job.room === p.room && r.health < UPKEEP.mended;
-  if (r.health < DUTY.broken || mending) return 'repair';
+  const mending = p.faction === 'enemy' && p.job?.kind === 'repair' && p.job.room === p.room && r.health < Math.min(UPKEEP.mended, mendLimit(ship, p.room));
+  // Standing by whole canvas does nothing for it, so whoever is at the rigging sews before they stand by (#74).
+  const sewing = kindAt(ship, p.room) === 'rigging' && mendable(ship, p.room);
+  if (r.health < DUTY.broken || mending || sewing) return 'repair';
   if (stationWorker(c, p.shipId, p.room) === p) return 'work';
-  if (r.health < 100) return 'repair';
+  if (mendable(ship, p.room)) return 'repair';
   return healingRate(c, p, fighting) > 0 ? 'heal' : 'idle';
 }
 /** Whoever is really working this station now. Someone standing at it with a fire to fight does not count. */

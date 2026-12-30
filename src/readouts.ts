@@ -33,6 +33,7 @@ function causeWord(system: System, kind: SystemProblem): string {
     case 'captured': return 'CAPTURED';
     case 'unpowered': return 'NO POWER';
     case 'damaged': return 'DAMAGED';
+    case 'patched': return 'PATCHED';
     case 'flooded': return 'FLOODED';
     case 'specialist-away': return `NO ${EXPERT_WORD[system]}`;
     case 'specialist-down': return `${EXPERT_WORD[system]} DOWN`;
@@ -86,6 +87,7 @@ function problemText(c: Combat, system: System, kind: SystemProblem): string {
     case 'captured': return boarder ? `captured by ${boarder.name}` : 'captured';
     case 'unpowered': return 'no power';
     case 'damaged': return `room damaged to ${Math.round(room.health)}%`;
+    case 'patched': return 'canvas patched as far as it goes before harbour';
     case 'flooded': return `room ${Math.round(room.water * 100)}% flooded`;
     case 'specialist-away': return `${awayExpert(c, system).name} not at this post`;
     case 'specialist-down': return `${expertsFor(c, system)[0].name} is down`;
@@ -110,7 +112,7 @@ function problemFix(c: Combat, system: System, kind: SystemProblem): string | nu
       return `send ${p.name} there for ${gain}`;
     }
     case 'unmanned': return system === 'sails' ? 'send someone to the helm' : 'send someone there';
-    case 'specialist-down': case 'absent': return null;
+    case 'specialist-down': case 'absent': case 'patched': return null;
   }
 }
 

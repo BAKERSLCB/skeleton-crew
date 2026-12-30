@@ -15,15 +15,16 @@ import type { ShipId } from './boarding';
 export type CueKind =
   | 'cannon' | 'impact' | 'ward-hit' | 'ward-break' | 'dodge'
   | 'ignite' | 'extinguish' | 'sealed'
+  | 'harpoon' | 'harpoon-hit' | 'harpoon-miss' | 'line-parted'
   | 'hook' | 'land' | 'clash' | 'down' | 'captured' | 'recaptured'
   | 'victory' | 'defeat' | 'escaped';
 export interface Cue {
   seq: number; kind: CueKind;
-  /** Ship the event happens on (for `cannon`, the ship that fired). */
+  /** Ship the event happens on (for `cannon`, `harpoon` and `line-parted`, the ship whose weapon it is). */
   ship: ShipId; room: number;
   /** Combat time of the event; effects age against this clock, so they freeze while paused. */
   at: number;
-  /** Fleet battles: the gun that fired. */
+  /** Fleet battles: the gun or harpoon it came from. */
   gun?: number;
   amount?: number; who?: string; faction?: ShipId;
 }

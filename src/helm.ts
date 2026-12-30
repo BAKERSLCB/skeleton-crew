@@ -2,15 +2,18 @@
  * The helm and the water between the ships (#73). Fleet battles only: both ships' orders meet in one gap, measured
  * rail to rail in the world units of `horizon/camera.ts`. Guns, boarding, escape and the picture all read it.
  *
- * Sails give thrust, the wheel gives it direction. A ship with nobody steering, or nothing to steer with, drifts:
+ * Sails give thrust (`sails.ts`), the wheel gives it direction. A ship with nobody steering, or nothing to steer with, drifts:
  * she cannot close, get away or resist. Everything here is a pure read except `stepHelm`, `steer`, `cutLine` and
  * `enemyHelm`.
  */
 import { allCrew, conscious, engaged, loseLine, occupants, type OrderResult, type ShipId } from './boarding';
 import type { Combat, Pirate } from './combat';
 import { operator, taskOf } from './duty';
+import { cuttingLine, harpoonLines, HARPOON, rivalHarpoon, startCut, stopCut, windOf } from './harpoon';
 import { arrivalSeconds } from './movement';
 import { planOf } from './plans';
+import { sailCondition, sailsHeld } from './sails';
+export { sailCondition } from './sails';
 
 export const HELM_ORDERS = ['close', 'maintain', 'evade', 'disengage'] as const;
 export type HelmOrder = typeof HELM_ORDERS[number];
@@ -56,15 +59,6 @@ export function orderOf(c: Combat, side: ShipId, fighting?: Set<Pirate>): HelmOr
 }
 
 // ---- thrust and dodge -------------------------------------------------------------
-/** 0 to 1: what one station's damage and water leave of it, whoever holds it. */
-const soundness = (c: Combat, side: ShipId, id: number) => c[side].rooms[id].health / 100 * (1 - c[side].rooms[id].water * .65);
-const taken = (c: Combat, side: ShipId, id: number) => c.boarding.capture[side][id].captured;
-/** 0 to 1: how much of her canvas still pulls. A captured or ruined station counts as none. #74 extends this. */
-export function sailCondition(c: Combat, side: ShipId): number {
-  const { sails } = planOf(c[side]).stations;
-  if (!sails.length) return 0;
-  return sails.reduce((sum, id) => sum + (taken(c, side, id) ? 0 : soundness(c, side, id)), 0) / sails.length;
-}
 /** Units a second from rowing. Nobody can row yet (#77). */
 export const oars = (_c: Combat, _side: ShipId) => 0;
 /** Units a second this ship could make with someone steering. The wheel itself adds nothing. */
@@ -72,7 +66,7 @@ export const thrustOf = (c: Combat, side: ShipId) => FULL_SPEED * c[side].power.
 /** The chance to dodge a shot, from what the sails alone would give. `systemOutput` is the only caller, so every readout agrees with `impact`. */
 export function dodgeUnderHelm(c: Combat, side: ShipId, sails: number, fighting?: Set<Pirate>): number {
   if (!helmsman(c, side, fighting)) return sails * DODGE.adrift;
-  return orderOf(c, side, fighting) === 'evade' && sailCondition(c, side) > 0 ? Math.min(DODGE.cap, sails * DODGE.evade) : sails;
+  return orderOf(c, side, fighting) === 'evade' ? Math.min(DODGE.cap, sails * DODGE.evade) : sails;
 }
 
 // ---- the gap ----------------------------------------------------------------------
@@ -82,6 +76,13 @@ export const inBoardingRange = (c: Combat) => !c.helm || c.helm.gap <= BOARD_RAN
 export const flightTime = (c: Combat) => .7 + (c.helm?.gap ?? START_GAP) / 4500;
 /** Everyone whose line joins the ships: a hook biting or a pirate on the rope. One who has turned back holds nothing. */
 export const lines = (c: Combat) => allCrew(c).filter(({ transit: t }) => t && (t.phase === 'attachment' || (t.phase === 'crossing' && !t.turned)));
+/** One thing holding the ships together, and whose it is: a boarding hook or rope with its pirate, or a harpoon by its mount (#75). */
+export type Hold = { side: ShipId } & ({ kind: 'hook'; who: Pirate } | { kind: 'harpoon'; space: number });
+/** Everything that keeps the gap from opening. Any one of them is enough. */
+export const holds = (c: Combat): Hold[] => [
+  ...lines(c).map((who): Hold => ({ kind: 'hook', side: who.faction, who })),
+  ...SIDES.flatMap(side => harpoonLines(c, side).map(({ space }): Hold => ({ kind: 'harpoon', side, space }))),
+];
 
 export interface Motion { net: number;
   /** What each ship really steers with now: 0 while unattended. */
@@ -94,11 +95,12 @@ export function motion(c: Combat, fighting?: Set<Pirate>): Motion {
   const crewed = (side: ShipId) => helmsman(c, side, fighting) ? thrustOf(c, side) : 0;
   const thrust = { player: crewed('player'), enemy: crewed('enemy') };
   const push = (side: ShipId) => {
-    const own = orders[side] === 'close' ? -thrust[side] : orders[side] === 'disengage' ? thrust[side] : 0, against = other(side);
+    // A crewed harpoon hauls on the line as well as whatever her sails do.
+    const own = (orders[side] === 'close' ? -thrust[side] : orders[side] === 'disengage' ? thrust[side] : 0) - windOf(c, side, fighting), against = other(side);
     // A ship holding her range answers the other's push with all the thrust she has, never more.
     return orders[against] === 'maintain' ? Math.sign(own) * Math.max(0, Math.abs(own) - thrust[against]) : own;
   };
-  const sum = push('player') + push('enemy'), net = Math.abs(sum) < 1e-9 ? 0 : sum, held = net > 0 && lines(c).length > 0;
+  const sum = push('player') + push('enemy'), net = Math.abs(sum) < 1e-9 ? 0 : sum, held = net > 0 && holds(c).length > 0;
   return { net: held ? 0 : net, thrust, held };
 }
 
@@ -107,6 +109,7 @@ const say = (c: Combat, side: ShipId, ours: string, theirs: string) => c.events.
 function takeWheel(c: Combat, side: ShipId, p: Pirate) {
   const h = c.helm!;
   if (h.wheel[side] === p.id) return;
+  stopCut(c, side);
   // An order was given to one person. Whoever relieves them starts by holding range.
   if (h.wheel[side] !== null) say(c, side, `${p.name} takes the wheel: holding range.`, `Enemy ${p.name} takes their wheel.`);
   h.wheel[side] = p.id; h.orders[side] = 'maintain';
@@ -158,14 +161,18 @@ export const setHelm = (c: Combat, order: HelmOrder): OrderResult => steer(c, 'p
 const severable = (c: Combat, side: ShipId) => lines(c).filter(p => p.faction !== side || !p.transit!.retreat);
 /** A line putting someone aboard, not one taking them home. */
 const boards = (p: Pirate) => !p.transit!.retreat;
-/** Cuts the ships apart. Hooks let go, anyone on the rope turns back, and a cut boarding hook must be made ready again. */
+/**
+ * Cuts the ships apart. Hooks let go at once, anyone on the rope turns back, and a cut boarding hook must be made ready
+ * again. A harpoon line is heavier: it takes `HARPOON.cut` seconds at the wheel without a break, one line after another.
+ */
 export function cutLine(c: Combat, side: ShipId): OrderResult {
   if (!c.helm) return no('No line to cut');
   if (c.result) return no('Battle finished');
   if (!helmsman(c, side)) return no(unattended(c, side).text);
   const cut = severable(c, side), home = lines(c)[0];
-  if (!cut.length) return no(home ? `${home.name} is coming home on that line` : 'No line to cut');
-  sever(c, side, cut);
+  if (cut.length) sever(c, side, cut);
+  if (startCut(c, side)) say(c, side, `Cutting the harpoon line: ${HARPOON.cut}s.`, 'The enemy is cutting our harpoon line.');
+  else if (!cut.length) return no(cuttingLine(c, side) ? 'Already cutting the line' : harpoonLines(c, side).length ? 'That is our own harpoon: let it go' : home ? `${home.name} is coming home on that line` : 'No line to cut');
   return { ok: true };
 }
 function sever(c: Combat, side: ShipId, cut: Pirate[]) {
@@ -183,6 +190,8 @@ export function enemyHelm(c: Combat, raid: boolean) {
   // She wants our people off her: anyone leaving may go, though their line holds her until they land.
   const cut = flee && helmsman(c, 'enemy') ? severable(c, 'enemy').filter(boards) : [];
   if (cut.length) sever(c, 'enemy', cut);
+  if (flee && helmsman(c, 'enemy') && startCut(c, 'enemy')) c.events.push('The enemy is cutting our harpoon line.');
+  rivalHarpoon(c, flee);
 }
 
 // ---- what the captain reads -------------------------------------------------------
@@ -200,8 +209,10 @@ export interface HelmStatus {
   gap: number; inBoardingRange: boolean;
   /** What she can make with someone steering, and the state of her sails from 0 to 1. */
   thrust: number; sails: number;
-  /** A line `cutLine` would cut now. */
+  /** A line `cutLine` would cut now, or start on. */
   canCut: boolean;
+  /** Seconds until the harpoon line being cut parts, or null while nobody cuts. */
+  cutting: number | null;
   /** Why the order is not doing what it says, most basic first. */
   problems: HelmProblem[];
   text: string;
@@ -225,16 +236,26 @@ function unattended(c: Combat, side: ShipId): HelmProblem {
   const next = walkingToHelm(c, side);
   return { kind: 'unstaffed', text: next ? `${next.pirate.name} is on the way to the helm` : side === 'player' ? 'Send a pirate to the helm' : 'Nobody is at their helm' };
 }
+/** What a line does to this order. A harpoon in her side matters under every order but closing: it winds her in. */
+function lineProblem(c: Combat, side: ShipId, order: HelmOrder): string | null {
+  const cutting = cuttingLine(c, side);
+  if (order === 'close' || (order !== 'disengage' && !harpoonLines(c, other(side)).length)) return null;
+  if (cutting) return `Cutting the harpoon line: ${Math.max(1, Math.ceil(HARPOON.cut - cutting.cut! - 1e-6))}s`;
+  if (harpoonLines(c, other(side)).length) return `${side === 'player' ? 'An enemy' : 'Our'} harpoon holds ${side === 'player' ? 'us' : 'them'}${side === 'player' ? ': cut the line' : ''}`;
+  if (severable(c, side).length) return 'A line holds the ships together: cut it';
+  return harpoonLines(c, side).length ? `${side === 'player' ? 'Our' : 'Their'} own harpoon holds the ships together: let it go` : lines(c).length ? 'Our own line holds us until they are home' : null;
+}
 function problemsOf(c: Combat, side: ShipId, { net, thrust, held }: Motion): HelmProblem[] {
   const problems: HelmProblem[] = [], order = orderOf(c, side), staffed = !!helmsman(c, side);
   if (!staffed) problems.push(unattended(c, side));
   if (oars(c, side) <= 0) {
     if (c[side].power.sails <= 0) problems.push({ kind: 'no-power', text: 'No power in the sails' });
     // Canvas that would still pull if the boarders were gone needs fighting for, not mending.
-    if (sailCondition(c, side) <= 0) problems.push(planOf(c[side]).stations.sails.some(id => taken(c, side, id) && soundness(c, side, id) > 0)
+    if (sailCondition(c, side) <= 0) problems.push(sailsHeld(c, side)
       ? { kind: 'sails-captured', text: 'The sails are captured' } : { kind: 'sails-wrecked', text: 'The sails are wrecked' });
   }
-  if (staffed && order === 'disengage' && lines(c).length) problems.push({ kind: 'line', text: severable(c, side).length ? 'A line holds the ships together: cut it' : 'Our own line holds us until they are home' });
+  const line = staffed ? lineProblem(c, side, order) : null;
+  if (line) problems.push({ kind: 'line', text: line });
   else if (thrust[side] > 0 && !held && order !== 'evade') {
     const wanted = order === 'close' ? -net : order === 'disengage' ? net : -Math.abs(net), closest = order === 'close' && c.helm!.gap <= MIN_GAP;
     if (wanted < 0) problems.push({ kind: 'matched', text: side === 'player' ? 'The enemy is faster' : 'We are faster' });
@@ -247,12 +268,12 @@ export function helmStatus(c: Combat, side: ShipId): HelmStatus | null {
   const h = c.helm;
   if (!h) return null;
   const base = { order: orderOf(c, side), gap: h.gap, inBoardingRange: inBoardingRange(c), thrust: thrustOf(c, side), sails: sailCondition(c, side) };
-  if (c.result) return { ...base, operator: null, onTheWay: null, trend: 'holding', speed: 0, canCut: false, problems: [], text: h.escaped ? escapeText(c) : 'The battle is over.' };
+  if (c.result) return { ...base, operator: null, onTheWay: null, trend: 'holding', speed: 0, canCut: false, cutting: null, problems: [], text: h.escaped ? escapeText(c) : 'The battle is over.' };
   const pirate = helmsman(c, side), m = motion(c), stopped = (m.net < 0 && h.gap <= MIN_GAP) || (m.net > 0 && h.gap >= ESCAPE_GAP), speed = stopped ? 0 : m.net;
   const problems = problemsOf(c, side, m), trend = speed > 0 ? 'opening' : speed < 0 ? 'closing' : 'holding';
-  const doing = pirate ? `${pirate.name} is ${DOING[base.order]}` : null;
+  const doing = pirate ? `${pirate.name} is ${DOING[base.order]}` : null, cutting = cuttingLine(c, side);
   return {
-    ...base, operator: pirate, onTheWay: walkingToHelm(c, side), trend, speed, canCut: !!pirate && severable(c, side).length > 0, problems,
+    ...base, operator: pirate, onTheWay: walkingToHelm(c, side), trend, speed, canCut: !!pirate && (severable(c, side).length > 0 || (harpoonLines(c, other(side)).length > 0 && !cutting)), cutting: cutting ? HARPOON.cut - cutting.cut! : null, problems,
     text: `${[doing, ...problems.map(p => p.text)].filter(Boolean).join('. ')}.`,
   };
 }

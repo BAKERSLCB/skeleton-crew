@@ -8,9 +8,8 @@
 import { cancelBoard, conscious, engaged, moveCrewById, occupants, queueBoard, queueRetreat, stationary, BOARDING, type ShipId } from '../boarding';
 import { isStation, postOf, stationPriority, type Combat, type Pirate, type Ship } from '../combat';
 import { DUTY } from '../duty';
-import type { Kind } from '../explore/ships';
 import { arrivalSeconds } from '../movement';
-import { hasSystem, kindAt, planOf, spaceName, validLocation } from '../plans';
+import { hasSystem, kindAt, planOf, spaceName, validLocation, type SpaceKind } from '../plans';
 import { labelOf, placeName } from './roster';
 
 export type Order =
@@ -33,10 +32,11 @@ export interface Preview { people: Outcome[];
 /**
  * How many can usefully work in one space. A guide for warnings, not a limit on standing there: the engine gives
  * each station one worker and the rest repair, fight fires, brace or wait. Only the helm is strict.
+ * Boarders gather at the rail, so it keeps room for them whatever is mounted there.
  */
-export const WORKERS: Partial<Record<Kind, number>> = { helm: 1, rigging: 2, cannons: 2, deckgun: 2, harpoon: 4 };
+export const WORKERS: Partial<Record<SpaceKind, number>> = { helm: 1, rigging: 2, cannons: 2, deckgun: 2, harpoon: 2 };
 export const DEFAULT_WORKERS = 4;
-export const workersAt = (ship: Ship, space: number) => WORKERS[kindAt(ship, space)!] ?? DEFAULT_WORKERS;
+export const workersAt = (ship: Ship, space: number) => space === planOf(ship).rail ? DEFAULT_WORKERS : WORKERS[kindAt(ship, space)!] ?? DEFAULT_WORKERS;
 
 /** People of the captain's who are in a space on their own ship to stay, or walking there. */
 const boundFor = (c: Combat, space: number) => c.player.crew.filter(p => conscious(p) && p.shipId === 'player' && !p.transit && p.destination === space);

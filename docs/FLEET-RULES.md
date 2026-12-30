@@ -18,6 +18,7 @@ A space has a condition when the ship holds a room for it (`ship.rooms[id]`). Ev
 ## Spaces and routes
 
 - A space id is `row × columns + column`. Row 0 is the open deck. Column 0 is the helm; the last column is the rail.
+- The mounts of the open deck can be refitted; see [Deck mounts](#deck-mounts). Everything else is fixed.
 - Every column has a ladder. A step to any neighbour takes the same time, and a route is always a list of neighbours.
 - Repeated spaces are separate rooms with their own names (Cannons 1, Cannons 2), damage, fire, water and capture.
 - A hull has only what its plan shows. The Kestrel has no ward and no pumps; its crew bail by hand.
@@ -28,6 +29,53 @@ A space has a condition when the ship holds a room for it (`ship.rooms[id]`). Ev
 - One crewed gun loads at the full rate for its power. Each extra crewed gun adds half as much again to the ship's total, shared between them.
 - The deck gun hits at 60% and loads in 75% of the time.
 - A shot takes 0.7 seconds plus the gap ÷ 4500 to cross: 0.8 at the opening gap, 1.4 at the far edge. That is settled as it leaves the gun. Ward, dodge and bracing are decided when it lands.
+
+- A ship that owns chain shot has `ammo` set to `round` or `chain` ([`src/ammo.ts`](../src/ammo.ts)), and `setAmmo` changes it for her next shots. Any gun can be aimed at a rigging bay like at any other room.
+
+| A clean hit, against the same gun's round shot | Hull | Rigging bay | Other rooms |
+| --- | ---: | ---: | ---: |
+| Round shot | 1 | 1 | 1 |
+| Chain shot | ½ | 2 | ½ |
+
+A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in two hits and carries it away in five. Chain takes 40: one and three. The ward takes its share first and stops chain more easily, because it is lighter.
+
+## Sails and canvas
+
+[`src/sails.ts`](../src/sails.ts) is the one account of either ship's sails ([#74](https://github.com/ch-leon/skeleton-crew/issues/74)). The health of a rigging bay is the health of its canvas, so a hit there is counted once.
+
+| Canvas | Health of the bay | |
+| --- | --- | --- |
+| Sound | 70 or more | Pulls by its health. Holes can be mended completely |
+| Torn | 20 to 70 | Pulls by its health. Can be mended to 70 |
+| Lost | under 20 | Pulls nothing. Can be mended to 70 |
+| Patched | 70, after tearing | As good as it gets until harbour |
+
+- Each bay counts by the masts it works: one bay works every mast on Kestrel, Wayward and Tempest. On Crownfall the stern bay works one mast and the forward bay three.
+- The winch in the Sails room below scales the result. Wrecked, flooded or taken, it still leaves half: they haul by hand. Kestrel has no winch and loses nothing by it.
+- That one number is the thrust and the dodge. No canvas means neither. Bays held by boarders pull nothing until they are won back.
+- Someone has to walk to the bay and work there: 3 health a second, the same as any repair. Whoever is at the rigging mends before standing by. Both crews stop at the limit and go back to work. `Ship.patched` lists the bays that tore. Every battle opens in harbour trim, so nothing carries over yet.
+- The Black Fin moves one point from her ward to her sails: guns 2, ward 1, sails 2, pumps 1. Kestrel's plan already has three.
+
+## Deck mounts
+
+The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([#75](https://github.com/ch-leon/skeleton-crew/issues/75)): one on Kestrel, two on Wayward, three on Tempest and four on Crownfall. The helm and the rigging are never mounts.
+
+- `Ship.mounts` says what stands on each: `deckgun`, `harpoon` or `empty`. A bay it leaves out keeps the fitting on the plan. Anything else is refused.
+- `planOf` returns the plan as fitted, so guns, names, stations, duties, repairs and checkpoints all follow it. Guns and harpoons are known by their bay.
+- No fitting changes a walk. Boarders muster and land at the rail, the last bay, whatever is there.
+- Nobody is posted to an empty mount except at the rail. There are more mounts than hands on the larger hulls: a gun or harpoon without anyone at it does nothing.
+
+## Harpoons
+
+[`src/harpoon.ts`](../src/harpoon.ts) runs them, for either ship.
+
+- A harpoon loads in 14 seconds while somebody works it. It takes no power. `fireHarpoon` is an order; it never shoots by itself.
+- It reaches 1300. The iron flies as long as a ball would, can be dodged, does no damage and is not stopped by the ward.
+- When it bites, neither ship can open the gap. Someone at the mount winds in at 20 units a second, and each further crewed harpoon adds half as much. The other ship's sails work against that. With nobody there the line holds but does not wind.
+- Nobody crosses on it. Boarding still takes the hook, within 600.
+- A line ends in one of four ways: four unbroken seconds of cutting at the held ship's helm, the owner letting go (`releaseHarpoon`, which needs nobody there), the mount captured or below half condition, or 25 seconds. Then it loads again from nothing.
+- The helmsman goes on steering while cutting. A fire, a fight or a change of hands at the wheel stops the cutting, and it has to be ordered again. Several lines are cut one after another, the oldest first.
+- The Black Fin shoots when she is closing from beyond 600. While whoever keeps a harpoon is off raiding or down, someone who has no gun, harpoon or wheel stands in. When she runs she lets go of her own line and cuts ours.
 
 ## The helm and the gap
 
@@ -40,17 +88,17 @@ A space has a condition when the ship holds a room for it (`ship.rooms[id]`). Ev
 | Evade | Leaves the gap to the other ship and doubles her dodge, up to 30% |
 | Disengage | Pushes the gap out with all her thrust |
 
-- Thrust is 48 units a second × sails power ÷ 3 × the average condition of her sails and rigging. A captured or ruined station counts as none. No power or no canvas means no thrust, whoever is at the wheel. Oars ([#77](https://github.com/ch-leon/skeleton-crew/issues/77)) will add to the same sum.
+- Thrust is 48 units a second × sails power ÷ 3 × [the state of her sails](#sails-and-canvas). No power or no canvas means no thrust, whoever is at the wheel. Oars ([#77](https://github.com/ch-leon/skeleton-crew/issues/77)) will add to the same sum.
 - An order acts only while somebody is really working the helm. Otherwise the ship drifts: no thrust, no resistance and half her usual dodge.
 - The order waits for the pirate it was given to. If anyone else takes the wheel it goes back to Maintain, at once, even while paused.
 - A hook can be thrown and a pirate can cross only within 600. Beyond that a hook lets go and its owner waits at the rail, someone on the rope turns back, and someone retreating waits at the enemy rail. A boarder waiting for range gives up the hook to anyone who wants to come home.
-- A hook that is biting or a pirate on the rope holds the ships together: the gap can close but not open. A ship with someone at the wheel can cut it. That costs the boarders their 12 second hook cooldown. A ship that cuts her own biting hook has called that boarder off, and they go back to their post; if the other ship cuts it, they wait at the rail to throw again. Nobody cuts a line that is bringing their own crew home.
+- A hook that is biting, a pirate on the rope or a harpoon line holds the ships together: the gap can close but not open. `holds` lists them all. A ship with someone at the wheel can cut a hook at once, and a [harpoon line](#harpoons) with a few seconds of work. Cutting a hook costs the boarders their 12 second cooldown. A ship that cuts her own biting hook has called that boarder off, and they go back to their post; if the other ship cuts it, they wait at the rail to throw again. Nobody cuts a line that is bringing their own crew home.
 - Reaching 3000 under a staffed Disengage ends the battle as `escaped`. If both are running, the one with more thrust got away. Nobody wins and nothing is paid. Anyone still on the wrong ship is listed in `helm.leftBehind` for [#78](https://github.com/ch-leon/skeleton-crew/issues/78). Sinking on the same tick counts first.
 - The Black Fin follows the same rules. She holds her range, closes to 600 when she has a raider to send (1200 when she has not), and below 30% hull stops raiding, calls her people home and runs. She cuts every line that brings a boarder over, but lets our people leave: their crossing holds her until they land. If her helmsman falls, someone else takes the wheel.
 
 ## Crew
 
-- One pirate does one job at a time: fire, then a breach, then bailing (no pumps aboard), then repairs below half condition, then the station, then lesser repairs, then resting.
+- One pirate does one job at a time: fire, then a breach, then bailing (no pumps aboard), then repairs below half condition and torn canvas, then the station, then lesser repairs, then resting. Torn canvas is finished at 70, everything else at 100.
 - Breaches open only on the lowest deck.
 - The hurt recover in the infirmary, or in the first bunk room on a hull without one.
 - Nobody aboard a fleet hull mends a room without standing in it. The voyage raider still does.
@@ -68,14 +116,14 @@ Boarders walk to their own rail, cross, land on the other ship's rail and walk t
 - A group order is the same order given to each person in the order they were picked. It plays out exactly like giving them one by one.
 - The orders are: go somewhere, go there and keep it as a post, back to posts, board, and come home. Each person gets a line saying what they do, or why not and what they go on doing instead. Nobody is swapped in.
 - One person holds the wheel. The first who can go does; the rest stay and are told who has it. Two exceptions, where more may stand there but still only one steers: the helm's own poster may come back, by recall or from the enemy ship, and takes the wheel from whoever is covering; and anyone may join the fight while a boarder stands there. The answer and the preview say who is left over, and they stay until sent elsewhere.
-- Elsewhere a crowd is allowed, with a warning: 2 can work at a gun or the rigging, 4 anywhere else. The rest help with fires and repairs, or wait.
+- Elsewhere a crowd is allowed, with a warning: 2 can work at a gun, a harpoon or the rigging, 4 anywhere else and at the rail. The rest help with fires and repairs, or wait.
 - Back to posts breaks up no fight and no boarding party. A plain move does both. Come home also calls off a boarding that has not crossed yet, and leaves them where they are.
 - A preview gives the same answers without changing anything, plus the spaces left empty and what that costs.
 - Picking people, and dropping the selection, never starts or cancels a job.
 
 ## Checkpoints
 
-`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 adds the gap and both helms; version 1 is refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
+`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds deck mounts, harpoons with their lines and shots, patched canvas and the ammunition. Older versions are refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
 
 ## Not decided here
 

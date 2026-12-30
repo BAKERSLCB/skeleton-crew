@@ -7,6 +7,7 @@
  * moves them; that, and the gap between the "start" and "done" levels in `UPKEEP`, is what stops dithering.
  */
 import { conscious, occupants } from './boarding';
+import { mendLimit } from './canvas';
 import { isStation, postOf, stationWorker, type Combat, type Pirate, type Room } from './combat';
 import { AVOID, roomDistance } from './movement';
 import { DECK_STATIONS, LOCATION_NAMES } from './locations';
@@ -35,11 +36,11 @@ const harmful = (r: Room) => r.fire > AVOID.fire || r.water > UPKEEP.drowning;
 const byId = (a: Pirate, b: Pirate) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const same = (a: Job, b: Job | undefined) => a.kind === b?.kind && a.room === b.room;
 
-/** Whether a room needs this upkeep. Work under way goes on until it is finished. */
-function needed(duty: 'fire' | 'breach' | 'repair', r: Room, machinery: boolean, underWay: boolean, pumps: boolean): boolean {
+/** Whether a room needs this upkeep. Work under way goes on until it is finished, or as far as torn canvas goes (`limit`, #74). */
+function needed(duty: 'fire' | 'breach' | 'repair', r: Room, machinery: boolean, underWay: boolean, pumps: boolean, limit: number): boolean {
   if (duty === 'fire') return underWay ? r.fire > 0 : r.fire >= UPKEEP.fire;
   if (duty === 'breach') return underWay ? r.breach > 0 : r.breach >= UPKEEP.breach;
-  return (machinery && r.health < (underWay ? UPKEEP.mended : UPKEEP.broken)) || (!pumps && r.water > (underWay ? UPKEEP.puddle : UPKEEP.flooded));
+  return (machinery && r.health < (underWay ? Math.min(UPKEEP.mended, limit) : UPKEEP.broken)) || (!pumps && r.water > (underWay ? UPKEEP.puddle : UPKEEP.flooded));
 }
 
 /**
@@ -53,6 +54,16 @@ function reliefHelmsman(c: Combat, crew: Pirate[]): Pirate | undefined {
   return crew.find(p => !p.transit && !busy(p)) ?? crew.find(p => !p.transit);
 }
 /**
+ * Who stands in at a harpoon (#75) whose own hand is away or down, which is most of the time once a raid has gone over
+ * the rail. Nobody leaves a gun, another harpoon or the wheel for it.
+ */
+function reliefHarpooner(c: Combat, crew: Pirate[], helmsman: Pirate | undefined): [Pirate, number] | undefined {
+  const { helm, stations } = planOf(c.enemy), mounts = (c.enemy.harpoons ?? []).map(h => h.space);
+  const bay = mounts.find(id => c.enemy.crew.some(p => postOf(p) === id) && !crew.some(p => postOf(p) === id));
+  const p = bay === undefined ? undefined : crew.find(p => !p.transit && p !== helmsman && postOf(p) !== helm && !stations.cannons.includes(postOf(p)) && !mounts.includes(postOf(p)));
+  return p && [p, bay!];
+}
+/**
  * One job for each conscious enemy pirate aboard their own ship. A pirate with a boarding order is left out
  * unless they are the best one to meet a boarder.
  */
@@ -62,14 +73,14 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
   const invaded = new Set(aboard.filter(p => p.faction === 'player').map(p => p.room));
   const current = new Map(crew.filter(p => !p.transit).map((p): [Pirate, Job] => [p, p.job ?? { kind: 'post', room: postOf(p) }]));
 
-  const relief = reliefHelmsman(c, crew), station = (p: Pirate) => p === relief ? plan.helm! : postOf(p);
+  const relief = reliefHelmsman(c, crew), harpooner = reliefHarpooner(c, crew, relief), station = (p: Pirate) => p === relief ? plan.helm! : p === harpooner?.[0] ? harpooner[1] : postOf(p);
   const open: (Job & { kind: Duty; owner?: Pirate })[] = [], pumps = hasSystem(c.enemy, 'pumps');
   rooms.forEach((r, room) => {
     // A room with a boarder in it is a fight first; nobody can work there until it is won.
     if (invaded.has(room)) { open.push({ kind: 'repel', room }); return; }
     // One pirate sees to everything in a room, so it asks for one: for its heaviest need, or the one in hand.
     const inHand = (kind: Duty) => [...current.values()].some(job => same({ kind, room }, job));
-    const needs = (['fire', 'breach', 'repair'] as const).filter(kind => needed(kind, r, plan.machinery.has(room), inHand(kind), pumps))
+    const needs = (['fire', 'breach', 'repair'] as const).filter(kind => needed(kind, r, plan.machinery.has(room), inHand(kind), pumps, mendLimit(c.enemy, room)))
       .sort((a, b) => weights[b] - weights[a] || Number(inHand(b)) - Number(inHand(a)));
     if (needs.length) open.push({ kind: needs[0], room });
   });

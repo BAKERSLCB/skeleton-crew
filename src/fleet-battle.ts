@@ -7,9 +7,10 @@ import { BOARDING, createBoarding } from './boarding';
 import { DEFAULT_COMBAT_MODIFIERS, musterPlayer, seeded, soundRooms, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Rng, type Ship, type System } from './combat';
 import { beginCues } from './cues';
 import { mountGuns } from './gunnery';
+import { mountHarpoons } from './harpoon';
 import { createHelm } from './helm';
 import { fleet, opponent } from './horizon/fleet';
-import { hasSystem, HULL_PLANS, planOf, type HullId } from './plans';
+import { fittedPlan, hasSystem, HULL_PLANS, isLoadout, planOf, type HullId, type Loadout } from './plans';
 import { PLAYTEST_CAPACITY } from './roster';
 
 /** Equal hulls keep a comparison about layout. Class strength is a balance question for #81. */
@@ -27,10 +28,15 @@ const RAIDERS = ['Wake', 'Keel', 'Brine', 'Wraith', 'Gull', 'Rust', 'Shoal', 'Mu
 const pirate = (faction: Pirate['faction'], id: string, name: string, trait: Pirate['trait'], post: number): Pirate =>
   ({ id, faction, shipId: faction, transit: null, name, trait, post, room: post, destination: post, travel: 0, morale: 75, health: 100 });
 
-/** Everyone gets a post from the hull's watch list; more hands than watches fill the spaces nobody has yet. */
-export function watchPosts(hull: HullId, count: number): number[] {
-  const { vessel, spaces } = HULL_PLANS[hull], posts = vessel!.watches!.map(w => w[0]);
-  const spare = spaces.map(s => s.id).filter(id => !posts.includes(id)).reverse();
+/**
+ * Everyone gets a post from the hull's watch list; more hands than watches fill the spaces nobody has yet, the
+ * mounts of the open deck first. Nobody is posted to a mount with nothing on it, except at the rail.
+ */
+export function watchPosts(hull: HullId, count: number, mounts?: Loadout): number[] {
+  const plan = fittedPlan(hull, mounts), bare = (id: number) => plan.spaces[id].kind === 'empty' && id !== plan.rail;
+  const { vessel, spaces } = plan, posts = vessel!.watches!.map(w => w[0]).filter(id => !bare(id));
+  const free = spaces.map(s => s.id).filter(id => !posts.includes(id) && !bare(id)).reverse(), mount = (id: number) => plan.sockets.includes(id);
+  const spare = [...free.filter(mount).reverse(), ...free.filter(id => !mount(id))];
   const inside = spaces.filter(s => s.row > 0).map(s => s.id);
   return Array.from({ length: count }, (_, i) => posts[i] ?? spare[i - posts.length] ?? inside[i % inside.length]);
 }
@@ -43,31 +49,57 @@ export function fleetPower(hull: HullId): Record<System, number> {
   }
   return power;
 }
-export function makeFleetShip(hull: HullId, count = HULL_PLANS[hull].vessel!.crew): Ship {
+/** `mounts` says what stands on the open deck; leave it out for the fittings on the plan. */
+export function makeFleetShip(hull: HullId, count = HULL_PLANS[hull].vessel!.crew, mounts?: Loadout): Ship {
   if (!Number.isInteger(count) || count < 1 || count > PLAYTEST_CAPACITY) throw new RangeError('Unsupported playtest crew size');
-  const posts = watchPosts(hull, count);
+  if (mounts && !isLoadout(hull, mounts)) throw new RangeError('Nothing like that can be mounted there');
+  const posts = watchPosts(hull, count, mounts);
   const ship: Ship = {
     expanded: true, hullClass: hull, hull: FLEET_HULL, maxHull: FLEET_HULL, ward: 0, charge: 0, hitAgo: 9, power: fleetPower(hull),
-    rooms: soundRooms(HULL_PLANS[hull].spaces.length), crew: posts.map((post, i) => pirate('player', ...HANDS[i], post)),
+    rooms: soundRooms(HULL_PLANS[hull].spaces.length), crew: posts.map((post, i) => pirate('player', ...HANDS[i], post)), ...(mounts ? { mounts: { ...mounts } } : {}),
   };
-  ship.guns = mountGuns(ship);
+  ship.guns = mountGuns(ship); ship.harpoons = mountHarpoons(ship);
   return ship;
 }
 /** The approved pairing: a brigantine or frigate, whichever the captain is not sailing. */
 export const rivalHull = (hull: HullId): HullId => opponent(fleet.find(v => v.id === hull)!).id;
 
-export function makeBlackFin(hull: HullId, count = HULL_PLANS[hull].vessel!.crew): Ship {
-  const ship = makeFleetShip(hull, 1);
-  ship.crew = watchPosts(hull, count).map((post, i) => ({ ...pirate('enemy', `enemy-${i}`, RAIDERS[i] ?? `Hand ${i + 1}`, 'None', post), morale: BOARDING.defenderMorale, health: BOARDING.defenderHealth }));
+/** Her ward gives a point to her sails (#74), so that she can close or run, and shooting the canvas away matters. */
+export function rivalPower(hull: HullId): Record<System, number> {
+  const power = fleetPower(hull);
+  if (power.sails < 2 && power.ward > 0) { power.sails++; power.ward--; }
+  return power;
+}
+export function makeBlackFin(hull: HullId, count = HULL_PLANS[hull].vessel!.crew, mounts?: Loadout): Ship {
+  const ship = makeFleetShip(hull, 1, mounts);
+  ship.power = rivalPower(hull);
+  ship.crew = watchPosts(hull, count, mounts).map((post, i) => ({ ...pirate('enemy', `enemy-${i}`, RAIDERS[i] ?? `Hand ${i + 1}`, 'None', post), morale: BOARDING.defenderMorale, health: BOARDING.defenderHealth }));
   if (hasSystem(ship, 'ward')) ship.ward = 12;
   return ship;
 }
-export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; modifiers?: CombatModifiers }
-export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS }: FleetOptions = {}): Combat {
+export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; modifiers?: CombatModifiers;
+  /** Refits the captain's ship before the battle. Anyone whose mount has gone takes the first post nobody has. */
+  mounts?: Loadout;
+  /** What the Black Fin has on her open deck; her plan's own fittings when left out. */
+  enemyMounts?: Loadout;
+  /** The captain owns chain shot. */
+  chain?: boolean }
+function refit(player: Ship, mounts: Loadout) {
+  if (!isLoadout(player.hullClass!, mounts)) throw new RangeError('Nothing like that can be mounted there');
+  player.mounts = { ...mounts };
+  const { spaces, rail } = planOf(player), posts = watchPosts(player.hullClass!, player.crew.length + spaces.length, mounts);
+  for (const p of player.crew) if (p.post !== undefined && p.post !== rail && spaces[p.post]?.kind === 'empty') {
+    p.post = posts.find(id => !player.crew.some(q => q.post === id));
+  }
+}
+export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS, mounts, enemyMounts, chain }: FleetOptions = {}): Combat {
   if (!player.hullClass) throw new Error('Not a fleet hull');
-  const enemy = makeBlackFin(hull, enemyCrew);
+  const enemy = makeBlackFin(hull, enemyCrew, enemyMounts);
+  if (mounts) refit(player, mounts);
+  else if (player.mounts && !isLoadout(player.hullClass, player.mounts)) throw new RangeError('Nothing like that can be mounted there');
+  if (chain) player.ammo ??= 'round';
   musterPlayer(player, modifiers);
-  player.guns = mountGuns(player);
+  player.guns = mountGuns(player); player.harpoons = mountHarpoons(player);
   const c: Combat = {
     boarding: createBoarding(player.rooms.length, enemy.rooms.length), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy,
     paused: true, elapsed: 0, target: planOf(enemy).stations.cannons[0], ghost: false, result: null,
