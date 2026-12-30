@@ -37,7 +37,7 @@ try {
         c.translate(enemy ? right : -left, -top);
         c.scale(enemy ? -1 : 1, 1);
         drawHull(c, v, look);
-        drawBays(c, v, look);
+        drawBays(c, v, { look });
         drawTools(c, v, 0, still, look);
         drawFlags(c, v, 0);
         drawOars(c, v, look, stroke);

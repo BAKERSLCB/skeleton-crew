@@ -91,7 +91,7 @@ Tempest has one bank in bay 16. Crownfall has two, in bays 22 and 26. Kestrel an
 Bake the first two into one layer per ship and rebuild it when the key changes. Draw the rest each frame.
 
 1. `drawHull(c, ship, look)`: spars and canvas, hull, ports, rail, stern, bow.
-2. `drawBays(c, ship, look)`: rooms, fixed fittings, posts, beams, floor slots, ladders.
+2. `drawBays(c, ship, { look })`: rooms, fixed fittings, posts, beams, floor slots, ladders.
 3. `drawTools(c, ship, time, staffed, look)`: wheel, bell, deck guns, harpoons, room tools. With a look this leaves the oars out.
 4. `drawFlags(c, ship, time)`: pennants and swell.
 5. `drawOars(c, ship, look, stroke)`. A function in place of the stroke sets each bank by bay id.
@@ -99,7 +99,7 @@ Bake the first two into one layer per ship and rebuild it when the key changes. 
 
 ```ts
 const key = lookKey(ship, look);
-if (key !== baked) { drawHull(layer, ship, look); drawBays(layer, ship, look); baked = key; }
+if (key !== baked) { drawHull(layer, ship, look); drawBays(layer, ship, { look }); baked = key; }
 ```
 
 Leave the look out and the drawing is the one in the existing studies. `horizon.html` and `explore.html` do this.
