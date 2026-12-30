@@ -5,7 +5,7 @@
  */
 import { postOf, type Trait } from '../combat';
 import { hasSystem, HULL_PLANS, spaceName, type HullId } from '../plans';
-import { berths, canBuy, canHire, canRest, canSail, coveId, COVE, spaceLeft, yardOffers, type Cruise, type Done, type Settlement } from './cruise';
+import { berths, canBuy, canHire, canRest, canSail, canSalvage, coveId, COVE, spaceLeft, yardOffers, type Cruise, type Done, type Settlement } from './cruise';
 import { harbourAt, LEGS, rivalAt, waters, type StopKind, type Stranger } from './cruise-chart';
 import { fittedAt, ITEM_NAMES, socketName, socketsOf, type Ammunition, type Item, type Spares } from './cruise-fittings';
 
@@ -16,12 +16,12 @@ export interface OfferView {
   title: string; text: string; cost: number;
   /** For people: what they are good at, and how they are. */
   person?: { id: string; name: string; trait: Trait; skill: string; condition: string; health: number };
-  /** Gold from a wreck with `takeSalvage` instead of its survivor. */
-  salvage?: number;
+  /** Gold from a wreck with `takeSalvage` instead of its survivor, and whether that can be had. It needs no berth, so it can be open when `available` is not. */
+  salvage?: number; canSalvage?: { available: boolean; reason: string };
   /** What this one rules out, or puts out of reach at this harbour. */
   competes: string[];
   available: boolean; reason: string;
-  /** Settled offers stay in the list, so a harbour does not shuffle under the thumb. */
+  /** Settled offers stay where they were, so buying something does not shuffle the harbour under the thumb. */
   settled: Settlement | null;
 }
 export interface StopView { kind: StopKind; title: string; text: string; offers: OfferView[] }
@@ -59,12 +59,12 @@ export function harbourView(cruise: Cruise): HarbourView | null {
   const { seed, leg, hull, gold, player, settled } = cruise, here = harbourAt(seed, leg), rival = rivalAt(seed, leg, hull), water = waters(seed, leg);
   const base = (id: string, check: Done) => ({ id, competes: [] as string[], settled: Object.hasOwn(settled, id) ? settled[id] : null, ...verdict(check) });
   const people = (stop: 'tavern' | 'wreck') => here.people.filter(m => m.stop === stop).map((m): OfferView => ({
-    ...base(m.id, canHire(cruise, m.id)), action: 'hire', title: m.person.name, text: m.person.line, cost: m.fee, person: about(m.person, hull), ...(stop === 'wreck' ? { salvage: m.salvage } : {}),
+    ...base(m.id, canHire(cruise, m.id)), action: 'hire', title: m.person.name, text: m.person.line, cost: m.fee, person: about(m.person, hull), ...(stop === 'wreck' ? { salvage: m.salvage, canSalvage: verdict(canSalvage(cruise, m.id)) } : {}),
   }));
   const yard = (): OfferView[] => yardOffers(cruise).map(o => {
     const shared = { ...base(o.id, canBuy(cruise, o.id)), cost: o.price };
-    if (o.repair && 'hull' in o.repair) return { ...shared, action: 'repair', title: 'Timber for the hull', text: `Hull ${player.hull} to ${player.hull + o.repair.hull} of ${player.maxHull}.` };
-    if (o.repair) return { ...shared, action: 'repair', title: `Mend ${spaceName(player, o.repair.room)}`, text: `Condition ${o.repair.health} to 100.` };
+    if (o.repair && 'hull' in o.repair) return { ...shared, action: 'repair', title: 'Timber for the hull', text: shared.settled ? 'Already nailed on.' : `Hull ${player.hull} to ${player.hull + o.repair.hull} of ${player.maxHull}.` };
+    if (o.repair) return { ...shared, action: 'repair', title: `Mend ${spaceName(player, o.repair.room)}`, text: shared.settled ? 'Already put right.' : `Condition ${o.repair.health} to 100.` };
     return o.item === 'chain' ? { ...shared, action: 'buyFitting', title: 'Chain shot', text: 'Tears sails and rigging, and does less to the hull.' }
       : { ...shared, action: 'buyFitting', title: ITEM_NAMES[o.item!].name, text: ITEM_NAMES[o.item!].text };
   });

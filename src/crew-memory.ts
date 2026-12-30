@@ -139,8 +139,9 @@ export function observeBattle(ledger: BattleLedger, c: Combat, dt: number) {
  * Records a won battle, before the victory recovery heals everyone. Without a
  * ledger the final battle state stands in (used by rules-only callers).
  * Getting away (`won` false, fleet battles only) leaves the hurts without the glory.
+ * `healed` is false where the hurt stay hurt afterwards, as in a fleet cruise (#71).
  */
-export function recordBattle(run: Remembering, c: Combat, ledger?: BattleLedger, won = true) {
+export function recordBattle(run: Remembering, c: Combat, ledger?: BattleLedger, won = true, healed = true) {
   const startHull = ledger?.startHull ?? c.player.maxHull;
   const beaten = startHull - c.player.hull >= c.player.maxHull * LEDGER.beatenShare;
   for (const p of c.player.crew) {
@@ -152,7 +153,7 @@ export function recordBattle(run: Remembering, c: Combat, ledger?: BattleLedger,
     if (won) remember(run, p.id, 'victory');
     if (won && ledger?.boarded.has(p.id)) remember(run, p.id, 'raid');
     if (downed) remember(run, p.id, 'rescued');
-    else if (p.health < 50) remember(run, p.id, 'healed');
+    else if (healed && p.health < 50) remember(run, p.id, 'healed');
   }
   for (const [pair, seconds] of ledger?.together ?? []) {
     if (seconds < LEDGER.togetherSeconds) continue;

@@ -32,9 +32,11 @@ Each has two or three stops. There are always people, and always something for t
 | Quiet cove | Once, for nothing: 20 hull, 25 condition in every room, 30 health and 10 morale for everyone |
 
 - Every offer has an id and is settled once, ever. A second tap, a reload or a later harbour cannot charge again or bring a second copy of anyone. Each lot of timber has its own id.
+- A settled offer keeps its row, and a second lot of timber goes to the end of the list, so buying one thing never moves another. A room that a night in a cove made whole does leave the list.
+- A wreck's cargo needs no berth. The view says separately whether the survivor and the salvage can be had.
 - Somebody turned down is gone. Nobody met on a cruise shares a name with anyone else on it.
 - A newcomer gets a post: the wheel or main battery if nobody has it, then a free station that suits them, a gun nobody works, or the next watch. They take single and group orders like anyone else.
-- Fittings are bought into the spares and then placed. Only mounts on the plan take a deck gun or harpoon. Benches go in an oar bay, or the cargo bay on a hull without one. The rail starts bare.
+- Fittings are bought into the spares and then placed. Only mounts on the plan take a deck gun or harpoon. Benches go only in a bay built for them: the Tempest has one, the Crownfall two, the Kestrel and the Wayward none, and a yard will not sell them any. The rail starts bare.
 
 ## After a battle
 
@@ -43,13 +45,17 @@ Each has two or three stops. There are always people, and always something for t
 - Sinking ends the cruise. So does having nobody left.
 - When the guns stop, each person on their feet can save one who is down, and a mender two. Those saved wake with 20 health. The rest die. This is a proposal: nothing in the game killed anyone before.
 - Hull, room condition, health, morale, posts, power, bonds and memories carry over. Fires, holes and water do not, but what they broke stays broken.
+- Hurt people stay hurt, so nobody remembers being patched up unless the surgeon's chest did it.
+- The log keeps 80 lines. How each battle ended and who was lost are never dropped from it.
 - If the helm or main battery loses its owner, someone else takes the post.
 
 ## Save
 
 The cruise is kept under `skeleton-crew.fleet-cruise`, version 1. Its battle has its own checkpoint in the format of `battle-save.ts`, under `skeleton-crew.fleet-cruise-battle`, which is not the single fleet battle's key. While at sea the cruise records the id of the battle it waits for. A battle carries that id and what each pirate has been through, so a result counts once and a reload mid-battle ends the same way. A missing or foreign checkpoint starts the same battle from its opening.
 
-A save has to add up. Everyone who joined must be aboard or lost, every fitting must have been bought or won, and every battle so far must have a result.
+Two cruises can have the same seed and hull. `createCruise(seed, hull, start)` takes a number that tells them apart, and it is part of every battle id. A page should pass a new `start` or a new seed for each cruise, and clear the battle key when one starts. A checkpoint is also refused if that ship sailed with a different hull.
+
+A save has to add up. Everyone who joined must be aboard or lost, every fitting must have been bought or won, and every battle so far must have a result. Each offer has one spelling and must have been made: lots of timber count up from 1, at most six at a yard. Fees and prices are taken off what each harbour had to spend, so nothing can be bought on credit or before the money came in. What a repair cost is not kept, so it counts for the least it can.
 
 ## What the numbers say
 
@@ -75,7 +81,7 @@ Cruises won out of 3, seeds 1 to 3, every battle fought on the real engine. Ever
 
 - The first hire was affordable at the first harbour on all 200 seeds. A trained one was on 107 of them.
 - That hire competes with a second hand or, a leg later, with timber, chain shot or saving for a deck gun.
-- A free crew is enough. Paying hands fill the Kestrel by leg 3 and the Wayward by leg 4 or 5, and put about 12 aboard the larger two by leg 4.
+- A free crew can finish on any hull, but on the smaller two it is a coin toss. Over seeds 1 to 20, a captain who paid nobody won 10 cruises on the Kestrel, with losses from the third leg on, and 11 on the Wayward, where every loss was to the flagship. Paying hands fill the Kestrel by leg 3 and the Wayward by leg 4 or 5, and put about 12 aboard the larger two by leg 4.
 
 ### Limits
 

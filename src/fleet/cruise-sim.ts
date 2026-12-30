@@ -32,14 +32,16 @@ export function visit(cruise: Cruise, policy: Policy) {
   for (const o of offers()) if (o.action === 'rest') rest(cruise);
   for (const o of offers()) if (o.salvage && policy.rescues) hire(cruise, o.id);
   // A full ship still has a use for the cargo.
-  for (const s of harbourView(cruise)!.stops) for (const o of s.offers) if (o.salvage && !o.settled) takeSalvage(cruise, o.id);
+  for (const s of harbourView(cruise)!.stops) for (const o of s.offers) if (o.canSalvage?.available) takeSalvage(cruise, o.id);
   const wants: Record<Policy['order'][number], (o: OfferView) => boolean> = {
     hire: o => o.action === 'hire',
     // The hull is worth mending when a whole lot is gone, a room when it no longer works.
     repair: o => o.action === 'repair' && (o.id.includes(':hull:') ? player.maxHull - player.hull >= 20 : player.rooms[Number(o.id.split(':')[2])].health < 60),
     gun: o => o.id.endsWith(':deckgun') && socketsOf(cruise.hull).some(s => s.takes.includes('deckgun') && !fittedAt(cruise, s.bay)),
   };
-  for (const want of policy.order) for (let next = offers().find(wants[want]); next; next = offers().find(wants[want])) {
+  // Timber comes before rooms, whichever lot it is.
+  const choose = (want: Policy['order'][number]) => { const from = offers().filter(wants[want]); return from.find(o => o.id.includes(':hull:')) ?? from[0]; };
+  for (const want of policy.order) for (let next = choose(want); next; next = choose(want)) {
     if (!(want === 'hire' ? hire : want === 'repair' ? repair : buyFitting)(cruise, next.id).ok) break;
     if (want === 'gun') fitGuns(cruise);
   }

@@ -27,11 +27,8 @@ export const ITEM_NAMES: Record<Item, { name: string; a: string; text: string }>
 };
 
 const mountsOf = (hull: HullId) => HULL_PLANS[hull].spaces.filter(s => s.row === 0 && (s.kind === 'deckgun' || s.kind === 'harpoon'));
-/** Bays built for benches; a hull with none can give up its cargo space. */
-function benchesOf(hull: HullId) {
-  const { spaces, rows } = HULL_PLANS[hull], low = spaces.filter(s => s.row === rows.length - 1), built = low.filter(s => s.kind === 'oars');
-  return built.length ? built : low.filter(s => s.kind === 'cargo');
-}
+/** Only bays the plan built for rowing. The Kestrel and the Wayward have none, and the engine refuses benches anywhere else. */
+const benchesOf = (hull: HullId) => HULL_PLANS[hull].spaces.filter(s => s.kind === 'oars');
 /** Every bay of this hull that takes a fitting, and what it takes. */
 export const socketsOf = (hull: HullId): { bay: number; takes: Item[] }[] =>
   [...mountsOf(hull).map(s => ({ bay: s.id, takes: ['deckgun', 'harpoon'] as Item[] })), ...benchesOf(hull).map(s => ({ bay: s.id, takes: ['oars'] as Item[] }))];
