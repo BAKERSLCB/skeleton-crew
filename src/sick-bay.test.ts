@@ -164,8 +164,8 @@ describe('what the captain sees (#50)', () => {
     const boxes = drawBattle({ getBoundingClientRect: () => ({ width: w, height: h }), getContext: () => proxy } as unknown as HTMLCanvasElement, c, selected, false, c.elapsed, { reducedMotion: true, marks: new Map([['rook', 'triangle']]) });
     return { drawn, labels, room: boxes[QUARTERS], h };
   }
-  // Battlefield sizes measured in the browser for 844x390, 667x375 and 667x320 viewports.
-  const SIZES = [[844, 160], [667, 145], [667, 117]] as const;
+  // The phone battlefields, measured in the browser for 844x390, 667x375 and 667x320 viewports, then the least that has to fit.
+  const SIZES = [[844, 190], [667, 175], [667, 137], [667, 117]] as const;
   it.each(SIZES)('a cross on the pirate and a labelled tab under the room, inside the battlefield, at %ix%i', (w, h) => {
     const { c, nell } = resting(), { drawn, labels, room } = picture(c, w, h), tab = roomTab(room, 60);
     expect(labels.filter(l => l.text.startsWith('HEALING')).map(l => l.text)).toEqual(['HEALING']); expect(drawn).toHaveLength(2); expect(tab.y + tab.h).toBeLessThanOrEqual(h);

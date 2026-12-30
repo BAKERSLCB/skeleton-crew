@@ -16,9 +16,9 @@ const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage', PAST_KEY = 's
 const dist = resolve(root, process.env.DIST || 'dist'), failures = resolve(root, 'work/browser-failures'), captures = process.env.CAPTURES;
 const phone = (width, height) => ({ width, height, touch: true }), desktop = (width, height) => ({ width, height, touch: false });
 const LIMIT = 180_000, SETTLE = 500;
-/** A mutiny and the end screen ignore presses for this long after they open (src/leftover.ts, 700 ms). */
+/** A mutiny, the port, the chart after it and the end screen ignore presses for this long after they open (src/leftover.ts, 700 ms). */
 const LEFTOVER = 750;
-const COMPACT = phone(667, 320), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
+const COMPACT = phone(667, 320), SMALL = phone(667, 375), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
 
 // ---- static server: dist/ at the Pages path, nothing anywhere else -------------------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
@@ -115,6 +115,9 @@ function eyes() {
  */
 function tally() {
   const count = window.voyageTally = { draws: 0, panels: 0, asked: 0, painted: 0, growls: 0 };
+  // The pixel ratio stands behind a getter from the start. In WebKit the page did not notice one that was put in place later.
+  const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => window.voyageRatio ?? (real?.get ? real.get.call(window) : real?.value) });
   const canvas = CanvasRenderingContext2D.prototype;
   for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(canvas))) {
     if (typeof value === 'function' && name !== 'constructor') canvas[name] = function (...args) { if (this.canvas.id === 'battle-canvas') count.draws++; return value.apply(this, args); };
@@ -151,7 +154,7 @@ class Voyage {
     assert.equal(problem, '', `${selector} is ${problem}`);
     return target;
   }
-  /** Every enabled battle control at once, with no tip or dialog in the way. */
+  /** Every enabled battle control at once: no tip or dialog may be in the way. */
   async allReachable() {
     const buttons = this.$('#app header button, .battle-screen button:not(:disabled)').filter({ visible: true });
     assert(await buttons.count() > 25, 'battle controls are missing');
@@ -247,7 +250,7 @@ class Voyage {
       if (state === 'running') continue;
       assert.equal(state, 'tip', 'the battle paused without a reason');
       this.note('boarding tip');
-      await this.says('#coach', /hook|board/i); await this.reachable('#coach-ok'); await this.snap('tip');
+      if (this.size.touch) await this.tip(/hook|board/i, 'tip'); else { await this.says('#coach', /hook|board/i); await this.reachable('#coach-ok'); await this.snap('tip'); }
       await this.press('#coach-ok'); assert(!await this.$('#coach').isVisible());
       await this.resume();
     }
@@ -292,7 +295,27 @@ class Voyage {
     await this.press('#all-hands'); await this.says('#hint-primary', /^All hands: /);
     await this.resume();
   }
+  /** The whole tip can be read and dismissed, and no part of it lies over the crew, the power or another control. */
+  async tip(expected, name) {
+    await this.says('#coach', expected);
+    const { unseen, over } = await this.$('#coach').evaluate(e => {
+      const tip = e.getBoundingClientRect();
+      const over = [...document.querySelectorAll('#app header button, .battle-screen button, .power-budget')].filter(b => !e.contains(b) && b.getClientRects().length).filter(b => {
+        const r = b.getBoundingClientRect();
+        return Math.min(r.right, tip.right) - Math.max(r.left, tip.left) > 1 && Math.min(r.bottom, tip.bottom) - Math.max(r.top, tip.top) > 1.5;
+      });
+      return { unseen: window.voyageRead(e.querySelector('.coach-text')).unseen, over: over.map(b => b.getAttribute('aria-label') ?? b.textContent) };
+    });
+    await this.snap(name);
+    assert.deepEqual(unseen, [], 'part of the tip cannot be read'); assert.deepEqual(over, [], 'the tip lies over controls');
+    await this.allReachable();
+  }
+  /** The tip has given its place to the command line, which must be readable. */
+  async noTip(hint, name) { assert(!await this.$('#coach').isVisible(), 'the tip is still showing'); await this.says('#hint-primary', hint); await this.allReachable(); await this.snap(name); }
   // ---- port
+  /** In port, with the moment past in which it takes no press. */
+  async docked() { await this.$('.port-leave').waitFor(); await this.page.waitForTimeout(LEFTOVER); }
+  async leavePort() { await this.press('.port-leave'); await this.charted(0); await this.page.waitForTimeout(LEFTOVER); }
   async buy(item, price) {
     this.note(`buy ${item}`);
     await this.press(`[data-item="${item}"]`, { scrolls: true });
@@ -318,8 +341,8 @@ class Voyage {
     const after = await this.save(); assert.deepEqual([after.arrival, after.fogFront, after.refit], [before.arrival, before.fogFront, id]);
   }
   async middle(selector) { const b = await (await this.reachable(selector)).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }
-  /** The enabled button at this point, by its answer or its ID. */
-  under([x, y]) { return this.page.evaluate(([x, y]) => { const b = document.elementFromPoint(x, y)?.closest('button:not(:disabled)'); return b ? b.dataset.mutiny ?? b.id : ''; }, [x, y]); }
+  /** The enabled button at this point, by its answer, its ID or its class. */
+  under([x, y]) { return this.page.evaluate(([x, y]) => { const b = document.elementFromPoint(x, y)?.closest('button:not(:disabled)'); return b ? b.dataset.mutiny ?? (b.id || b.className) : ''; }, [x, y]); }
   past() { return this.page.evaluate(key => JSON.parse(localStorage.getItem(key))?.voyages ?? [], PAST_KEY); }
   /** The ending, why it came to that and who to remember, with the way to sail again already in reach. */
   async ended(ending, title, reason, gold, why, memory) {
@@ -355,18 +378,18 @@ const ROOMS = ['Cannons', 'Ward-witch', 'Sails', 'Bilge pumps', 'Cargo hold', 'Q
 async function victory(v, url) {
   await v.open(url); await v.newVoyage(22);
   await v.sail('sea-1-0'); await v.answer(0, 25);
-  await v.sail('sea-2-0'); await v.opening(); await v.snap('battle');
+  await v.sail('sea-2-0'); await v.opening(); if (v.size.touch) await v.allReachable(); await v.snap('battle');
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
   await v.raid('rook', 4); await v.retreat('rook');
   await v.keep('drowned-hands');
   await v.press('[data-crew-roster]'); await v.says('.crew-spoils', /^The drowned hands\. Fires and leaks/, true); await v.snap('crew'); await v.press('#close', { scrolls: true });
-  await v.sail('sea-3-0'); await v.says('.port-balances', /The drowned hands$/);
+  await v.sail('sea-3-0'); await v.docked(); await v.says('.port-balances', /The drowned hands$/);
   await v.press('[data-item="shipwrights-knot"]', { scrolls: true }); await v.says('.port-effect', /^You get both: /); await v.reachable('.port-buy'); await v.snap('knot');
   await v.buy('recruit-gunner', 40);
-  await v.reload();
+  await v.reload(); await v.docked();
   await v.purse(); await v.says('[data-item="recruit-gunner"]', /Sold out/, true);
-  await v.buy('recruit-mender', 40); await v.press('.port-leave'); await v.charted(0);
-  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); await v.says('#hint-primary', /^Sink the Black Fin salvage rig:/); assert.equal(await v.$('.crew-card').count(), 5);
+  await v.buy('recruit-mender', 40); await v.leavePort();
+  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); await v.says('#hint-primary', /^Sink the Black Fin salvage rig:/); await v.says('.enemy-status .status-label', /^ ?BLACK FIN( · SALVAGE RIG)?$/); assert.equal(await v.$('.crew-card').count(), 5);
   await v.snap('battle-five'); await v.aim(0); await v.resume();
   await v.page.evaluate(() => window.voyageAdvance(20));
   const before = await v.save();
@@ -378,6 +401,7 @@ async function victory(v, url) {
   await v.sail('pale-sovereign'); await v.opening(); await v.snap('boss'); await v.aim(0); await v.resume();
   assert.equal(await v.play(), 'over');
   await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign in \d+:\d\d/, /^Rook boarded the Black Fin/);
+  await v.says('.end-gains', /^The drowned hands · .* · Planking doubled by the last shipwright$/, true);
   assert.equal((await v.past()).length, 1);
   await v.restart(7);
 }
@@ -385,11 +409,11 @@ async function victory(v, url) {
 async function fogDefeat(v, url) {
   const marked = (node, label) => v.says(`[data-node="${node}"] small`, label, true);
   await v.open(url); await v.newVoyage(2);
-  await marked('sea-1-2', 'SAFE ◈+15');
-  await v.sail('sea-1-2', /Dead Man’s Table.*Wreck \+15 gold.*Treacherous passage · Fog \+2 → front 0, separation 1 · No hull damageOffers: −15 gold · two stops on: up to \+35 hull or \+28 gold · −16 hull$/, 15); await v.answer(0, -15);
-  await v.says('.status-strip', /WAYWARD 180\/180/);
-  await marked('sea-2-2', '⚠ −30 HULL ◈+15');
-  await v.sail('sea-2-2', /Treacherous.*−30 hull, then you slip clear → front 1, separation 1$/, 15); await v.opening(); await v.says('#player-hull', /^150\/180$/);
+  await marked('sea-1-2', '−10 HULL ◈+15');
+  await v.sail('sea-1-2', /Dead Man’s Table.*Wreck in rough water: \+15 gold, −10 hull.*Treacherous passage · Fog \+2 → front 0, separation 1Offers: −15 gold · two stops on: up to \+35 hull or \+28 gold · −16 hull$/, 15); await v.answer(0, -15);
+  await v.says('.status-strip', /WAYWARD 170\/180/);
+  await marked('sea-2-2', '⚠ −40 HULL ◈+15');
+  await v.sail('sea-2-2', /Treacherous.*−30 hull, then you slip clear → front 1, separation 1$/, 15); await v.opening(); await v.says('#player-hull', /^130\/180$/);
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
   await v.resume(); await v.keep('cutlasses');
   await v.says('.status-strip', /Front 1 · Separation 1 · Next contact is fatal/);
@@ -403,6 +427,8 @@ async function fogDefeat(v, url) {
   await v.says('.status-strip', /Front 2 · Separation 1/);
   await v.sail('sea-4-1', /Treacherous.*front 4, separation 0 · −30 hull · FATAL: second contact$/);
   await v.ended('Overtaken by the fog', /keeps.*her secrets/, /Overtaken by the ghost armada/, 0, /^The fog caught her at the Black Fin and again at the Black Fin salvage rig\. 3 treacherous passages/);
+  await v.page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); // The buttons stay over the last line until then.
+  await v.says('.end-gains', /30 gold from 2 wrecks · The dead captain repaid his debt/, true);
   await v.restart(8);
 }
 /** Seed 22: guns, ward and sails left without power until the Black Fin sinks the Wayward. */
@@ -411,7 +437,7 @@ async function sunk(v, url) {
   await v.sail('sea-1-1'); await v.answer(1, 20);
   await v.sail('sea-2-1'); await v.opening();
   for (const system of ['cannons', 'cannons', 'ward', 'ward', 'sails']) await v.power(system, -1);
-  await v.says('.power-budget', /5\/6/); const cannons = await v.middle('[data-select-system="cannons"]'); await v.resume();
+  await v.says('.power-budget', /^POWER\s*5\s*spare$/); const cannons = await v.middle('[data-select-system="cannons"]'); await v.resume();
   assert.equal(await v.play(), 'over');
   // An order for the guns, given just as she sank.
   await v.page.touchscreen.tap(...cannons); assert.equal(await v.save(), null, 'a late order in battle sailed another voyage');
@@ -435,6 +461,34 @@ async function sunk(v, url) {
   await v.press('#past-voyages'); await v.press('#clear-history'); await v.snap('clear-past'); await v.press('#confirm-proceed');
   await v.says('#start-warning', 'Past voyages cleared.'); assert.equal(await v.$('#past-voyages').count(), 0);
   assert.deepEqual([await v.past(), await v.save()], [[], save]); await v.press('#continue'); await v.$('#modal').waitFor();
+}
+/** Seed 22: the opening tip and the boarding tip on a phone, through every order that could meet them. */
+async function tips(v, url) {
+  const opening = /^Sink the Black Fin\..*To aim: tap ✹ Cannons, then an enemy room\. Then Resume ▶\.Got itSkip tips$/;
+  await v.open(url); await v.newVoyage(22);
+  await v.sail('sea-1-1'); await v.answer(0, 0);
+  await v.sail('sea-2-1'); await v.opening(); await v.tip(opening, 'tip-opening');
+  // Each order takes the command line for its answer; the tip returns once that is done with.
+  await v.press('[data-crew="nell"]'); await v.noTip(/Nell/, 'tip-crew');
+  await v.press('[data-crew="nell"]'); await v.tip(opening, 'tip-crew-done');
+  await v.press('[data-select-system="cannons"]'); await v.noTip(/Aim|Cannons/, 'tip-aiming');
+  await v.press(v.room('enemy', 1)); await v.noTip(/^Target: enemy Ward-witch/, 'tip-aimed');
+  await v.power('sails', -1); await v.tip(opening, 'tip-power');
+  await v.press('#boarding-orders'); await v.press('#close'); await v.tip(opening, 'tip-orders-closed');
+  // With a pirate away from their post, All hands shares the row too.
+  await v.press('[data-crew="nell"]'); await v.press(v.room('player', 5)); await v.noTip(/Nell/, 'tip-moved');
+  if (await v.$('[data-crew="nell"]').getAttribute('aria-pressed') === 'true') await v.press('[data-crew="nell"]');
+  await v.power('sails', 1); await v.reachable('#all-hands'); await v.tip(opening, 'tip-all-hands');
+  // Resume is an answer too. A pirate selected beforehand must not hide the boarding tip that pauses the battle.
+  await v.press('[data-crew="rook"]'); await v.press('[data-select-system="cannons"]'); await v.resume(); assert(!await v.$('#coach').isVisible());
+  assert.equal(await v.page.evaluate(() => window.voyageAdvance(120)), 'tip');
+  const boarders = /^Boarders! A hook is on your .*Crew in the room fight back\..*Got it$/;
+  await v.tip(boarders, 'tip-boarders');
+  await v.press('[data-crew="vesper"]'); await v.noTip(/hook/i, 'tip-boarders-crew');
+  await v.press('[data-crew="vesper"]'); await v.tip(boarders, 'tip-boarders-again');
+  await v.press('#coach-ok'); assert(!await v.$('#coach').isVisible()); await v.allReachable();
+  const { tutorial } = await v.save(); assert.deepEqual([tutorial.aim, tutorial.hook], [true, true]);
+  await v.resume();
 }
 /** Seed 22 on the ordinary browser clock: pause, a turn to portrait mid-battle and one with a dialog open. */
 async function interrupted(v, url) {
@@ -519,7 +573,7 @@ async function still(v, url) {
   await redraws('portrait and back', async () => { await turn(390, 844); await v.$('.rotate-overlay').waitFor(); await turn(v.size.width, v.size.height); await v.$('.rotate-overlay').waitFor({ state: 'hidden' }); });
   const rooms = () => page.evaluate(() => { const c = document.querySelector('#battle-canvas'), r = c.getBoundingClientRect(); return { ratio: c.width / r.width, hits: [...document.querySelectorAll('.room-hit')].map(e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round); }) }; });
   const sharp = await rooms(); assert.equal(Math.round(sharp.ratio * 10), 20); assert.equal(sharp.hits.length, 12);
-  await redraws('another pixel ratio', () => page.evaluate(() => { Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true }); }));
+  await redraws('another pixel ratio', () => page.evaluate(() => { window.voyageRatio = 1; }));
   const plain = await rooms(); assert.equal(Math.round(plain.ratio * 10), 10); assert.deepEqual(plain.hits, sharp.hits);
   await redraws('reduced motion', () => page.emulateMedia({ reducedMotion: 'reduce' }));
   await redraws('ordinary motion', () => page.emulateMedia({ reducedMotion: 'no-preference' }));
@@ -534,7 +588,7 @@ async function still(v, url) {
   assert(now - then <= 2, `the clock jumped from ${then}s to ${now}s`);
   await v.press('#help'); await v.press('#to-title', { scrolls: true }); await v.press('#continue'); await v.opening(); await quiet('starting again');
 }
-/** Seed 22 with a mutiny behind the spoils: the second half of a double tap on Keep must not answer it. */
+/** Seed 22 with a mutiny behind the spoils: the second half of a double tap must not answer it, leave Lantern Cay or choose the way on. */
 async function doubleTap(v, url) {
   const { page } = v;
   await v.open(url); await v.newVoyage(22);
@@ -559,6 +613,33 @@ async function doubleTap(v, url) {
   await page.waitForTimeout(LEFTOVER); await page.touchscreen.tap(...keep); await page.touchscreen.tap(...keep);
   await v.$('.mutiny-modal').waitFor({ state: 'detached' }); const paid = await v.save();
   assert.deepEqual([paid.gold, paid.mutiny.pending], [before.gold - 45, null]);
+  // Sail and Leave port share the lower right corner.
+  const twice = async (selector, down) => { await v.reachable(selector); const b = await v.$(selector).boundingBox(), at = [b.x + b.width - 40, b.y + b.height * down]; await page.touchscreen.tap(...at); await page.touchscreen.tap(...at); return at; };
+  await v.press('#close'); await v.press('[data-node="sea-3-0"]', { scrolls: true }); v.note('sail, twice'); const sail = await twice('[data-sail]', .8);
+  await v.$('.port-leave').waitFor(); assert.equal(await v.under(sail), 'port-leave', 'Leave port does not lie under Sail: this route needs another look');
+  assert.deepEqual([(await v.save()).screen, (await v.save()).arrival], ['port', 3], 'the second tap left the port'); await v.docked(); v.note('leave, twice');
+  const leave = await twice('.port-leave', .2); await v.$('.chart-r2').waitFor(); assert.equal(await v.under(leave), 'primary', 'Sail does not lie under Leave port: this route needs another look');
+  assert.deepEqual([(await v.save()).screen, (await v.save()).arrival], ['map', 3], 'the second tap sailed on'); await page.waitForTimeout(LEFTOVER); await v.press('[data-sail]'); assert.equal((await v.save()).arrival, 4);
+}
+/** Seeds 7 and 2, a crew near revolt and an idol about to wake: the fullest panels a chart can show, and nothing is cut off. */
+async function promised(v, url) {
+  const cursed = async (seed, way, fogFront) => {
+    await v.newVoyage(seed);
+    await v.page.evaluate(([key, way, fogFront]) => {
+      const save = JSON.parse(localStorage.getItem(key)), idol = save.chart.nodes.find(n => way.includes(n.id) && n.encounterId === 'weeping-idol').id;
+      for (const p of save.ship.crew) p.morale = 50; for (const r of save.memory.crew) r.loyalty = 20;
+      Object.assign(save, { arrival: way.length, currentNode: way.at(-1), clearedNodeIds: ['anchorage', ...way], fogFront, owed: [{ node: idol, choice: 0 }] });
+      localStorage.setItem(key, JSON.stringify(save));
+    }, [SAVE_KEY, way, fogFront]);
+    await v.reload(); await v.says('.mutiny-risk', /^⚠ Mutiny risk: .*near revolt$/);
+  };
+  const fits = async () => { assert(await v.page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'the chart scrolls'); await v.reachable('[data-sail]'); await v.snap('promised'); };
+  const idol = 'Idol wakes: −20 morale · all crew below 35: slower work · −loyalty';
+  await v.open(url); await cursed(7, ['sea-1-0', 'sea-2-1', 'sea-3-1', 'sea-4-1', 'sea-5-1'], 3);
+  await v.says('[data-detail]', new RegExp(`^The Pale Sovereign.*${idol}Normal passage · Fog \\+1 → front 4, separation 2 · No hull damage$`)); await v.reachable('[data-shipwright]'); await fits();
+  await v.page.evaluate(() => localStorage.clear()); await v.page.reload();
+  await cursed(2, ['sea-1-0', 'sea-2-0', 'sea-3-1', 'sea-4-2'], 3); await v.press('[data-node="sea-5-2"]', { scrolls: true });
+  await v.says('[data-detail]', new RegExp(`^The Broken Mast.*Wreck in rough water: \\+15 gold, −10 hull *${idol}⚠ Treacherous.*−30 hull, then you slip clear → front 4, separation 1Offers: .* or .*$`)); await fits();
 }
 /** Seed 22 with an uneasy crew: the mutiny warning sounds once for each arrival, however often the page is reloaded. */
 async function warnedOnce(v, url) {
@@ -596,7 +677,7 @@ async function insets(v, url) {
   await v.sail('sea-1-0'); await v.answer(0, 25);
   await v.sail('sea-2-0'); await v.opening(); await v.press('#coach-skip'); await everySize('insets');
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume(); await v.keep('cutlasses');
-  await v.sail('sea-3-0'); await v.buy('recruit-gunner', 40); await v.buy('recruit-mender', 40); await v.press('.port-leave'); await v.charted(0);
+  await v.sail('sea-3-0'); await v.docked(); await v.buy('recruit-gunner', 40); await v.buy('recruit-mender', 40); await v.leavePort();
   await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); assert.equal(await v.$('.crew-card').count(), 5);
   await v.raid('rook', 3);
   await everySize('insets-five', async at => {
@@ -604,7 +685,7 @@ async function insets(v, url) {
     // Every other place a card can name, on every card. The battle is paused, so nothing writes over them.
     const cut = await page.evaluate(places => [...document.querySelectorAll('.crew-location')].flatMap(e => {
       const own = e.textContent, long = places.filter(place => { e.textContent = place; return e.scrollWidth > e.clientWidth; });
-      e.textContent = own; return long;
+      e.textContent = own; if (e.scrollHeight > e.clientHeight + 1) long.push(`the lower edge of ${own}`); return long;
     }), [...ROOMS.flatMap(room => [`Enemy ${room}`, `→ ${room}`]), 'Retreat queued', 'Retreating', '✚ Healing']);
     assert.deepEqual(cut, [], `cut short ${at}`);
     const names = await page.evaluate(() => [...document.querySelectorAll('.crew-card')].filter(card => {
@@ -622,11 +703,17 @@ const scenarios = [
   { name: 'fog-defeat', size: DESKTOP, seeds: [2, 8], run: fogDefeat },
   { name: 'sunk', size: REGULAR, seeds: [22, 9], run: sunk },
   { name: 'sunk', size: COMPACT, seeds: [22, 9], run: sunk },
+  { name: 'tips', size: REGULAR, seeds: [22], run: tips },
+  { name: 'tips', size: SMALL, seeds: [22], run: tips },
+  { name: 'tips', size: COMPACT, seeds: [22], run: tips },
   { name: 'interrupted', size: REGULAR, seeds: [22], run: interrupted, realTime: true },
   { name: 'interrupted', size: COMPACT, seeds: [22], run: interrupted, realTime: true },
   { name: 'still', size: REGULAR, seeds: [22], run: still, realTime: true },
   { name: 'still', size: COMPACT, seeds: [22], run: still, realTime: true },
   { name: 'warned-once', size: COMPACT, seeds: [22], run: warnedOnce, realTime: true },
+  { name: 'promised', size: COMPACT, seeds: [7, 2], run: promised },
+  { name: 'promised', size: SMALL, seeds: [7, 2], run: promised },
+  { name: 'promised', size: REGULAR, seeds: [7, 2], run: promised },
   { name: 'double-tap', size: COMPACT, seeds: [22], run: doubleTap },
   { name: 'double-tap', size: REGULAR, seeds: [22], run: doubleTap },
   { name: 'insets', size: COMPACT, seeds: [22], run: insets },
