@@ -6,7 +6,7 @@ import { incomingBroadside, ROOM_NAMES, type Combat, type Pirate } from './comba
 import { BOARDING } from './boarding';
 import { incomingShots } from './gunnery';
 import { harpoonLines, HARPOON } from './harpoon';
-import { arrivalSeconds, roomDistance } from './movement';
+import { arrivalSeconds, roomDistance, STEP_SECONDS } from './movement';
 import { kindAt, planOf, spaceName } from './plans';
 
 export type ThreatKind = 'hook' | 'crossing' | 'boarder' | 'capturing' | 'captured' | 'aimed';
@@ -22,6 +22,15 @@ export interface Threat {
   harpoon?: { cut: number | null };
   /** Fleet hulls: where a boarder who has just come over the rail is going. */
   heading?: string;
+  /**
+   * Fleet hulls (#76): how many people this one warning is about. Each raider is counted in exactly one. `crossing` of
+   * them are on the rope, for a party still coming over.
+   */
+  count?: number; crossing?: number;
+  /** Fleet hulls: a `hook` that is not in the air yet. The party is on its way to the enemy rail. */
+  mustering?: true;
+  /** Fleet hulls: a defender keeps them at the rail. */
+  stopped?: boolean;
 }
 interface Place { name: string; system: string | null; effect: string }
 const SEVERITY: Record<ThreatKind, number> = { captured: 0, capturing: 1, boarder: 2, crossing: 3, hook: 4, aimed: 5 };
@@ -34,7 +43,7 @@ const KIND_EFFECT: Record<string, Omit<Place, 'name'>> = {
   cannons: { system: 'Gun', effect: 'these guns stop loading' }, deckgun: { system: 'Gun', effect: 'this gun stops loading' },
   ward: { system: 'Ward', effect: 'ward stops recharging' }, sails: { system: 'Sails', effect: 'the winch is lost and the sails pull at half' },
   rigging: { system: 'Sails', effect: 'this canvas stops pulling' }, pumps: { system: 'Pumps', effect: 'these pumps stop draining' },
-  harpoon: { system: 'Harpoon', effect: 'this harpoon stops loading and drops its line' },
+  harpoon: { system: 'Harpoon', effect: 'this harpoon is lost, and no party can leave by this rail' },
   helm: { system: 'Helm', effect: 'your helm is out of your hands' },
   oars: { system: 'Oars', effect: 'nobody can row there' },
   infirmary: { system: 'Healing', effect: 'your crew cannot heal there' },
@@ -52,35 +61,68 @@ const roomOf = (t: Threat) => t.place?.name ?? ROOM_NAMES[t.room];
 const onward = (t: Threat) => t.heading ? `, heading for ${t.heading}` : '';
 const effectOf = (t: Threat) => t.place?.effect ?? ROOM_SYSTEM_EFFECT[t.room];
 
-/** Threats against the player's ship, most severe first, then by room. */
-export function playerThreats(c: Combat): Threat[] {
+/** Cannons, Helm and Ward. */
+const inWords = (names: string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+/** Raiders on their way over, as one party: how many, which rail and what they are after, from the moment they muster (#76). */
+function comingOver(c: Combat): Threat[] {
+  const party = c.enemy.crew.filter(p => p.health > 0 && p.transit && !p.transit.retreat && p.transit.destinationShip === 'player');
+  if (!party.length) return [];
+  const { rail } = planOf(c.player), plan = planOf(c.enemy), hook = c.boarding.hooks.enemy;
+  const rope = party.filter(p => p.transit!.phase === 'crossing').sort((a, b) => a.transit!.remaining - b.transit!.remaining);
+  const walk = (p: Pirate) => p.travel > 0 ? arrivalSeconds(c.enemy.rooms, p, plan) : roomDistance(p.room, plan.rail, plan) * STEP_SECONDS;
+  const fixing = party.find(p => p.transit!.phase === 'attachment'), next = [...party].sort((a, b) => walk(a) - walk(b))[0], first = rope[0] ?? fixing ?? next;
+  const goals = [...new Set(party.map(p => p.transit!.destinationRoom))].filter(id => id !== rail).map(id => spaceName(c.player, id));
+  return [{
+    kind: rope.length ? 'crossing' : 'hook', ...(rope.length || hook.line ? {} : { mustering: true }), room: rail, attacker: first.name, count: party.length, crossing: rope.length, ...(goals.length ? { heading: inWords(goals) } : {}),
+    seconds: rope.length ? first.transit!.remaining : (fixing ? fixing.transit!.remaining : walk(next) + (hook.line ? 0 : BOARDING.attach)) + BOARDING.cross,
+  }];
+}
+/** Raiders already aboard: each walk by where it ends, everyone else by the space they are in. */
+function aboard(c: Combat): Threat[] {
+  const here = c.enemy.crew.filter(onPlayerShip), walkers = here.filter(p => p.travel > 0 && !p.transit), plan = planOf(c.player), threats: Threat[] = [];
+  const seconds = (p: Pirate) => arrivalSeconds(c.player.rooms, p, plan);
+  for (const room of new Set(walkers.map(p => p.destination))) {
+    const group = walkers.filter(p => p.destination === room).sort((a, b) => seconds(a) - seconds(b));
+    threats.push({ kind: 'boarder', room, attacker: group[0].name, seconds: seconds(group[0]), count: group.length });
+  }
+  for (const room of new Set(here.filter(p => !walkers.includes(p)).map(p => p.room))) {
+    const group = here.filter(p => !walkers.includes(p) && p.room === room), staying = group.filter(p => p.travel === 0), { captured, progress } = c.boarding.capture.player[room];
+    const goals = [...new Set(group.flatMap(p => p.objective ?? []))].map(id => spaceName(c.player, id));
+    const base = { room, attacker: (staying[0] ?? group[0]).name, count: group.length, ...(goals.length ? { stopped: true, heading: inWords(goals) } : {}) };
+    if (captured) threats.push({ ...base, kind: 'captured', seconds: 0 });
+    else if (progress > 0) threats.push({ ...base, kind: 'capturing', seconds: Math.max(0, BOARDING.capture - progress) });
+    else threats.push({ ...base, kind: 'boarder', seconds: 0, ...(staying.length ? {} : { passing: true }) });
+  }
+  return threats;
+}
+/** Iron holding us by the rail (#75). */
+const harpooned = (c: Combat): Threat[] => harpoonLines(c, 'enemy').map(h =>
+  ({ kind: 'hook', room: planOf(c.player).rail, attacker: 'Harpoon', seconds: HARPOON.hold - h.line!, gun: h.space, harpoon: { cut: h.cut === null ? null : HARPOON.cut - h.cut } }));
+/** The voyage's boarders, one warning each. */
+function voyageRaiders(c: Combat): Threat[] {
   const threats: Threat[] = [];
   for (const p of c.enemy.crew) {
     if (p.health <= 0) continue;
     const t = p.transit;
     if (t && !t.retreat && t.destinationShip === 'player') {
-      // Fleet boarders come over the rail and walk on from there; the voyage's land in the room itself.
-      const fleet = !!c.player.hullClass, room = fleet ? planOf(c.player).rail : t.destinationRoom;
-      const further = fleet && t.destinationRoom !== room ? { heading: spaceName(c.player, t.destinationRoom) } : {};
-      if (t.phase === 'attachment') threats.push({ kind: 'hook', room, ...further, attacker: p.name, seconds: t.remaining + BOARDING.cross });
-      else if (t.phase === 'crossing') threats.push({ kind: 'crossing', room, ...further, attacker: p.name, seconds: t.remaining });
+      const room = t.destinationRoom;
+      if (t.phase === 'attachment') threats.push({ kind: 'hook', room, attacker: p.name, seconds: t.remaining + BOARDING.cross });
+      else if (t.phase === 'crossing') threats.push({ kind: 'crossing', room, attacker: p.name, seconds: t.remaining });
     }
   }
-  for (const h of harpoonLines(c, 'enemy')) threats.push({ kind: 'hook', room: planOf(c.player).rail, attacker: 'Harpoon', seconds: HARPOON.hold - h.line!, gun: h.space, harpoon: { cut: h.cut === null ? null : HARPOON.cut - h.cut } });
   c.boarding.capture.player.forEach((capture, room) => {
     const boarders = c.enemy.crew.filter(p => onPlayerShip(p) && p.room === room);
     if (!boarders.length) return;
-    const walking = c.player.hullClass ? boarders.find(p => p.travel > 0 && !p.transit) : undefined;
-    if (walking && boarders.every(p => p.travel > 0)) {
-      threats.push({ kind: 'boarder', room: walking.destination, attacker: walking.name, seconds: arrivalSeconds(c.player.rooms, walking, planOf(c.player)) });
-      return;
-    }
     const staying = boarders.find(p => p.travel === 0), attacker = (staying ?? boarders[0]).name;
     if (capture.captured) threats.push({ kind: 'captured', room, attacker, seconds: 0 });
     else if (capture.progress > 0) threats.push({ kind: 'capturing', room, attacker, seconds: Math.max(0, BOARDING.capture - capture.progress) });
     else threats.push({ kind: 'boarder', room, attacker, seconds: 0, ...(staying ? {} : { passing: true }) });
   });
-  const soonest = incomingBroadside(c);
+  return threats;
+}
+/** Threats against the player's ship, most severe first, then by room. */
+export function playerThreats(c: Combat): Threat[] {
+  const threats = c.helm ? [...comingOver(c), ...harpooned(c), ...aboard(c)] : voyageRaiders(c), soonest = incomingBroadside(c);
   for (const shot of c.shots ? incomingShots(c) : soonest ? [soonest] : []) {
     const gun = shot.gun;
     const runner = c.player.crew.find(p => p.health > 0 && p.shipId === 'player' && !p.transit && p.travel > 0 && p.destination === shot.room);
@@ -106,7 +148,8 @@ export function isNewAlert(previousKey: string, threats: Threat[]): boolean {
 /** Whole seconds keep the live region from re-announcing ten times a second. */
 const countdown = (t: Threat) => `${Math.max(1, Math.ceil(t.seconds - 1e-6))}s`;
 export function threatText(t: Threat): string {
-  const room = roomOf(t);
+  const room = roomOf(t), many = (t.count ?? 1) > 1, rest = (t.count ?? 1) - (t.crossing ?? 1);
+  if (many || t.stopped || t.mustering) return partyText(t, room, rest);
   switch (t.kind) {
     case 'hook':
       if (t.harpoon) return `⚠ An enemy harpoon holds us at your ${room}. ${t.harpoon.cut === null ? 'Cut the line from the helm, or break its mount' : `Cutting the line: ${Math.max(1, Math.ceil(t.harpoon.cut - 1e-6))}s`}.`;
@@ -120,10 +163,25 @@ export function threatText(t: Threat): string {
       return `⚠ Broadside at your ${room} in ${countdown(t)}. ${t.bracer ? `${t.bracer} is bracing: half the fire and breach risk.` : t.runner ? `${t.runner} is on the way to brace.` : 'Send crew there to brace, or power Sails to dodge.'}`;
   }
 }
+/** Fleet battles: several raiders in one warning, or one who is still mustering or held at the rail (#76). */
+function partyText(t: Threat, room: string, rest: number): string {
+  const n = t.count!, others = n > 1 ? `${t.attacker} and ${n - 1} other${n > 2 ? 's' : ''}` : t.attacker, are = n > 1 ? 'are' : 'is', send = `Send crew to ${room}`;
+  switch (t.kind) {
+    case 'hook': if (t.mustering) return `⚠ ${n > 1 ? `Enemy party of ${n} is` : `${t.attacker} is`} mustering to board at your ${room} · ${n > 1 ? 'first ' : ''}lands in about ${Math.ceil(t.seconds)}s${onward(t)}. ${send}.`;
+      return `⚠ Enemy hook on your ${room} · ${n} boarders, first lands in ${t.seconds.toFixed(1)}s${onward(t)}. ${send}.`;
+    case 'crossing': return `⚠ ${t.crossing} boarder${t.crossing === 1 ? '' : 's'} crossing to your ${room}${rest ? `, ${rest} more to follow` : ''} · ${t.crossing === 1 ? '' : 'first '}lands in ${t.seconds.toFixed(1)}s${onward(t)}. ${send}.`;
+    case 'capturing': return `⚠ ${others} capturing your ${room} · ${t.seconds.toFixed(1)}s left. ${send} now.`;
+    case 'captured': return `⚠ ${room} captured: ${effectOf(t)}. Send crew to defeat ${others}; control returns when no boarder remains.`;
+    default:
+      if (t.passing) return `⚠ ${others} ${are} passing through your ${room}.`;
+      if (t.seconds > 0) return `⚠ ${others} are aboard and reach your ${room}, the first in ${t.seconds.toFixed(1)}s. ${send}.`;
+      return t.stopped ? `⚠ ${others} ${are} fighting in your ${room}${onward(t)}. Keep crew there to stop them.` : `⚠ ${others} are fighting in your ${room}. Keep crew there or it will be captured.`;
+  }
+}
 /** Short label drawn on the canvas: inside a boarded room, or on the tab beside an aimed one. */
 export function threatBadge(t: Threat): string {
   switch (t.kind) {
-    case 'hook': return t.harpoon ? '⚠ HARPOON' : `⚠ HOOK ${t.seconds.toFixed(0)}s`;
+    case 'hook': return t.harpoon ? '⚠ HARPOON' : `⚠ ${t.mustering ? 'PARTY' : 'HOOK'} ${t.seconds.toFixed(0)}s`;
     case 'crossing': return `⚠ BOARDER ${t.seconds.toFixed(0)}s`;
     case 'boarder': return '⚠ BOARDER';
     case 'capturing': return `⚠ CAPTURING ${t.seconds.toFixed(1)}s`;

@@ -88,7 +88,8 @@ export function sweepCues(c: Combat) {
     if (p.health <= 0) b.down.add(p.id); else b.down.delete(p.id);
     const t = p.transit, biting = !!t && !t.retreat && !t.turned && (t.phase === 'attachment' || t.phase === 'crossing');
     // On a fleet hull the hook bites at the rail, wherever the boarder means to go from there.
-    if (biting && !b.hooked.has(p.id)) emitCue(c, { kind: 'hook', ship: t!.destinationShip, room: c[t!.destinationShip].hullClass ? planOf(c[t!.destinationShip]).rail : t!.destinationRoom, who: p.name, faction: p.faction });
+    // Only whoever throws it makes that sound; the rest of a party follows on the same line (#76).
+    if (biting && !b.hooked.has(p.id) && (!c.helm || t!.phase === 'attachment')) emitCue(c, { kind: 'hook', ship: t!.destinationShip, room: c[t!.destinationShip].hullClass ? planOf(c[t!.destinationShip]).rail : t!.destinationRoom, who: p.name, faction: p.faction });
     if (!biting && b.hooked.has(p.id) && p.health > 0 && p.shipId !== p.faction) emitCue(c, { kind: 'land', ship: p.shipId, room: p.room, who: p.name, faction: p.faction });
     if (biting) b.hooked.add(p.id); else b.hooked.delete(p.id);
   }

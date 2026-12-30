@@ -6,6 +6,7 @@ import { beginCues, emitCue, sweepCues } from './cues';
 import type { Job } from './enemy-crew';
 import { AVOID, stand, walkTo } from './movement';
 import { taskOf, type Task } from './duty';
+import { awayNow } from './parties';
 import { batteryRate, incomingShots, stepGuns, type Gun, type Shot } from './gunnery';
 import { stepHarpoons, type Harpoon } from './harpoon';
 import { DODGE, dodgeUnderHelm, escape, helmsman, stepHelm, type HelmState } from './helm';
@@ -24,6 +25,8 @@ export interface Pirate { id: string; faction: Faction; shipId: ShipId; transit:
   backtrack?: number[];
   /** A station the captain gave them for this voyage (#45); absent means their `homeStation`. */
   post?: number;
+  /** Fleet boarders kept at the landing rail by a defender (#76): the room they go on to once the way is clear. */
+  objective?: number;
   /** Enemy pirates aboard their own ship: what they last decided to do (#47). Absent means on duty at their post. */
   job?: Job;
   /** Fleet battles only: how worn out rowing has left them, 0 to 1 (#77). Absent while they are fresh. */
@@ -116,7 +119,7 @@ export function musterPlayer(player: Ship, modifiers: CombatModifiers) {
     if (watches && (p.post === undefined || !validLocation(player, p.post))) p.post = watches[i % watches.length][0];
     if (!validLocation(player, postOf(p))) delete p.post;
     if (!validLocation(player, homeStation(p)) && p.post === undefined) p.post = RECRUIT_STATION;
-    p.room = postOf(p); stand(p); p.shipId = 'player'; p.faction = 'player'; p.transit = null; delete p.fatigue;
+    p.room = postOf(p); stand(p); p.shipId = 'player'; p.faction = 'player'; p.transit = null; delete p.fatigue; delete p.objective;
   });
   if (!legalPower(player.power)) player.power = { ...DEFAULT_POWER };
 }
@@ -352,7 +355,7 @@ function settle(c: Combat) {
   if (c.player.hull <= 0) c.result = 'lose';
   else if (c.enemy.hull <= 0) c.result = 'win';
   else if (c.helm && escape(c)) c.result = 'escaped';
-  if (c.result) { c.paused = true; c.incoming = null; if (c.result === 'win') finalizeBoarding(c); }
+  if (c.result) { c.paused = true; c.incoming = null; if (c.helm) c.helm.away = awayNow(c); if (c.result === 'win') finalizeBoarding(c); }
 }
 export function step(c: Combat, dt: number) {
   if (c.paused || c.result || dt <= 0) return;

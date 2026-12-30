@@ -1,21 +1,22 @@
 /**
  * A fleet battle saved where it stands (#85): both ships, everyone on their way somewhere, each gun's charge and
  * aim, shots in the air and the position of the random sequence. Version 2 adds the gap and both helms (#73), version 3
- * torn canvas, ammunition, deck mounts, harpoon lines, oars and tired rowers (#74, #75, #77). It lives under its own key and never touches a voyage.
+ * torn canvas, ammunition, deck mounts, harpoon lines, oars, tired rowers (#74, #75, #77) and each side's line and party (#76). It lives under its own key and never touches a voyage.
  * The voyage still restarts a battle from its opening (#21, #49).
  *
  * A checkpoint is untrusted text. Everything is checked against the hull's own plan before a battle is built.
  */
 import { AMMO } from './ammo';
-import { allCrew, BOARDING, type BoardingState, type Capture, type Hook, type ShipId, type Transit } from './boarding';
+import { BOARDING, type BoardingState, type Capture, type Hook, type ShipId, type Transit } from './boarding';
 import { CANVAS } from './canvas';
 import { legalPower, seeded, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Room, type Ship } from './combat';
 import { beginCues } from './cues';
 import type { Gun, Shot } from './gunnery';
 import { HARPOON, harpoonLines, type Harpoon } from './harpoon';
-import { BOARD_RANGE, ESCAPE_GAP, FULL_SPEED, HELM_ORDERS, lines, MIN_GAP, type HelmState } from './helm';
+import { BOARD_RANGE, ESCAPE_GAP, FULL_SPEED, HELM_ORDERS, joined, MIN_GAP, type HelmState } from './helm';
 import { STEP_SECONDS } from './movement';
 import { OARS } from './oars';
+import { lineInUse, PARTY, riders, thrower, turnsBack, type Line } from './parties';
 import { fittedPlan, hasSystem, isHullId, isLoadout, isOarFit, planDistance, planOf, type HullPlan, type Loadout, type OarFit } from './plans';
 import { PLAYTEST_CAPACITY } from './roster';
 
@@ -88,9 +89,15 @@ function readPirate(v: unknown, faction: ShipId, plans: Record<ShipId, HullPlan>
   const t = pirate.transit;
   if (t) {
     const { rail } = plan;
+    need(t.phase === 'attachment' || t.phase === 'crossing' || t.remaining === 0, 'bad crossing');
     need(pirate.health > 0 && t.originRoom === plans[t.originShip].rail, 'bad crossing');
     if (t.phase === 'staging') need(destination === rail, 'bad crossing');
     if (t.phase === 'attachment' || t.phase === 'crossing') need(room === rail && pirate.travel === 0, 'bad crossing');
+  }
+  if (p.objective !== undefined) {
+    // Only a boarder kept standing at the landing rail has somewhere to go on to.
+    pirate.objective = space(plan, p.objective, 'bad objective');
+    need(!t && pirate.health > 0 && shipId !== faction && room === plan.rail && pirate.travel === 0 && pirate.objective !== room, 'bad objective');
   }
   if (p.job !== undefined) {
     const job = object(p.job, 'bad job');
@@ -137,15 +144,34 @@ function readShip(v: unknown, side: ShipId, plans: Record<ShipId, HullPlan>): Sh
   if (s.ammo !== undefined) ship.ammo = one(s.ammo, AMMO, 'bad shot');
   return ship;
 }
+function readLine(v: unknown, side: ShipId, crew: Pirate[]): Line {
+  const l = object(v, 'bad line');
+  need(crew.some(p => p.id === l.by && p.faction === side), 'bad line');
+  return { by: l.by as string, age: num(l.age, 0, 1e6, 'bad line'), next: num(l.next, 0, PARTY.spacing, 'bad line') };
+}
+/** A line is there for somebody, a hook in the air has one thrower, and nobody hangs over the water without a reason. */
+function checkLines(c: Combat) {
+  for (const side of SIDES) {
+    const { line } = c.boarding.hooks[side], fixing = c[side].crew.filter(p => p.transit?.phase === 'attachment'), rope = riders(c, side);
+    need(fixing.length <= 1 && rope.length <= PARTY.rope, 'too many on the line');
+    if (fixing.length) need(line && line.by === thrower(c, side)!.id && line.next === 0 && !fixing[0].transit!.retreat && Math.abs(line.age + fixing[0].transit!.remaining - BOARDING.attach) < 1e-6, 'bad line');
+    if (line) need(lineInUse(c, side), 'a line for nobody');
+    else need(rope.every(p => !turnsBack(p.transit!)), 'bad crossing');
+    need(c[side].crew.every(p => !p.transit?.turned || p.transit.remaining <= BOARDING.cross / 2 + 1e-6), 'bad crossing');
+  }
+  need(!joined(c) || c.helm!.gap <= BOARD_RANGE, 'a line across open water');
+}
 function readBoarding(v: unknown, plans: Record<ShipId, HullPlan>, crew: Pirate[]): BoardingState {
   const b = object(v, 'bad boarding'), hooks = object(b.hooks, 'bad boarding'), capture = object(b.capture, 'bad boarding');
-  const owned = (id: unknown, side: ShipId) => { need(crew.some(p => p.id === id && p.faction === side && p.transit), 'bad hook'); return id as string; };
+  const owned = (id: unknown, side: ShipId) => { need(crew.some(p => p.id === id && p.faction === side && p.transit && p.transit.phase !== 'crossing'), 'bad hook'); return id as string; };
   const hook = (side: ShipId): Hook => {
     const h = object(hooks[side], 'bad hook');
-    const queue = list(h.queue, PLAYTEST_CAPACITY, 'bad hook').map(id => owned(id, side)), active = h.active === null ? null : owned(h.active, side);
-    need(new Set([...queue, active]).size === queue.length + 1, 'bad hook');
-    need(crew.every(p => !p.transit || p.faction !== side || (p.transit.phase === 'queued') === (p.id !== active)), 'bad hook');
-    return { active, queue, cooldown: num(h.cooldown, 0, BOARDING.cooldown, 'bad hook') };
+    const queue = list(h.queue, PLAYTEST_CAPACITY, 'bad hook').map(id => owned(id, side)), cooldown = num(h.cooldown, 0, BOARDING.cooldown, 'bad hook');
+    // Everyone with orders is in the queue or on the rope, never both.
+    need(h.active === null && new Set(queue).size === queue.length, 'bad hook');
+    need(crew.every(p => !p.transit || p.faction !== side || (p.transit.phase === 'crossing') !== queue.includes(p.id)), 'bad hook');
+    if (h.lost !== undefined) need(cooldown > 0, 'bad hook');
+    return { active: null, queue, cooldown, ...(h.line === undefined ? {} : { line: readLine(h.line, side, crew) }), ...(h.lost === undefined ? {} : { lost: one(h.lost, ['cut', 'range'] as const, 'bad hook') }) };
   };
   const rooms = (side: ShipId) => {
     const all = list(capture[side], plans[side].rooms, 'bad capture').map((v): Capture => { const x = object(v, 'bad capture'); return { progress: num(x.progress, 0, BOARDING.capture, 'bad capture'), captured: x.captured === true }; });
@@ -163,12 +189,12 @@ function readHelm(v: unknown, crew: Pirate[]): HelmState {
     need(id === null ? order === 'maintain' && steering[s] === false : crew.some(p => p.id === id && p.faction === s) && typeof steering[s] === 'boolean', 'bad helm');
     return { id, order, steering: steering[s] as boolean };
   };
-  need(h.escaped === null && list(h.leftBehind, 0, 'bad helm'), 'bad helm');
+  need(h.escaped === null && list(h.leftBehind, 0, 'bad helm') && list(h.away, 0, 'bad helm'), 'bad helm');
   const player = side('player'), enemy = side('enemy');
   // Full sails and full benches on both ships, and a little for rounding.
   const top = 2 * FULL_SPEED * (1 + OARS.full) + 1e-6;
   return {
-    gap: num(h.gap, MIN_GAP, ESCAPE_GAP, 'bad gap'), trend: num(h.trend, -top - 2 * HARPOON.wind * 3, top, 'bad gap'), escaped: null, leftBehind: [],
+    gap: num(h.gap, MIN_GAP, ESCAPE_GAP, 'bad gap'), trend: num(h.trend, -top - 2 * HARPOON.wind * 3, top, 'bad gap'), escaped: null, leftBehind: [], away: [],
     orders: { player: player.order, enemy: enemy.order }, wheel: { player: player.id, enemy: enemy.id }, steering: { player: player.steering, enemy: enemy.steering },
   };
 }
@@ -208,9 +234,7 @@ export function restoreBattle(raw: string | null): BattleLoad {
       }),
       helm: readHelm(v.helm, crew),
     };
-    const { hooks } = combat.boarding;
-    need(allCrew(combat).every(p => !p.transit || hooks[p.faction].active === p.id || hooks[p.faction].queue.includes(p.id)), 'bad hook');
-    need(!lines(combat).length || combat.helm!.gap <= BOARD_RANGE, 'a line across open water');
+    checkLines(combat);
     // The gap can still open while the iron flies, by a few ship lengths at most.
     need(SIDES.every(side => !harpoonLines(combat, side).length) || combat.helm!.gap <= HARPOON.range + 100, 'a line across open water');
     // A fresh cue log starts from this state, so nothing already seen or heard repeats.
