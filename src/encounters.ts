@@ -124,7 +124,8 @@ function effectText(run: RunState, choice: Choice, unlock: Unlock | null): strin
   if (choice.gold) parts.push(`${signed(choice.gold)} gold`);
   if (choice.hull > 0) {
     const { hull, maxHull } = run.player;
-    parts.push(after <= hull ? 'hull already full' : `${hullGainText(hull, after, maxHull)}${after - hull < choice.hull ? ' (then full)' : ''}`);
+    // Compared with the limit: subtracting hulls again can lose a hair and call an uncapped repair cut short.
+    parts.push(after <= hull ? 'hull already full' : `${hullGainText(hull, after, maxHull)}${hull + choice.hull > maxHull ? ' (then full)' : ''}`);
   } else if (choice.hull < 0) parts.push(`${signed(choice.hull)} hull${after <= 0 ? ' (sinks the Wayward)' : ''}`);
   if (choice.morale) parts.push(...moraleText(run.player.crew, choice.morale));
   if (choice.toll && unlock) parts.push(`${unlock.who} −${choice.toll} health${unlock.helpers.length > 1 ? ' each' : ''}`);

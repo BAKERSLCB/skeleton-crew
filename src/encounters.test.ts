@@ -237,6 +237,18 @@ describe('preview, outcome and journal', () => {
     expect(special(wreck)!.effect).toContain('sinks the Wayward');
     expect(answer(wreck, GUNNER)).toBe(true); expect(wreck.terminalOutcome).toBe('lose');
   });
+  it('says a repair fills the hull only when it does, at any fraction of a hull', () => {
+    const run = facing(WIDOW), effect = (i: number) => encounterAnswers(run).find(a => a.index === i)!.effect;
+    for (const hull of [44.1, 114.56428284309085, 120.63869394040155, 160]) {
+      run.player.hull = hull; expect(effect(0)).toBe('−20 gold · +20 hull · +8 morale · +loyalty');
+    }
+    run.player.hull = 120.63869394040155; expect(effect(MENDER)).toContain('+10 hull · ');
+    run.player.hull = 160.1; expect(effect(0)).toContain('+19.9 hull (then full)');
+    for (let i = 1; i < 1800; i++) {
+      const hull = run.player.hull = i / 10 + i / 7e4; // never a round number
+      expect(effect(0).includes('(then full)'), `at ${hull}`).toBe(hull > 160);
+    }
+  });
   it('the health paid is carried into the next battle', () => {
     const run = facing(BELL, keep('vesper', 'nell')); answer(run, WITCH);
     commitJump(run, passages(run.chart, run.currentNode)[0].to); expect(run.screen).toBe('battle');
