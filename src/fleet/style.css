@@ -37,3 +37,7 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 @container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px } }
 
 #duties { list-style:none; margin:10px 0; padding:0; display:flex; flex-wrap:wrap; gap:6px 18px } #duties strong { margin-right:4px }
+#notice { white-space:pre-line }
+#tools input,#tools select { min-height:44px; min-width:0; border:1px solid var(--edge); border-radius:7px; background:var(--panel); color:var(--paper); font:650 14px system-ui; padding:0 9px }
+#tools input { width:120px; font-size:16px }
+#tools button.primary { background:var(--gold); color:#0b1423 }

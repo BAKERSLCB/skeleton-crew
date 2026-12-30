@@ -75,14 +75,32 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await tap(`[data-deck="${rows - 1}"]`);
   const visible = await page.evaluate(() => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)));
   const goal = visible.filter(n => n >= cols * (rows - 1)).at(0);
-  await touch(bay(0, goal));
+  await touch(bay(0, goal)); assert.match(await text('#notice'), /helm · Tap again/); await touch(bay(0, goal));
   assert.match(await text('#duty'), /→ .+ \d+s/);
   assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, goal);
   await tap('#post'); await tap('#recall'); assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, 0);
   // A space can become someone's own post, and all hands go back to it.
-  await touch(bay(0, goal)); await tap('#post'); await tap('#keep');
+  await touch(bay(0, goal)); await touch(bay(0, goal)); await tap('#post'); await tap('#keep');
   assert.equal((await state()).player.crew.find(p => p.id === 'kit').post, goal);
   await tap('#clear'); await tap('#posts'); assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, goal);
+
+  // Several people take one order. Leaving the wheel needs a second tap, and only one person can hold it.
+  await tap('#crew'); await tap('#several');
+  if (crew > 6) { await page.fill('#find', 'nel'); assert.equal(await page.locator('[data-mate]').count(), 1); await page.fill('#find', ''); }
+  await page.selectOption('#where', '0'); await settled(); await tap('#shown');
+  const group = (await state()).player.crew.filter(p => p.room < cols).map(p => p.id);
+  assert.equal(await page.locator('[data-mate][aria-pressed="true"]').count(), group.length);
+  await snap('group'); await tap('#use'); await check();
+  await tap(`[data-deck="${rows - 1}"]`);
+  const crewAt = async () => (await state()).player.crew.filter(p => group.includes(p.id)).map(p => p.destination);
+  const spot = await page.evaluate(() => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)).at(-1)), held = await crewAt();
+  await touch(bay(0, spot));
+  if (held.includes(0)) { assert.match(await text('#notice'), /helm · Tap again/); assert.deepEqual(await crewAt(), held); await touch(bay(0, spot)); }
+  assert((await crewAt()).every(n => n === spot), 'Someone was left out'); await snap('sent');
+  await tap('[data-deck="0"]');
+  for (let i = 0; i < 4 && !await page.isVisible(bay(0, 0)); i++) { const sea = await page.locator('#sea').boundingBox(); await drag([sea.x + 200, sea.y + 90], [sea.x + 440, sea.y + 90], 30); }
+  await touch(bay(0, 0)); assert.equal((await crewAt()).filter(n => n === 0).length, 1, 'Two at the wheel');
+  await tap('#post'); await tap('#recall'); await tap('#clear');
 
   // A drag that starts and ends over rooms never aims. A tap does, once.
   await tap('#aim'); await selected('#enemy');
