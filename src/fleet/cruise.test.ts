@@ -374,12 +374,27 @@ describe('to sea and back (#71)', () => {
     // Fittings are for the engine to keep.
     const plain = (b: Combat) => { const v = JSON.parse(snapshotBattle(b)!); delete v.player.mounts; delete v.player.oars; return v; };
     expect(plain(copy)).toEqual(plain(c));
-    expect(c.ledger!.boarded.size).toBeGreaterThan(0);
+    expect(c.ledger!.boarded.size).toBeGreaterThan(0); expect(c.ledger!.away.size).toBeGreaterThan(0);
     expect(copy.ledger).toEqual(c.ledger);
     fight(c); fight(copy);
     settle(cruise, c); settle(later, copy);
     expect(cruise.leg).toBe(2);
     expect(text(later)).toBe(text(cruise));
+  });
+  it('goes on with a fight saved before the ledger knew who was aboard the enemy, or what they held (#33)', () => {
+    const cruise = createCruise(1, 'brigantine'); setSail(cruise);
+    const c = toBattle(cruise)!, rook = c.player.crew.find(p => p.id === 'rook')!, far = c.enemy.rooms.length - 1;
+    for (let i = 0; i < 50; i++) advance(c);
+    // Rook holds the last of her rooms: a fleet ship can have more than six.
+    rook.shipId = 'enemy'; rook.room = rook.destination = far; c.boarding.capture.enemy[far].captured = true; for (const p of c.enemy.crew) p.health = 0;
+    advance(c); c.paused = true;
+    const raw = JSON.parse(snapshotBattle(c)!), again = (ledger: object) => resumeBattle(reload(cruise), JSON.stringify({ ...raw, ledger }))!;
+    expect(raw.ledger).toMatchObject({ held: [['rook', far]], away: ['rook'] }); expect(far).toBeGreaterThan(5);
+    expect(again(raw.ledger).ledger).toEqual(c.ledger);
+    const { held: _, away: __, ...older } = raw.ledger, copy = again(older);
+    expect(copy.elapsed).toBe(c.elapsed); expect(copy.ledger).toEqual({ ...c.ledger, held: new Map(), away: new Set() });
+    advance(copy); expect([...copy.ledger!.away]).toEqual(['rook']);
+    for (const bad of [{ held: [['rook', far + 1]] }, { held: [['rook', 1.5]] }, { held: [['nobody', 1]] }, { away: ['nobody'] }, { away: 'rook' }]) expect(again({ ...raw.ledger, ...bad }).elapsed, JSON.stringify(bad)).toBe(0);
   });
   it('starts the fight again when the checkpoint is of another battle, or is no checkpoint', () => {
     const cruise = createCruise(6, 'brigantine'), other = createCruise(7, 'brigantine');

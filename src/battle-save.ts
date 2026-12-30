@@ -258,7 +258,7 @@ export function restoreBattle(raw: string | null): BattleLoad {
     // A battle in a cruise says which one it is, and carries its ledger with it (#71).
     need((v.battleId === undefined) === (v.ledger === undefined), 'bad battle id');
     if (v.battleId !== undefined) {
-      const ledger = readLedger(v.ledger, sailed, player.maxHull);
+      const ledger = readLedger(v.ledger, sailed, player.maxHull, planOf(enemy).spaces.length);
       need(typeof v.battleId === 'string' && /^[\w:.-]{1,64}$/.test(v.battleId) && ledger, 'bad battle id');
       combat.battleId = v.battleId; combat.ledger = ledger;
     }

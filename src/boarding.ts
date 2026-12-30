@@ -176,7 +176,7 @@ export function melee(c: Combat, dt: number) {
     if (!conscious(p) || !stationary(p) || (isBound(p) && !c.revolt)) continue;
     const target = occupants(c, p.shipId, p.room).filter(q => conscious(q) && foes(c, p, q)).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)[0];
     if (!target) continue;
-    const amount = BOARDING.melee * (p.morale < 35 ? .6 : 1) * dt;
+    const amount = BOARDING.melee * (p.morale < 35 ? .6 : 1) * (p.faction === 'player' && p.shipId === 'enemy' ? c.modifiers.boarderMelee ?? 1 : 1) * dt;
     if (target.faction === p.faction) blows.push({ by: p, on: target, amount }); else damage.set(target, (damage.get(target) ?? 0) + amount);
   }
   if (blows.length) comeToBlows(c, blows);

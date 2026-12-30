@@ -16,7 +16,7 @@
 .chart-r2 .sea-node.here{border:3px double #f1d697}
 .chart-r2 .sea-node:is(.safe,.danger,.fatal){border-width:2px}
 .chart-r2 .sea-node.danger{border-color:#e9b872}
-.chart-r2 .sea-node.danger small{color:#f3c98b}
+.chart-r2 .sea-node:is(.danger,.rough) small{color:#f3c98b}
 .chart-r2 .sea-node.fatal{border-color:#ef9179;border-style:dashed}
 .chart-r2 .sea-node.fatal small{color:#ffb09c;font-weight:700}
 .chart-r2 .sea-node.ahead{border-color:#4f7668}
@@ -31,3 +31,20 @@
 @media(max-height:470px) and (orientation:landscape){.chart-r2{padding-top:0}.chart-r2 .status-strip{font-size:12px}.chart-r2 .status-strip small{font-size:11px}}
 
 @media(max-height:380px) and (orientation:landscape){.chart-r2 .chart-details{font-size:12px;line-height:1.35}}
+
+/* ---- what a stop pays (#23) and the last shipwright (#26) ---- */
+.chart-r2 .stop-pays{color:#f0dba5;font-weight:400;margin-left:6px}
+.chart-r2 .stop-offers{color:#f0dba5}
+.chart-r2 .stop-offers i{color:#d7e0c7;margin:0 5px}
+.chart-r2 .chart-details>div{flex:1;min-width:0}
+.chart-r2 .chart-details .secondary{padding:0 14px}
+@media(max-height:470px) and (orientation:landscape){.chart-r2 .chart-details{line-height:1.25}.chart-r2 .chart-details>.pays{margin-top:-4px}
+/* Where a stop pays something, a low screen has no line to spare for how the enemy looks. */
+.chart-r2 .pays .enemy-looks{display:none}.chart-r2 .pays .enemy-preview{vertical-align:middle}}
+@media(max-height:380px) and (orientation:landscape){.chart-r2{padding-bottom:max(2px,env(safe-area-inset-bottom))}.chart-r2 .chart-details button{max-width:150px}}
+@media(max-height:470px) and (orientation:landscape){
+/* The map's key needs 375px clear of the home indicator. A phone with less does without it, as every lower window does. */
+.chart-r2 .chart-nav{height:clamp(0px,calc((100dvh - env(safe-area-inset-bottom) - 374px)*99),44px);overflow:hidden}}
+/* Between a mutiny warning and the home indicator, five lines only just fit. */
+@media(max-height:340px) and (orientation:landscape){.chart-r2 .chart-details{padding-top:0;line-height:1.18}.chart-r2 .chart-details>.pays{margin-top:0}.chart-r2 .mutiny-risk{margin-top:0}}
+@media(max-height:334px) and (orientation:landscape){.chart-r2 .chart-details{line-height:1.1}}

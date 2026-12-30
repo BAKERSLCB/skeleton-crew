@@ -58,9 +58,10 @@ describe('crew stations at the start of each battle (#13)', () => {
     { roster: 3, optional: true }, { roster: 3, optional: false },
     { roster: 5, optional: true }, { roster: 5, optional: false },
   ])('after a real first win, the next fight and the boss open at stations (roster $roster, optional battle $optional)', ({ roster, optional }) => {
-    // Seed 7: Drowned Bell at depth 1, the port links to the depth-4 Black Fin.
-    const run = createRun(7), rng = seeded(7);
-    sail(run, passages(run.chart, run.currentNode)[0].to); resolveEncounter(run);
+    // Seed 7, with the Drowned Bell put at depth 1: the port links to the depth-4 Black Fin.
+    const run = createRun(7), rng = seeded(7), first = passages(run.chart, run.currentNode)[0].to;
+    nodeAt(run.chart, first)!.encounterId = 'drowned-bell'; // its gold hires both recruits
+    sail(run, first); resolveEncounter(run);
     sail(run, passages(run.chart, run.currentNode)[0].to); expect(run.screen).toBe('battle');
     winFight(run, rng);
     // The rescue moved everyone to Cargo hold and recovered them exactly once.
