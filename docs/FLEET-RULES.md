@@ -35,10 +35,12 @@ A space has a condition when the ship holds a room for it (`ship.rooms[id]`). Ev
 - Breaches open only on the lowest deck.
 - The hurt recover in the infirmary, or in the first bunk room on a hull without one.
 - Nobody aboard a fleet hull mends a room without standing in it. The voyage raider still does.
+- A raider sent to mend a station finishes it before anyone works it again. On a hull without pumps they also go and bail.
+- Resting in the sick bay only heals once the room itself needs nothing.
 
 ## Boarding
 
-Boarders walk to their own rail, cross, land on the other ship's rail and walk to their target. Recalled, they return the same way and go back to their post.
+Boarders walk to their own rail, cross, land on the other ship's rail and walk to their target. Recalled, they return the same way and go back to their post. Warnings name the rail where a boarder lands and the space they are making for.
 
 ## Checkpoints
 

@@ -5,11 +5,12 @@
  */
 import { engaged, stationary } from './boarding';
 import { healingRate, stationWorker, type Combat, type Pirate } from './combat';
+import { UPKEEP } from './enemy-crew';
 import { hasSystem } from './plans';
 
 export type Task = 'fire' | 'breach' | 'bail' | 'repair' | 'work' | 'heal' | 'idle';
 /** Below `broken` the machinery needs mending before anyone can use it. */
-export const DUTY = { broken: 50, puddle: .05 } as const;
+export const DUTY = { broken: 50, puddle: UPKEEP.puddle } as const;
 
 /** Null while they cannot work: walking, crossing, fighting, down or on the other ship. */
 export function taskOf(c: Combat, p: Pirate, fighting?: Set<Pirate>): Task | null {
@@ -18,7 +19,9 @@ export function taskOf(c: Combat, p: Pirate, fighting?: Set<Pirate>): Task | nul
   if (r.fire > 0) return 'fire';
   if (r.breach > 0) return 'breach';
   if (r.water > DUTY.puddle && !hasSystem(ship, 'pumps')) return 'bail';
-  if (r.health < DUTY.broken) return 'repair';
+  // A raider told to mend a station finishes the job before anyone works it again, so the job can end.
+  const mending = p.faction === 'enemy' && p.job?.kind === 'repair' && p.job.room === p.room && r.health < UPKEEP.mended;
+  if (r.health < DUTY.broken || mending) return 'repair';
   if (stationWorker(c, p.shipId, p.room) === p) return 'work';
   if (r.health < 100) return 'repair';
   return healingRate(c, p, fighting) > 0 ? 'heal' : 'idle';

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { queueBoard, queueRetreat, moveCrewById } from './boarding';
 import { BATTLE_KEY, restoreBattle, snapshotBattle } from './battle-save';
-import { playerThreats, threatText } from './threats';
+import { playerThreats, threatBadge, threatText } from './threats';
 import { allocate, healingRate, incomingBroadside, seeded, stationWorker, step, systemOutput, type Combat } from './combat';
+import { createCommandUI, makePost } from './commands';
 import { cuesSince } from './cues';
 import { operator, taskOf } from './duty';
 import { createFleetCombat, makeFleetShip, rivalHull } from './fleet-battle';
@@ -19,7 +20,7 @@ const who = (c: Combat, id: string) => [...c.player.crew, ...c.enemy.crew].find(
 const state = (c: Combat) => JSON.stringify({ ...c, rng: c.rng.state!() });
 
 /** One repeatable encounter that fits every hull: man the wheel, walk the longest route, fire, then board from the rail. */
-function encounter(hull: HullId, between: () => void = () => {}) {
+function encounter(hull: HullId, between: () => void = () => {}, reached = new Set<string>()) {
   const c = fight(hull), plan = planOf(c.player), far = plan.rows.at(-1)![0];
   for (let tick = 0; tick < 900 && !c.result; tick++) {
     if (tick === 5) moveCrewById(c, 'kit', 'player', plan.rail);
@@ -30,6 +31,10 @@ function encounter(hull: HullId, between: () => void = () => {}) {
     if (tick === 600) queueRetreat(c, 'nell');
     between();
     step(c, .1);
+    const kit = who(c, 'kit'), nell = who(c, 'nell');
+    if (kit.room === plan.rail) reached.add('rail');
+    if (kit.room === far) reached.add('far end');
+    if (nell.shipId === 'enemy') reached.add('aboard');
   }
   return c;
 }
@@ -52,10 +57,11 @@ describe.each(HULL_IDS)('%s through the shared rules (#85)', hull => {
     const camera = new Camera([fleet.find(v => v.id === hull)!, fleet.find(v => v.id === rivalHull(hull))!], 540);
     camera.resize(844, 284);
     let n = 0;
-    const still = encounter(hull), moving = encounter(hull, () => { n++; if (n % 7 === 0) camera.focus(n % 2 ? 1 : 0, n % 3, false); else camera.pan(n % 40 - 20, 3); camera.step(n % 2 ? 1 : -1, false); });
+    const reached = new Set<string>(), still = encounter(hull, undefined, reached), moving = encounter(hull, () => { n++; if (n % 7 === 0) camera.focus(n % 2 ? 1 : 0, n % 3, false); else camera.pan(n % 40 - 20, 3); camera.step(n % 2 ? 1 : -1, false); });
     expect(state(moving)).toBe(state(still));
     const cues = cuesSince(still, 0).map(q => q.kind);
     expect(still.enemy.hull).toBeLessThan(still.enemy.maxHull);
+    expect(reached).toEqual(new Set(['rail', 'far end', 'aboard']));
     expect(cues).toContain('cannon');
   });
   it('sends a boarder over the rail, down through the enemy decks and home again', () => {
@@ -153,6 +159,78 @@ describe('repeated stations on Crownfall', () => {
   });
 });
 
+describe('review regressions', () => {
+  it('two aimed guns each damage only the room they were given', () => {
+    const c = calm(fight('galleon', 'galleon'));
+    c.enemy.power.sails = c.enemy.power.ward = c.enemy.ward = 0;
+    for (const p of c.enemy.crew) p.health = 0;
+    for (const p of c.player.crew) if (p.id !== 'rook' && p.id !== 'recruit-bo') p.health = 0;
+    moveCrewById(c, 'recruit-bo', 'player', 11);
+    aimGun(c, 9, 11); aimGun(c, 11, 9);
+    for (let i = 0; i < 900 && new Set(cuesSince(c, 0).filter(q => q.kind === 'impact').map(q => q.room)).size < 2; i++) step(c, .1);
+    expect(c.enemy.rooms[9].health).toBeLessThan(100);
+    expect(c.enemy.rooms[11].health).toBeLessThan(100);
+    expect(c.enemy.rooms[12].health).toBe(100);
+  });
+  it('a raider mends the rail, goes back to keeping it and the raids resume', () => {
+    const c = fight('brigantine');
+    c.player.power.cannons = c.enemy.power.cannons = 0;
+    c.enemy.rooms[planOf(c.enemy).rail].health = 30;
+    let raided = false;
+    for (let i = 0; i < 1200 && !raided; i++) { step(c, .1); raided = c.enemy.crew.some(p => p.transit?.phase === 'crossing'); }
+    expect(c.enemy.rooms[planOf(c.enemy).rail].health).toBeGreaterThanOrEqual(90);
+    expect(raided).toBe(true);
+  });
+  it('an enemy without pumps sends someone to bail', () => {
+    const c = calm(fight('brigantine', 'sloop'));
+    c.player.power.cannons = 0; c.boarding.aiEnabled = true; c.boarding.hooks.enemy.cooldown = 1e6;
+    c.enemy.rooms[3].water = .8;
+    run(c, 60);
+    expect(c.enemy.rooms[3].water).toBeLessThan(.06);
+    expect(c.enemy.crew.every(p => p.room === p.post)).toBe(true);
+  });
+  it('mending in the sick bay comes before resting there', () => {
+    const c = calm(fight('frigate')), p = who(c, 'kit'), { sickBay } = planOf(c.player);
+    c.player.power.cannons = 0;
+    p.room = p.destination = sickBay; p.health = 40; c.player.rooms[sickBay].health = 40;
+    run(c, 5);
+    expect(c.player.rooms[sickBay].health).toBeGreaterThan(50);
+    expect(p.health).toBeLessThan(43);
+  });
+  it('warns where a boarder lands, then where they are heading', () => {
+    const c = fight('galleon');
+    c.enemy.power.cannons = c.player.power.cannons = 0;
+    const said = new Set<string>();
+    for (let i = 0; i < 120; i++) { step(c, .1); for (const t of playerThreats(c)) if (t.kind !== 'aimed') said.add(threatText(t).replace(/[\d.]+s/g, 'Ns')); }
+    const text = [...said].join('\n');
+    expect(text).toContain('Enemy hook on your Harpoon · boarder lands in Ns, heading for');
+    expect(text).toMatch(/is aboard and reaches your Deck gun \d in Ns/);
+    expect(text).not.toContain('passing');
+  });
+  it('names the one ward that is lost when there are two', () => {
+    const c = calm(fight('galleon')), raider = c.enemy.crew.find(p => p.id === 'enemy-1')!;
+    c.player.crew.forEach(p => { if (p.room === 13) moveCrewById(c, p.id, 'player', 0); });
+    raider.shipId = 'player'; raider.room = raider.destination = 13; raider.travel = 0;
+    run(c, 6);
+    const lost = playerThreats(c).find(t => t.kind === 'captured')!;
+    expect(threatText(lost)).toContain('Ward 1 captured: this ward stops recharging');
+    expect(threatBadge(lost)).toBe('CAPTURED · WARD 1 OFF');
+  });
+  it('keeps a chosen post through a checkpoint, even one that matches the voyage', () => {
+    const c = fight('galleon'), ui = createCommandUI();
+    moveCrewById(c, 'kit', 'player', 1); who(c, 'kit').post = 1;
+    moveCrewById(c, 'rook', 'player', 0); ui.selectedId = 'rook';
+    makePost(c, ui);
+    expect(who(c, 'rook').post).toBe(0);
+    expect(restoreBattle(snapshotBattle(c)).status).toBe('ok');
+  });
+  it('restores after any number of orders given while paused', () => {
+    const c = fight('galleon'); c.paused = true;
+    for (let i = 0; i < 6; i++) for (const p of c.player.crew) queueBoard(c, p.id, 9);
+    expect(restoreBattle(snapshotBattle(c)).status).toBe('ok');
+  });
+});
+
 describe('what each hull changes', () => {
   it('bails by hand where there are no pumps', () => {
     const c = calm(fight('sloop')), p = who(c, 'rook');
@@ -191,6 +269,8 @@ describe('battle checkpoints', () => {
     ['a jump in a route', v => { Object.assign(v.player.crew[0], { room: 0, destination: 27, travel: 3, route: [27] }); }],
     ['a stowaway', v => { v.player.crew.push(v.player.crew[0]); }], ['a missing gun', v => { v.player.guns.pop(); }],
     ['impossible power', v => { v.player.power.cannons = 7; }], ['a hook nobody holds', v => { v.boarding.hooks.player.queue = ['kit']; }],
+    ['a leap in one tick', v => { Object.assign(v.player.crew[4], { room: 0, destination: 27, travel: .1, transit: null, route: [1, 2, 3, 4, 5, 6, 13, 20, 27] }); delete v.player.crew[4].backtrack; }],
+    ['a crossing by the unconscious', v => { Object.assign(v.player.crew[4], { health: 0, transit: { originShip: 'player', originRoom: 6, destinationShip: 'enemy', destinationRoom: 0, phase: 'crossing', remaining: 1, retreat: false } }); v.boarding.hooks.player.active = v.player.crew[4].id; }],
     ['a shot at nothing', v => { v.shots = [{ side: 'enemy', gun: 0, room: 99, damage: 8, roomMultiplier: 2, left: .5, flight: .9 }]; }],
     ['a sunken ship', v => { v.enemy.hull = 0; }], ['a bad number', v => { v.elapsed = null; }],
   ])('refuses %s', (_, spoil) => {
