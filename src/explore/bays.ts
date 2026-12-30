@@ -14,10 +14,11 @@ import { FEET as feet, H, LADDER_X, W, type Bay, type Kind, type Vessel } from '
 
 /**
  * `live` leaves out everything `drawBehind` and `drawFront` draw each frame.
- * `landmarks` adds a number and a keepsake to every repeated room.
+ * `landmarks` adds a number and a keepsake to every repeated room. `hands` leaves out the mallet of a
+ * repair, for a page that puts it in the worker's hand.
  * `look` says what is fitted. Without it every room keeps the fitting on the plan.
  */
-export interface BayOptions { live?: boolean; landmarks?: boolean; look?: Look }
+export interface BayOptions { live?: boolean; landmarks?: boolean; look?: Look; hands?: boolean }
 
 // Contact points of the fittings, local to a bay. The anchors read these.
 export const FITTING_X = 262;

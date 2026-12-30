@@ -75,7 +75,7 @@ type Told = [ok: boolean, note: string];
 function walk(c: Combat, p: Pirate, space: number, order: 'move' | 'post' | 'recall', ship: ShipId = 'player'): Told {
   const who = labelOf(c, p), t = p.transit, stays = `${who} ${goesOn(c, p)}`, place = placeName(c, ship, space), save = order === 'post' && postOf(p) !== space;
   if (!validLocation(c[ship], space)) return [false, `${stays}: there is no such place.`];
-  if (p.shipId !== ship) return [false, t ? `${stays}${ship === 'player' ? '' : ' and has not crossed yet'}.` : ship === 'player' ? `${who} is away on the enemy ship. Use Retreat to bring them home.` : `${who} is still aboard your ship. Use Board to send them over.`];
+  if (p.shipId !== ship) return [false, t ? `${stays}${ship === 'player' ? '' : ' and has not crossed yet'}.` : ship === 'player' ? `${who} is away on the enemy ship. Use Come home to bring them back.` : `${who} is still aboard your ship. Use Board to send them over.`];
   const fighting = engaged(c, p) && stationary(p);
   if (order === 'recall') {
     // As All hands does (#45): it breaks up no fight and no boarding party. A plain move still can.
@@ -96,7 +96,7 @@ function walk(c: Combat, p: Pirate, space: number, order: 'move' | 'post' | 'rec
     return [true, `${who} stays in ${place}, now their post.`];
   }
   const holder = ship === 'player' && !coming ? wheelTaken(c, p, space, order === 'recall') : null;
-  if (holder) return [false, `${stays}: ${labelOf(c, holder)} ${holder.travel > 0 ? 'is on the way to' : 'has'} the wheel, and only one can hold it.${t ? ' Use Retreat to call off the boarding.' : ''}`];
+  if (holder) return [false, `${stays}: ${labelOf(c, holder)} ${holder.travel > 0 ? 'is on the way to' : 'has'} the wheel, and only one can hold it.${t ? ' Use Call off to stop the boarding.' : ''}`];
   const there = ship === 'player' ? boundFor(c, space).filter(q => q !== p) : [];
   const leaving = t ? t.retreat ? 'gives up the way home and ' : 'calls off the boarding and ' : fighting && p.room !== space ? `leaves the fight in ${placeName(c, ship, p.room)} and ` : '';
   const result = moveCrewById(c, p.id, ship, space);
