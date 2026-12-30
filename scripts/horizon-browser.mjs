@@ -1,9 +1,10 @@
-// Run with an installed Playwright or PLAYWRIGHT_CORE. See docs/HORIZON.md.
+// Run with an installed Playwright or PLAYWRIGHT_CORE. BROWSERS=chromium plays in one engine only. See docs/HORIZON.md.
 import assert from 'node:assert/strict';
-const { webkit, chromium } = await import(process.env.PLAYWRIGHT_CORE || 'playwright');
+const playwright = await import(process.env.PLAYWRIGHT_CORE || 'playwright');
+const engines = (process.env.BROWSERS || 'webkit,chromium').split(',').map(name => playwright[name]);
 const url = new URL(process.argv[2] || 'http://127.0.0.1:5173/skeleton-crew/horizon.html');
 const ships = [['sloop',3,2,4],['brigantine',4,3,6],['frigate',5,4,10],['galleon',7,4,14]];
-for (const engine of [webkit, chromium]) {
+for (const engine of engines) {
   const browser = await engine.launch();
   try {
     const errors = [];

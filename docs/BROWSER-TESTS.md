@@ -1,0 +1,67 @@
+# Playing the built voyage in a browser
+
+`npm run test:browser` serves `dist/` at `/skeleton-crew/`, opens it in Chromium and WebKit, and plays it through the real interface. It fails on a control a captain cannot reach, a wrong balance or warning, any 4xx response, any request outside the Pages path, and any page or console error.
+
+```sh
+npm ci
+npx playwright install chromium webkit   # once; the version is pinned in package.json
+npm run build
+npm run test:browser
+npm run test:browser -- fog-defeat       # only the scenarios whose name contains this
+```
+
+An engine that is not installed is skipped, unless you ask for it by name.
+
+| Variable | Use |
+| --- | --- |
+| `BROWSERS` | Engines to play in, such as `chromium` or `chromium,webkit`. A missing one is then an error. |
+| `WORKERS` | Scenarios at once, 3 by default. Each has its own browser context and storage. |
+| `CAPTURES` | Directory for a screenshot of every screen. |
+| `VERBOSE=1` | Prints the passages and orders each scenario gave. |
+| `DIST`, `PORT` | Another build to serve, or a fixed port. |
+| `PLAYWRIGHT_CORE` | An external Playwright entry module. |
+
+## Scenarios
+
+The seed fixes the chart and every battle's dice. The passages and orders matter as much, so they are listed here and in the script.
+
+| Name | Screens | Seed and route | What it proves |
+| --- | --- | --- | --- |
+| `victory` | 667×320, 844×390, 1440×900 | 22: `sea-1-0` drowned gold, `sea-2-0`, `sea-3-0` port, `sea-4-0`, `sea-5-0` drowned gold, Sovereign | Aim, power, boarding, retreat and All hands. Two recruits bought, with a reload between them. A reload mid-battle returns to the same opening. Three wins with a crew of five. Restart leaves nothing behind. |
+| `fog-defeat` | 667×320, 1440×900 | 2: `sea-1-2` haunted reef, `sea-2-2` in the fog, `sea-3-1` | The first contact costs 30 hull and can be survived. The warning outlives a reload. The second contact ends the voyage. Restart. |
+| `sunk` | 844×390 | 22: `sea-1-1` pay the dead, `sea-2-1` with guns, ward and sails unpowered | Losing a battle on its own ticks. The title offers no finished voyage. |
+| `interrupted` | 667×320, 844×390 | 22: `sea-1-1` drowned gold, `sea-2-1` | Pause, a turn to portrait mid-battle and another over a dialog, on the ordinary browser clock. |
+| `keyboard` | 1440×900 | 22: `sea-1-1` pay the dead, `sea-2-1` | No mouse at all. Dialogs trap focus and return it. Escape cannot skip the captain's decision. |
+
+Purses, hulls and warnings are asserted at each step. When a rule changes, expect a route to need another look: run with `VERBOSE=1` and `CAPTURES`, then update the route here and in the script.
+
+## What the test controls
+
+Two scripts run in the page before the game loads. Neither exists in the game, and there is no test switch in the production build.
+
+- **Seed.** A new voyage draws one 32-bit number from `crypto.getRandomValues`. The test supplies that number and leaves every other call alone.
+- **Clock.** `requestAnimationFrame` callbacks still run and draw, but their timestamp stands still. The test then plays queued frames 200 ms apart, two ordinary combat ticks each and within the game's own frame limit. A three-minute battle takes a few seconds and plays the same on any machine. `interrupted` does not use this.
+
+The test reads the saved voyage to check it. It never writes to the save, the purse or the battle.
+
+## When it fails
+
+`work/browser-failures/<engine>-<scenario>-<size>/` holds:
+
+- `failure.json`: engine, seeds, viewport, every passage and order so far, and the error.
+- `screen.png`: the screen at that moment.
+- `trace.zip`: open it with `npx playwright show-trace <file>`.
+
+GitHub Actions attaches the same folder to the run as `browser-failures-<engine>`.
+
+## In GitHub Actions
+
+`.github/workflows/browser.yml` builds, plays the voyage and then runs `scripts/horizon-browser.mjs` against the landscape duel in `work/ink-preview`. Pull requests call it with Chromium and WebKit. The Pages deployment calls it with Chromium and publishes only if it passes.
+
+WebKit is not blocking yet, because the voyage script has only been proven in Chromium. Once it has passed there a few times, delete `continue-on-error` from the workflow.
+
+This does not replace a phone. Playwright's WebKit is not iPhone Safari, and an ordinary real-time playthrough still belongs in the device pass.
+
+## Checking the check
+
+To see it catch a hidden control, add `#pause.resume{display:none}` to `src/polish.css`, build and run: every scenario stops at `#pause`. For a broken asset, rename `ferryman-*.webp` in `dist/assets/`: `fog-defeat` reports the 404. Undo the change and build again afterwards.

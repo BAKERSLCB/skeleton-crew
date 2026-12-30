@@ -50,9 +50,12 @@ npm run dev
 npm test
 npm run build
 npm run preview
+npm run test:browser
 ```
 
 `npm run build` type-checks TypeScript and creates static files in `dist/`. Vite’s base is `/skeleton-crew/`, including production asset URLs. Serve the build over HTTP rather than opening `index.html` as a file. No environment variables are needed.
+
+`npm run test:browser` plays that build in a real browser: wins, defeats, purchases, boarding, reloads, rotation and keyboard use, at two phone sizes and on a desktop. Install the browsers once with `npx playwright install chromium webkit`. The [browser test guide](docs/BROWSER-TESTS.md) lists the seeds, routes, clock control and failure files.
 
 The ship cutaways, room interiors, crew sprites, portraits and ferryman illustration come from two original paintings. For the source images, sprite dimensions and texture preparation command, see the [Hollow Sea artwork guide](art/README.md).
 
@@ -62,8 +65,8 @@ Combat lives in `src/combat.ts`, independent of canvas/DOM, with boarding in `sr
 
 In the repository’s **Settings → Pages → Build and deployment → Source**, choose **GitHub Actions**. Merge the pull request into `main`.
 
-- `.github/workflows/ci.yml` runs `npm ci`, tests and production build on pull requests and non-main pushes.
-- `.github/workflows/pages.yml` runs tests/build on every push to `main` (or manual dispatch), uploads `dist`, and deploys using GitHub’s Pages Actions and OIDC. No deployment secrets are needed.
+- `.github/workflows/ci.yml` runs `npm ci`, tests and production build on pull requests and non-main pushes, then plays the build in Chromium and WebKit through `.github/workflows/browser.yml`.
+- `.github/workflows/pages.yml` runs tests/build on every push to `main` (or manual dispatch), plays the build in Chromium, uploads `dist`, and deploys using GitHub’s Pages Actions and OIDC. No deployment secrets are needed.
 - The workflow uses a `github-pages` environment and serialized deployments. Check its deployment URL and job status in Actions after merging.
 
 The battle and Widow’s Passage layouts have been exercised in phone-sized WebKit and Chromium viewports. A physical iPhone Safari playthrough is still needed to verify the browser toolbar and safe-area behavior on a device.
