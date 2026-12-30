@@ -6,9 +6,9 @@ This is the Black Fin fight on the game's real combat engine, with the four hull
 
 ## Voyage or single fight
 
-The first visit asks for a ship and one of two games. **Voyage** is six fights on one ship, starting with four hands, with a harbour before each. **Single fight** is one battle with a full crew. Each keeps its own save, and the ship menu goes back to either.
+The first visit asks for a ship and one of two games. **Voyage** is six fights on one ship, starting with four hands, with a harbour before each. **Single fight** is one battle with a full crew. Each keeps its own save, and the ship menu goes back to either. The highlighted ship is the one still sailing: a tap on her carries on. Any other ship, or **New voyage** and **New fight**, asks before it ends what is going. Leaving before choosing anything saves nothing, so the menu opens again next time.
 
-In harbour the ship lies on the left with her damage, fittings and crew as they are. On the right is what this place offers. Tap a person or a fitting to see what they cost, what they rule out and what they are good at. Timber and room repairs are paid for with one tap. **Fittings** moves guns, harpoons and benches about for nothing. **Set sail** starts the next fight. [Fleet cruise](FLEET-CRUISE.md) has the rules.
+In harbour the ship lies on the left with her damage, fittings and crew as they are. On the right is what this place offers. Tap a person or a fitting to see what they cost, what they rule out and what they are good at. Timber and room repairs are paid for with one tap. **Fittings** moves guns, harpoons and benches about for nothing. The bottom left names the next Black Fin and what is not ready for her; tap it to read all of it. **Set sail** starts the next fight. [Fleet cruise](FLEET-CRUISE.md) has the rules.
 
 ## Play
 
@@ -35,7 +35,9 @@ Torn and lost canvas follows the health of the rigging that works it. Oars move 
 
 ## Save
 
-Pausing, or leaving the page, saves the battle. A single fight and the fight of a voyage have a key each, and the voyage itself is kept after every choice in harbour. A finished fight is counted at once, so closing the page on the result loses nothing. The voyage and the earlier playtests keep theirs. Opening the page again returns to it paused. An address with `?ship=frigate` starts there, but asks first if a battle is in progress. If the battle is open in two tabs, the one that played on last is kept and the other says it no longer saves. Only looking changes nothing. **Choose your ship** and **Restart fight** begin a new one.
+Pausing, opening the ship menu or leaving the page saves the battle. A single fight and the fight of a voyage have a key each, and the voyage itself is kept after every choice in harbour. A finished fight is counted at once, so closing the page on the result loses nothing. The voyage and the earlier playtests keep theirs. Opening the page again returns to it paused. An address with `?ship=frigate` starts there, but asks first if a battle is in progress. If the battle is open in two tabs, the one that played on last is kept and the other says it no longer saves. A voyage that has moved on in another tab is opened again as it is there, with a line that says so. Only looking changes nothing.
+
+**Restart fight** asks, then goes back to the opening. In a voyage that is the opening of this leg: the crew, gold and damage she sailed with stay, and so does the single fight.
 
 ## Verify
 
@@ -54,7 +56,7 @@ node scripts/fleet-browser.mjs http://127.0.0.1:4972/fleet.html --engines chromi
 node scripts/cruise-browser.mjs http://127.0.0.1:4972/fleet.html --engines chromium
 ```
 
-The second sails a voyage to a win and another to a loss. Leave out `--engines` to run WebKit as well. `CAPTURES` names a folder for pictures.
+The second sails a voyage to a win and another to a loss. Before that it tries what a hurried thumb, a keyboard or a second tab can do to a save. `ONLY` runs the ones with that text in their name. Leave out `--engines` to run WebKit as well. `CAPTURES` names a folder for pictures.
 
 ## Not here yet
 

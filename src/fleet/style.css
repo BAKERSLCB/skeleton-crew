@@ -35,7 +35,8 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #powers button { background:var(--panel); font-size:21px }
 #powers small.bad { color:var(--red) }
 #tools { display:flex; gap:7px; margin-bottom:9px; flex-wrap:wrap }
-#tools button { background:var(--panel); color:var(--mint); padding-inline:12px }
+#tools button,#anew { background:var(--panel); color:var(--mint); padding-inline:12px }
+#anew { margin-top:9px }
 #roster .meter { display:block; height:4px; margin-top:4px; border-radius:2px; background:var(--edge); overflow:hidden }
 #roster .meter i { display:block; height:100%; background:var(--mint) }
 #roster .hurt .meter i { background:var(--red) }
@@ -73,14 +74,14 @@ main { position:relative }
 }
 #port-head,#port-foot { grid-column:1/-1; display:flex; align-items:center; gap:10px; padding:4px 8px }
 #port-head { border-bottom:1px solid var(--edge) } #port-foot { border-top:1px solid var(--edge) }
-#port-head h1 { font-size:19px; white-space:nowrap }
+#port-head h1 { font-size:19px; white-space:nowrap; outline:none }
 #port-menu { color:var(--gold) } #port-menu svg { width:36px; height:26px }
 #port-log { color:var(--soft) }
 #port-route { display:flex; gap:5px; align-items:center; margin:0 auto }
 #port-route i { width:17px; height:6px; border-radius:3px; background:var(--edge) }
 #port-route .past { background:var(--mint) } #port-route .now { background:var(--gold); height:12px }
 #port-route .flagship { outline:1.5px solid var(--red); outline-offset:2px }
-.coin { display:inline-flex; align-items:center; gap:4px; color:var(--gold); font-weight:750; font-variant-numeric:tabular-nums }
+.coin { position:relative; display:inline-flex; align-items:center; gap:4px; color:var(--gold); font-weight:750; font-variant-numeric:tabular-nums }
 .coin svg { width:18px; height:18px }
 #port-gold { font-size:18px } #port-gold b { font-weight:800 }
 #mooring { grid-area:2/1; width:100%; height:100%; min-height:0 }
@@ -95,13 +96,16 @@ main { position:relative }
 .offer > span:nth-child(2) { flex:1; min-width:0 }
 .offer strong { display:block; font-size:15px }
 .offer small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.offer[data-offer$=cove] small { white-space:normal }
+.offer[aria-disabled=true] { cursor:default; opacity:.53 } .offer[aria-disabled=true]:active { filter:none; background:var(--panel) }
 .no { color:var(--red) !important }
 .free { color:var(--mint); font-weight:750 }
 .settled { display:inline-flex; align-items:center; gap:4px; color:var(--mint) }
 .settled svg { width:17px; height:17px }
-#port-next { flex:1; min-width:0; overflow:hidden } #port-next strong,#port-next small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-#port-next.bad small { color:var(--red) }
+#port-foot { justify-content:flex-end }
 #port-foot button { padding:0 12px; font-size:14px; color:var(--paper); background:var(--panel) }
+#port-foot #port-next { flex:1; min-width:0; padding:0 4px; background:none; display:block; text-align:left; line-height:1.15 }
+#port-next strong,#port-next small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #port-foot button.primary { background:var(--gold); color:var(--ink); padding-inline:18px }
 #port-crew { text-align:left } #port-crew small { line-height:1 }
 #port-said { position:absolute; left:8px; bottom:60px; max-width:48%; padding:8px 12px; border-radius:8px; background:#061628f2; box-shadow:0 0 0 1px var(--edge); font-size:13px; pointer-events:none }

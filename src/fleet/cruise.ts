@@ -12,7 +12,7 @@ import { makeFleetShip, watchPosts } from '../fleet-battle';
 import { HULL_PLANS, spaceName, type HullId } from '../plans';
 import { PLAYTEST_CAPACITY } from '../roster';
 import { battleId, battleSeed, harbourAt, LEGS, waters, type Meeting, type Stranger } from './cruise-chart';
-import { ITEM_NAMES, launchFittings, usable, type Item, type Loadout, type Spares } from './cruise-fittings';
+import { asFitted, ITEM_NAMES, launchFittings, usable, type Item, type Loadout, type Spares } from './cruise-fittings';
 
 export const START_GOLD = 25;
 export const STARTERS = 4;
@@ -196,7 +196,7 @@ function buy(cruise: Cruise, id: string, wanted: (offer: YardOffer) => boolean):
   if (!wanted(offer)) return refuse('Not for sale here');
   cruise.gold -= price; cruise.settled[id] = 'bought';
   if (work && 'hull' in work) { cruise.player.hull += work.hull; note(cruise, `Paid ${price} gold for timber: ${work.hull} hull.`); }
-  else if (work) { cruise.player.rooms[work.room].health = 100; note(cruise, `Paid ${price} gold to put ${spaceName(cruise.player, work.room)} right.`); }
+  else if (work) { cruise.player.rooms[work.room].health = 100; note(cruise, `Paid ${price} gold to put ${spaceName(asFitted(cruise), work.room)} right.`); }
   else if (item === 'chain') { cruise.loadout.ammunition = 'round'; note(cruise, `Bought chain shot for ${price} gold.`); }
   else { cruise.spares[item!]++; note(cruise, `Bought ${ITEM_NAMES[item!].a} for ${price} gold.`); }
   return done;
