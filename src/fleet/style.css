@@ -9,6 +9,18 @@
 #alerts span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 /* In the sky from Sea. On a deck it sits along the bottom, clear of room names and warnings. */
 #notice.low,#alerts:not(:empty) ~ #notice { top:auto; bottom:7px }
+/* What the Black Fin means to do, in the sky over her. Warnings and notices keep clear of it. */
+#intent {
+  position:absolute; top:5px; right:6px; width:176px; padding:0 10px; text-align:left; justify-content:flex-start; line-height:1.15;
+  background:#1c1a2cf2; box-shadow:inset 0 0 0 1px #6f6a8c; font-size:13px;
+}
+#intent small { color:var(--soft); font-weight:650; line-height:1.3 }
+#intent span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#intent[data-state=moving],#intent[data-state=ready] { box-shadow:inset 0 0 0 1px var(--gold) } #intent[data-state=moving] strong,#intent[data-state=ready] strong { color:var(--gold) }
+#intent[data-state=acting] { box-shadow:inset 0 0 0 1px #ff7a60 } #intent[data-state=acting] strong { color:var(--red) }
+#intent[data-state=stopped] { box-shadow:inset 0 0 0 1px #247673 } #intent[data-state=stopped] small { color:var(--mint) }
+#field.sea #alerts { right:188px }
+#field.sea #alerts:empty ~ #notice { max-width:calc(100% - 376px) }
 #commands,#guns { grid-column:3 }
 #commands button,#guns button { flex:1 }
 #commands button,#helm button { white-space:normal; line-height:1.05 }
@@ -17,6 +29,8 @@
 #guns { overflow-x:auto; justify-content:flex-start }
 #guns button { flex:1 0 auto; padding-inline:8px }
 #guns #cancel { color:var(--red) }
+#guns #sails { color:var(--mint) }
+#foes,#openings { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:7px } #choices ~ h3 { font:700 14px system-ui; margin:12px 0 0 }
 /* The card keeps one width, so nothing beside it moves while somebody works. */
 footer.picked { grid-template-columns:auto minmax(0,1fr) auto }
 #locate { width:clamp(122px,20cqw,176px); min-width:0 } #locate > span { min-width:0 } #locate small,#locate strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -40,6 +54,7 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #roster { grid-template-columns:repeat(auto-fill,minmax(164px,1fr)) }
 #roster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #roster button > span { min-width:0; flex:1 }
+@container (max-width:640px) { #intent { width:150px; padding-inline:7px } #field.sea #alerts { right:160px } #field.sea #alerts:empty ~ #notice { top:54px; max-width:90% } }
 @container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px }
   /* The six helm buttons and four decks need the whole width. */
   footer.aiming #crew { display:none } footer.aiming { grid-template-columns:minmax(0,184px) minmax(0,1fr) } footer.aiming #decks { grid-column:1 } footer.aiming #decks button { font-size:11px; white-space:normal; padding-inline:0; min-width:44px } footer.aiming #helm,footer.aiming #guns { grid-column:2; min-width:0 } footer.aiming #helm { gap:1px } #helm button { padding-inline:1px; font-size:11px } }
