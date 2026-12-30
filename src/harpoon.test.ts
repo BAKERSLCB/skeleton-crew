@@ -18,7 +18,7 @@ const SIDES = ['player', 'enemy'] as const;
 const other = (side: ShipId): ShipId => side === 'player' ? 'enemy' : 'player';
 const fight = (hull: HullId = 'brigantine', options: FleetOptions = {}) => { const c = createFleetCombat(makeFleetShip(hull), options); c.paused = false; return c; };
 /** Nobody shoots and the enemy keeps to the orders given here. */
-const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = c.player.power.cannons = 0; return c; };
+const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = c.player.power.cannons = 0; steer(c, 'enemy', 'maintain'); return c; };
 const run = (c: Combat, seconds: number) => { for (let i = 0; i < Math.round(seconds * 10); i++) step(c, .1); };
 const until = (c: Combat, done: () => boolean, seconds = 60) => { for (let i = 0; i < seconds * 10 && !done(); i++) step(c, .1); expect(done()).toBe(true); };
 const who = (c: Combat, id: string) => [...c.player.crew, ...c.enemy.crew].find(p => p.id === id)!;
@@ -27,7 +27,7 @@ const said = (c: Combat) => c.events.join(' ');
 const kinds = (c: Combat) => cuesSince(c, 0).map(q => q.kind);
 /** The same two hulls, a harpoon at each rail and nobody dodging, `gap` apart. */
 const ready = (side: ShipId = 'player', gap = 1000, hull: HullId = 'brigantine') => {
-  const c = calm(fight(hull, { enemy: hull })), bay = planOf(c[side]).rail;
+  const c = calm(fight(hull, { enemy: hull, opening: 'board' })), bay = planOf(c[side]).rail;
   sails(c, 'player', 0); sails(c, 'enemy', 0); c.helm!.gap = gap; harpoonAt(c, side, bay)!.charge = 1;
   return { c, bay, h: harpoonAt(c, side, bay)! };
 };

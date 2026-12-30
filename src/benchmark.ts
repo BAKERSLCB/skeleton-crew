@@ -21,7 +21,7 @@
  *
  * Run `npm run benchmark` (see docs/BENCHMARK.md for options and baselines).
  */
-import { allocate, createCombat, healingRate, incomingBroadside, makeShip, ROOM_NAMES, seeded, SICK_BAY, step, type Combat, type Pirate } from './combat';
+import { allocate, createCombat, healingRate, incomingBroadside, makeShip, ROOM_NAMES, seeded, SICK_BAY, step, type Combat, type Pirate, type Ship } from './combat';
 import { nodeAt, passages } from './chart';
 import { commitJump, completeVisit, createRun, encounters } from './run';
 import { routeRoomOrder, type FeatureAdapters } from './contracts';
@@ -29,14 +29,16 @@ import type { RunState } from './contracts';
 import { finalizeBoarding, moveCrewById, occupants, queueBoard, queueRetreat, stationary, stepBoarding } from './boarding';
 import { UPKEEP } from './enemy-crew';
 import type { CrewId } from './crews';
-import { voyageModifiers } from './spoils';
+import { smotherer } from './fire-shot';
 import { roomDistance as distance } from './movement';
 import { createPortStock, purchase, type ItemId } from './port';
+import { voyageModifiers } from './spoils';
+import { fireWarning, firstVisibleHook, suggestedDefender } from './threats';
 
 export const BENCHMARK = { dt: 0.1, maxSeconds: 1200, seeds: [1, 100] as [number, number] } as const;
 export type Stage = 'opening' | 'second' | 'boss';
 export const STAGES: Stage[] = ['opening', 'second', 'boss'];
-export type PolicyId = 'no-orders' | 'rook-only' | 'original-stations' | 'rook-nell' | 'rook-nell-power' | 'threat-response' | 'brace-broadside';
+export type PolicyId = 'no-orders' | 'rook-only' | 'original-stations' | 'rook-nell' | 'rook-nell-power' | 'threat-response' | 'brace-broadside' | 'tips-only';
 /** Policies of the SICK BAY COMPARISON only (#50); they are never part of `POLICIES`. */
 export type SickBayPolicyId = 'all-quarters' | 'all-quarters-power' | 'rest-hurt';
 export interface Policy {
@@ -69,6 +71,8 @@ export function visibleThreatRooms(c: Combat): number[] {
   return [...[...boarding].sort((a, b) => a - b), ...[...damage].sort((a, b) => a - b)];
 }
 const posts = new WeakMap<Combat, Map<string, number>>();
+/** The tips a captain has had. They belong to the ship, because the game shows each one once per voyage, not once per fight. */
+const tipped = new WeakMap<Ship, Set<'hook' | 'fire'>>();
 /** Free power first, then assign it: the same legal moves a player makes with − and +. */
 function powerGunsAndWard(c: Combat) {
   for (const s of ['sails', 'pumps'] as const) while (allocate(c.player, s, -1));
@@ -130,6 +134,22 @@ export const POLICIES: Policy[] = [
       }
     },
   },
+  {
+    // A captain who never does more than a tip says (#16). The voyage's first hook and its first fire shot get the
+    // pirate their tip names, who then stays in that room. Every later one, in every later fight, is ignored.
+    id: 'tips-only', label: 'Original stations + only what the tips say',
+    setup(c, order) { for (const [id, room] of Object.entries(ORIGINAL_STATIONS)) move(order, c.player.crew, id, room); if (!tipped.has(c.player)) tipped.set(c.player, new Set()); },
+    react(c, order) {
+      const seen = tipped.get(c.player)!, hook = seen.has('hook') ? null : firstVisibleHook(c), shot = seen.has('fire') ? null : fireWarning(c);
+      if (hook) {
+        seen.add('hook'); const sent = suggestedDefender(c, hook.room);
+        if (sent && sent.destination !== hook.room) order(sent.id, hook.room);
+      } else if (shot) {
+        seen.add('fire'); const sent = shot.bracer ? null : smotherer(c, shot.room, shot.seconds);
+        if (sent) order(sent.id, shot.room);
+      }
+    },
+  },
 ];
 
 export interface FightMetrics {
@@ -184,7 +204,9 @@ export function runFight(c: Combat, policy: Policy, seed: number, stage: Stage, 
 }
 const round = (n: number) => Math.round(n * 10) / 10;
 
-export interface VoyageOptions { features?: FeatureAdapters; crew?: CrewId; prepare?(run: RunState): void }
+export interface VoyageOptions { features?: FeatureAdapters; crew?: CrewId; prepare?(run: RunState): void;
+  /** Called after each settled visit, the last one too: for what a captain does on the chart, which no policy knows of. */
+  settled?(run: RunState): void }
 /** One complete voyage: real transitions, no forced results, no edited edges, no added gold. */
 export function runVoyage(seed: number, policy: Policy, options: VoyageOptions = {}): VoyageMetrics {
   const features = options.features ?? benchmarkFeatures;
@@ -209,6 +231,7 @@ export function runVoyage(seed: number, policy: Policy, options: VoyageOptions =
       if (!c.result) return { seed, policy: policy.id, outcome: 'timeout', endedAt: metrics.stage, fights };
       completeVisit(run, visitId, { kind: 'battle', combat: c }, features);
     }
+    options.settled?.(run);
   }
   const last = fights.at(-1);
   return { seed, policy: policy.id, outcome: run.terminalOutcome === 'win' ? 'win' : 'lose', endedAt: run.terminalOutcome === 'win' ? 'boss' : last && last.result === 'lose' ? last.stage : run.terminalReason || 'unknown', fights };

@@ -1,11 +1,12 @@
 import { BARRED, isBound, isHeld } from './captives';
 import { postOf, type Combat, type Pirate, type Ship } from './combat';
-import { enemyJobs, jobText, raidHands, raidParty } from './enemy-crew';
-import { enemyHelm, inBoardingRange, rivalFlees } from './helm';
-import { roomDistance, stand, walk, walkTo } from './movement';
+import { enemyJobs, jobText } from './enemy-crew';
+import { inBoardingRange } from './helm';
+import { stand, walk, walkTo } from './movement';
 import { comeToBlows, defends, foes, isRebel } from './revolt';
 import { haulIn, leaveLine, stepParties, type Line } from './parties';
 import { kindAt, planOf, spaceName, validLocation, type HullPlan } from './plans';
+import { captain, raidParty, rivalHelm } from './rival';
 export type Faction = 'player' | 'enemy';
 export type ShipId = Faction;
 export type CommandMode = 'inspect' | 'move' | 'aim' | 'board' | 'retreat';
@@ -87,17 +88,13 @@ export function queueRetreat(c: Combat, id: string): OrderResult {
   // On a fleet hull they come back over the rail and walk to their post.
   return queue(c, p, c[p.faction].hullClass ? postOf(p) : 4, true);
 }
-/** The gun nearest the rail, then the wheel. */
-function raidTargets(c: Combat): [number, number] {
-  const { stations, rail, helm } = plan(c, 'player'), guns = [...stations.cannons];
-  guns.sort((a, b) => roomDistance(a, rail, plan(c, 'player')) - roomDistance(b, rail, plan(c, 'player')) || a - b);
-  return [guns[0], helm!];
-}
 /** The enemy's 2 s decision: a job for everyone at home (#47), then retreats, then whether to send a boarder. */
 function ai(c: Combat) {
-  const fleeing = rivalFlees(c);
+  // A fleet captain settles her plan first (#80): everyone's work follows from it.
+  if (c.rival) captain(c);
+  const fleeing = c.rival?.tactic === 'run';
   // Rather than wait at the rail for a hook that cannot be thrown, a raider goes back to work.
-  if (c.helm && (fleeing || !inBoardingRange(c) || c.boarding.hooks.enemy.cooldown > 0)) {
+  if (c.rival && (c.rival.tactic !== 'board' || !inBoardingRange(c) || c.boarding.hooks.enemy.cooldown > 0)) {
     for (const p of c.enemy.crew) if (p.shipId === 'enemy' && p.transit && !p.transit.retreat) cancelBoard(c, p.id);
   }
   const jobs = enemyJobs(c);
@@ -111,18 +108,14 @@ function ai(c: Combat) {
   }
   for (const p of c.enemy.crew) if (p.shipId === 'player' && conscious(p) && (fleeing || p.health < BOARDING.retreatHealth) && !p.transit) queueRetreat(c, p.id);
   const invaded = occupants(c, 'enemy').some(p => p.faction === 'player' && conscious(p));
-  // She comes in close for a raid only with somebody to send, or already on their way to the rail.
-  if (c.helm) enemyHelm(c, !invaded && jobs.size > 1 && !c.enemy.crew.some(p => p.shipId === 'player') && (raidHands(c, jobs).size > 0 || c.enemy.crew.some(p => p.transit)));
-  if (fleeing || !inBoardingRange(c)) return;
-  // The final defender never leaves the ship.
-  if (invaded || jobs.size < 2 || c.boarding.hooks.enemy.cooldown > 0 || c.enemy.crew.some(p => p.shipId === 'player' || p.transit)) return;
-  if (c.helm) {
-    const [first, second] = raidTargets(c);
-    raidParty(c, jobs).forEach((p, i) => queueBoard(c, p.id, i % 2 ? second : first));
+  if (c.rival) {
+    rivalHelm(c);
+    raidParty(c).forEach(({ pirate, goal }) => queueBoard(c, pirate.id, goal));
     return;
   }
-  // The next raider is always the first pirate at home: while a fire or a repair keeps them busy the raid waits,
-  // rather than sending a fresh pirate and emptying another post.
+  // The final defender never leaves the ship. The next raider is always the first pirate at home: while a fire
+  // or a repair keeps them busy the raid waits, rather than sending a fresh pirate and emptying another post.
+  if (invaded || jobs.size < 2 || c.boarding.hooks.enemy.cooldown > 0 || c.enemy.crew.some(p => p.shipId === 'player' || p.transit)) return;
   const raider = c.enemy.crew.find(p => jobs.has(p))!, { kind } = jobs.get(raider)!;
   if (kind === 'post' || kind === 'rest') queueBoard(c, raider.id, occupants(c, 'player', 0).some(q => q.faction === 'enemy') ? 1 : 0);
 }

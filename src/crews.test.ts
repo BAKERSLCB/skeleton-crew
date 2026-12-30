@@ -94,13 +94,14 @@ describe('the two starting crews (#34)', () => {
     expect(blow(RED[2], 'enemy')).toEqual([10, 5]); expect(blow(RED[2], 'player')).toEqual([5, 5]);
     for (const p of [...OLD, ...RED.slice(0, 2)]) expect(blow(p, 'enemy')).toEqual([5, 5]);
   });
-  it('leaves the Old Watch the safer of the two when each gets its best orders', () => {
-    const rows = compareCrews([1, 2, 3, 4], ['defend', 'defend-power', 'raid-two-power'], [false]), old = bestOrders(rows, 'old-watch'), red = bestOrders(rows, 'red-watch');
-    expect([old.policy, old.wins, old.early + old.boss, old.down]).toEqual(['defend-power', 4, 0, 0]); expect([red.policy, red.wins]).toEqual(['raid-two-power', 4]);
-    expect(red.down).toBeGreaterThan(1);
+  it('keeps the crews close when each gets its best orders, and the Old Watch the better one at home', () => {
+    const rows = compareCrews([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], ['defend', 'defend-power', 'raid-two-power'], [false]), old = bestOrders(rows, 'old-watch'), red = bestOrders(rows, 'red-watch');
+    for (const best of [old, red]) { expect([best.policy, best.wins]).toEqual(['raid-two-power', 10]); expect(best.early + best.boss).toBeLessThan(6); expect(best.down).toBeGreaterThan(1); }
+    const home = (crew: CrewId) => { const row = rows.find(r => r.crew === crew && r.policy === 'defend-power')!; expect(row.down).toBe(0); return row.early + row.boss; };
+    expect(home('old-watch')).toBeLessThan(home('red-watch') - 10);
   }, 60_000);
   it('makes neither crew better at everything: the Old Watch keeps more hull at home, the Red Watch in a raid', () => {
-    const seeds = [1, 2, 3, 4], hull = (crew: CrewId, id: Parameters<typeof crewRow>[1]) => { const row = crewRow(crew, id, seeds); expect(row.wins).toBe(4); return row.early + row.boss; };
+    const seeds = Array.from({ length: 30 }, (_, i) => i + 1), hull = (crew: CrewId, id: Parameters<typeof crewRow>[1]) => { const row = crewRow(crew, id, seeds); expect(row.wins).toBe(30); return row.early + row.boss; };
     expect(hull('old-watch', 'defend')).toBeLessThan(hull('red-watch', 'defend') - 20); expect(hull('red-watch', 'raid-two')).toBeLessThan(hull('old-watch', 'raid-two') - 10);
   }, 60_000);
 });

@@ -11,6 +11,7 @@ import { encounters, type Choice, type Deal, type EncounterId } from './catalog'
 import { nodeAt } from './chart';
 import type { RunState } from './contracts';
 import { encounterMemory, LOYALTY_DELTA, tiesOf } from './crew-memory';
+import { ownsWeapon } from './arsenal';
 import { CHARMS, WEAPONS } from './equipment';
 import { hullGainText } from './text';
 export { encounters, type Choice, type Requirement } from './catalog';
@@ -24,7 +25,7 @@ type CrewState = Pick<RunState, 'player' | 'memory' | 'equipment'>;
 export function unlockFor(run: CrewState, choice: Pick<Choice, 'requires' | 'toll'>): Unlock | null {
   const need = choice.requires; if (!need) return null;
   if (need.kind === 'item') {
-    if (run.equipment.weapon !== need.item && !run.equipment.charms.includes(need.item)) return null;
+    if (!ownsWeapon(run.equipment, need.item) && !run.equipment.charms.includes(need.item)) return null;
     const who = { ...WEAPONS, ...CHARMS }[need.item].name;
     return { helpers: [], who, reason: `⚒ ${who} aboard` };
   }

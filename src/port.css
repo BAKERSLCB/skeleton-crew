@@ -14,6 +14,8 @@
 .port-r2 .port-details p { margin-bottom: 10px; }
 .port-r2 .port-reason { color: #e9c68b; }
 .port-r2 .port-buy, .port-r2 .port-leave { color: #102e2b; background: #a9dfb8; }
+.port-r2 .port-load { display: inline-flex; flex-wrap: wrap; gap: 8px; margin-left: 8px; vertical-align: top; }
+.port-r2 .port-load:empty { display: none; }
 .port-r2 .port-buy:disabled { background: #193840; color: #e5e6d2; border-style: dashed; }
 .port-r2 footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .port-r2 .port-message { flex: 1; }

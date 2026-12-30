@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { stationsOf } from './rival-crew';
 import { LOADS, setAmmo } from './ammo';
 import { restoreBattle, snapshotBattle } from './battle-save';
 import { moveCrewById, type ShipId } from './boarding';
@@ -17,7 +18,7 @@ import { canvasState, mastsOf, sailCondition, sailReport, sailTargets } from './
 const SIDES = ['player', 'enemy'] as const;
 const fight = (hull: HullId = 'brigantine', options: FleetOptions = {}) => { const c = createFleetCombat(makeFleetShip(hull), options); c.paused = false; return c; };
 /** Nobody shoots and the enemy keeps to the orders given here. */
-const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = c.player.power.cannons = 0; return c; };
+const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = c.player.power.cannons = 0; steer(c, 'enemy', 'maintain'); return c; };
 const run = (c: Combat, seconds: number) => { for (let i = 0; i < Math.round(seconds * 10); i++) step(c, .1); };
 const until = (c: Combat, done: () => boolean, seconds = 120) => { for (let i = 0; i < seconds * 10 && !done(); i++) step(c, .1); expect(done()).toBe(true); };
 const who = (c: Combat, id: string) => [...c.player.crew, ...c.enemy.crew].find(p => p.id === id)!;
@@ -166,14 +167,15 @@ describe('mending canvas', () => {
     expect([c.player.rooms[bay].health, taskOf(c, nell)]).toEqual([CANVAS.patch, 'work']);
   });
   it.each(HULL_IDS)('sends a raider to the rigging and back when it is done (%s)', hull => {
-    const c = calm(fight('sloop', { enemy: hull })), [bay] = rigging(c, 'enemy');
+    const c = calm(fight('sloop', { enemy: hull, opening: 'guns', gap: 1300 })), [bay] = rigging(c, 'enemy');
     c.boarding.aiEnabled = true; c.boarding.hooks.enemy.cooldown = 1e6;
     c.enemy.rooms[bay].health = 5; run(c, 2.1);
     const [mender] = [...enemyJobs(c)].find(([, job]) => job.kind === 'repair' && job.room === bay)!;
     until(c, () => c.enemy.rooms[bay].health >= CANVAS.patch, 60);
     run(c, 15);
     expect(c.enemy.rooms[bay].health).toBe(CANVAS.patch);
-    expect(mender.room).toBe(mender.post);
+    // Back where her plan wants them (#80), which on the Tempest is a gun.
+    expect(mender.room).toBe(stationsOf(c).get(mender));
     expect([...enemyJobs(c).values()].every(job => job.kind === 'post')).toBe(true);
   });
 });

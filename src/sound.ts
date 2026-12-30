@@ -9,10 +9,10 @@ export function soundFor(cue: Cue): Sfx | null {
     case 'ward-hit': return 'ward';
     case 'ward-break': return 'ward-break';
     case 'ignite': return 'fire';
-    case 'extinguish': case 'sealed': return cue.ship === 'player' ? 'heal' : null;
+    case 'extinguish': case 'sealed': case 'smothered': return cue.ship === 'player' ? 'heal' : null;
     case 'hook': case 'harpoon': return 'hook';
     case 'harpoon-hit': return 'hull';
-    case 'line-parted': return 'clash';
+    case 'line-parted': case 'jam': return 'clash';
     case 'clash': return 'clash';
     case 'revolt': return 'mutiny';
     default: return null;
