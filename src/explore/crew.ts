@@ -1,7 +1,7 @@
 import { hand } from '../decks/props';
 import { black, gold, navy, oak, paper, teal } from '../decks/palette';
 import { brushes } from '../study/ink';
-import { type Bay, type Hull, type Kind, type Vessel, H, W } from './ships';
+import { type Bay, type Hull, type Kind, type Vessel, FEET as feet, H, LADDER_X as hatch, W, level } from './ships';
 
 type Point = { x: number; y: number };
 type Face = -1 | 1;
@@ -51,9 +51,6 @@ const stations: Partial<Record<Kind, [number, Face]>> = {
   sails: [367, -1], ward: [305, -1], pumps: [295, -1], quarters: [339, -1], cargo: [173, 1],
 };
 export const station = (bay: Bay): [number, Face] => stations[bay.kind] ?? [158, 1];
-export const hatch = 72;
-const feet = 193.12;
-export const level = (row: number) => (row - 1) * H + feet;
 const rowAt = (y: number) => Math.round((y - feet) / H) + 1;
 
 // Every column has a continuous ladder. Choose the one with the shortest

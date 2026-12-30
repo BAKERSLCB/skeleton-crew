@@ -6,8 +6,8 @@
 import { BOARDING, engaged, type ShipId } from '../boarding';
 import { stationWorker, type Combat, type Pirate } from '../combat';
 import { taskOf, type Task } from '../duty';
-import { hatch, level, station } from '../explore/crew';
-import { W, type Vessel } from '../explore/ships';
+import { station } from '../explore/crew';
+import { LADDER_X as hatch, level, W, type Vessel } from '../explore/ships';
 import { STEP_SECONDS, tripOf } from '../movement';
 import { planOf } from '../plans';
 

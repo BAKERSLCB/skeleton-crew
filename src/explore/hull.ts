@@ -5,6 +5,8 @@ import { gallery, prow } from '../decks/weather-deck';
 import { black, deep, navy, sea, teal, mist, paper, gold, wood, oak } from '../decks/palette';
 import { wave } from '../decks/tide';
 import { burgundy, crownfall, indigo, lapis, royal, pennants, rigging } from './rig';
+import { canvasByMast, type Look } from './look';
+import { ports } from './oars';
 import { W, H, type Vessel, type Hull } from './ships';
 
 const paint = {
@@ -255,12 +257,14 @@ function rail(c: Ctx, width: number, id: Hull) {
   seg(-8, -24, width + 12, -24, light, 4);
 }
 
-export function drawHull(c: Ctx, ship: Vessel) {
+/** Without a look the vessel keeps the fixed dress of the studies. */
+export function drawHull(c: Ctx, ship: Vessel, look?: Look) {
   const width = W * ship.cols;
   c.save();
   c.lineJoin = 'round';
-  rigging(c, ship);
+  rigging(c, ship, look && canvasByMast(ship, look));
   strakes(c, ship, width, H * ship.decks);
+  if (look) ports(c, ship, look);
   rail(c, width, ship.id);
   stern(c, ship.id);
   bowsprit(c, ship.id, width);

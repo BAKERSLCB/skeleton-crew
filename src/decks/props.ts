@@ -63,6 +63,8 @@ export function box(c: Ctx, x: number, y: number, s = 1) {
   for (let i of [-38, 24]) for (const j of [-63, -5]) dot(i, j, 2, black);
   pop();
 }
+/** Radius of a helm grip on a wheel drawn at 80. */
+export const WHEEL_GRIP = 77;
 export function wheel(c: Ctx, x: number, y: number, r: number, turn: number, helm = true) {
   const { group, pop, dot, seg } = brushes(c);
   group(x, y, turn, r / 80);
@@ -76,7 +78,7 @@ export function wheel(c: Ctx, x: number, y: number, r: number, turn: number, hel
     seg(0, 10, 0, helm ? 81 : 51, black, 14);
     seg(0, 12, 0, helm ? 79 : 50, helm ? wood : slate, 8);
     seg(-2, 24, -2, 52, gold, 3);
-    if (helm) dot(0, 77, 6, gold);
+    if (helm) dot(0, WHEEL_GRIP, 6, gold);
     dot(0, 55, 3, paper);
   }
   dot(0, 0, 24, black);
@@ -174,13 +176,16 @@ export function hand(c: Ctx, x: number, y: number, s: number, t: number, kind = 
   pop();
   pop();
 }
+// Working points of the helm and the harpoon, measured from the fixture's foot.
+export const HELM = { y: -88, r: 79 };
+export const HARPOON = { y: -80, tilt: -.24, tip: { x: 143, y: -11 }, reel: { x: 0, y: -59 } };
 // Each station has a distinct silhouette and a moving working part.
 export function fixture(c: Ctx, id: number, t: number) {
   const { group, pop, dot, seg, line, path, fill, halo } = brushes(c);
   switch (id) {
     case 0:
       path('M-44 0L-24 -98 20 -98 46 0Z', oak, black, 6);
-      wheel(c, 0, -88, 79, Math.sin(t) * 0.28);
+      wheel(c, 0, HELM.y, HELM.r, Math.sin(t) * 0.28);
       break;
     case 1:
       keg(c, 59, 0, 0.9);
@@ -192,17 +197,17 @@ export function fixture(c: Ctx, id: number, t: number) {
       break;
     case 2:
       path('M-62 0L-45 -57 6 -83 47 -43 65 0Z', wood, black, 7);
-      group(0, -80, -0.24 + Math.sin(t) * 0.025);
+      group(0, HARPOON.y, HARPOON.tilt + Math.sin(t) * 0.025);
       path('M-100 13L-71 -16H51L67 3 39 18Z', sea, black, 7);
       seg(-108, -11, 92, -11, black, 17);
       seg(-103, -11, 98, -11, gold, 7);
-      path('M71 -11L53 -43 143 -11 57 19Z', paper, black, 6);
+      path(`M71 -11L53 -43 ${HARPOON.tip.x} ${HARPOON.tip.y} 57 19Z`, paper, black, 6);
       fill('M79 -11L115 -11 71 7Z', teal);
       line('M37 -65Q-6 -18 45 36', black, 14);
       line('M35 -60Q-3 -14 45 34', gold, 6);
       line('M38 -65L-83 -8 42 36', black, 4);
       pop();
-      wheel(c, 0, -59, 41, t * 0.14, false);
+      wheel(c, HARPOON.reel.x, HARPOON.reel.y, 41, t * 0.14, false);
       break;
     case 3:
       seg(0, -159, 0, 0, black, 35);

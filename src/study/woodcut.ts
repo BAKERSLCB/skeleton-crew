@@ -267,11 +267,13 @@ export function figures(c: Ctx, t: number, reduced: boolean) {
   flash(c, t, reduced);
   c.restore();
 }
+/** The mouth of the gun before recoil, on the drill's stage. */
+export const MUZZLE = { x: 806, y: 302 };
 export function flash(c: Ctx, t: number, reduced: boolean) {
   const { group, pop, path, fill, line } = brushes(c);
   const age = t - FIRE;
   if (age >= 0 && age < 1.32) {
-    group(806 - recoil(t), 302);
+    group(MUZZLE.x - recoil(t), MUZZLE.y);
     if (age < 0.355) {
       const k = reduced ? 0.6 : Math.pow(flashAt(t), 0.43);
       group(0, 0, 0, k, k);

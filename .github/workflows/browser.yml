@@ -40,6 +40,13 @@ jobs:
           python3 -m http.server 4972 --bind 127.0.0.1 --directory work/ink-preview > /dev/null 2>&1 &
           curl --silent --show-error --fail --output /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:4972/horizon.html
           node scripts/horizon-browser.mjs http://127.0.0.1:4972/horizon.html
+      - name: Play the fleet battle
+        if: success() || failure()
+        env:
+          CAPTURES: work/browser-failures/fleet
+        run: |
+          mkdir -p "$CAPTURES"
+          node scripts/fleet-browser.mjs http://127.0.0.1:4972/fleet.html --engines "$BROWSERS"
       - name: Keep the evidence
         if: failure()
         uses: actions/upload-artifact@v4

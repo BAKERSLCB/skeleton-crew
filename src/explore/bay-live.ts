@@ -296,11 +296,14 @@ function wardStone(c: Ctx, s: BayState, step: Step, t: number) {
   pop();
 }
 
+/** A mount on the open deck carries what the captain fitted there. */
+const fitted = (bay: Bay, options?: BayOptions) => bay.row ? bay.kind : options?.look?.mounts[bay.id] ?? bay.kind;
+
 /** Layer 2. Everything that turns, slides, burns down or breaks by itself. */
 export const machinery: Layer = (c, ship, bay, s, t, quiet, options) => {
   const step = damageStep(s.health);
   const work = s.staffed && output(s) ? t : 0;
-  switch (bay.kind) {
+  switch (fitted(bay, options)) {
     case 'helm': helm(c, step, work); break;
     case 'rigging': bell(c, ship, step, work); break;
     case 'harpoon': bowGun(c, step, work); break;
@@ -309,7 +312,7 @@ export const machinery: Layer = (c, ship, bay, s, t, quiet, options) => {
     case 'sails': winch(c, s, step, t); break;
     case 'ward': wardStone(c, s, step, t); break;
     case 'pumps': pump(c, s, step, t, quiet); break;
-    case 'oars': rowing(c, s, step, t); break;
+    case 'oars': if (!options?.look) rowing(c, s, step, t); break;
     case 'cargo':
       cargoLash(c, [0, .1, .42, .9][step]);
       if (options?.landmarks) rehang(c, ship, bay);
