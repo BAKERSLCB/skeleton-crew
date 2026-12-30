@@ -22,6 +22,8 @@ export interface Cue {
   ship: ShipId; room: number;
   /** Combat time of the event; effects age against this clock, so they freeze while paused. */
   at: number;
+  /** Fleet battles: the gun that fired. */
+  gun?: number;
   amount?: number; who?: string; faction?: ShipId;
 }
 interface Baseline { burning: Record<ShipId, boolean[]>; breached: Record<ShipId, boolean[]>; captured: Record<ShipId, boolean[]>; down: Set<string>; hooked: Set<string>; contested: Set<string>; settled: boolean }
@@ -32,7 +34,7 @@ const logs = new WeakMap<Combat, Log>();
 const SHIPS: ShipId[] = ['player', 'enemy'];
 
 function baseline(c: Combat): Baseline {
-  const rooms = (f: (ship: ShipId, i: number) => boolean) => ({ player: [0, 1, 2, 3, 4, 5].map(i => f('player', i)), enemy: [0, 1, 2, 3, 4, 5].map(i => f('enemy', i)) });
+  const rooms = (f: (ship: ShipId, i: number) => boolean) => ({ player: c.player.rooms.map((_, i) => f('player', i)), enemy: c.enemy.rooms.map((_, i) => f('enemy', i)) });
   return {
     burning: rooms((s, i) => c[s].rooms[i].fire > .01),
     breached: rooms((s, i) => c[s].rooms[i].breach > .01),
@@ -60,7 +62,8 @@ export function lastCueSeq(c: Combat): number { return log(c).seq; }
 
 function contestedRooms(c: Combat): Set<string> {
   const out = new Set<string>();
-  for (const ship of SHIPS) for (let room = 0; room < 6; room++) {
+  if (![...c.player.crew, ...c.enemy.crew].some(p => p.shipId !== p.faction)) return out;
+  for (const ship of SHIPS) for (let room = 0; room < c[ship].rooms.length; room++) {
     const here = [...c.player.crew, ...c.enemy.crew].filter(p => p.health > 0 && p.shipId === ship && p.room === room && p.transit?.phase !== 'crossing');
     if (here.some(p => p.faction === 'player') && here.some(p => p.faction === 'enemy')) out.add(`${ship}:${room}`);
   }
@@ -70,7 +73,7 @@ function contestedRooms(c: Combat): Set<string> {
 /** Compares the settled tick with the last one and logs each state change exactly once. */
 export function sweepCues(c: Combat) {
   const l = log(c), b = l.base;
-  for (const ship of SHIPS) for (let room = 0; room < 6; room++) {
+  for (const ship of SHIPS) for (let room = 0; room < c[ship].rooms.length; room++) {
     const r = c[ship].rooms[room];
     const burning = r.fire > .01, breached = r.breach > .01, captured = !!c.boarding.capture[ship][room]?.captured;
     if (burning !== b.burning[ship][room]) emitCue(c, { kind: burning ? 'ignite' : 'extinguish', ship, room });

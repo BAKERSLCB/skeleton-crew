@@ -13,7 +13,8 @@ import { cancelBoard, engaged, occupants, stationary, type CommandMode, type Shi
 import { routeRoomOrder, type FeatureAdapters } from './contracts';
 import { jobText, openPosts } from './enemy-crew';
 import { arrivalSeconds, tripOf } from './movement';
-import { isDeck, LOCATION_NAMES, validLocation } from './locations';
+import { isDeck, LOCATION_NAMES } from './locations';
+import { validLocation } from './plans';
 import { healingText, sickBayAdvice, sickBayInfo, systemInfo } from './readouts';
 import { isNewAlert, playerThreats, threatKey, threatText } from './threats';
 
@@ -240,7 +241,7 @@ export function makePost(c: Combat, ui: CommandUI): Outcome {
       return outcome(c, ui, false, 'rejected', why, 'error');
     }
   }
-  if (post === homeStation(p)) delete p.post; else p.post = post;
+  if (!c.player.hullClass && post === homeStation(p)) delete p.post; else p.post = post;
   return outcome(c, ui, true, 'info', `${room(post)} is now ${p.name}'s post for this voyage. All hands and new battles send them there.`, 'ok');
 }
 
