@@ -113,6 +113,9 @@ function eyes() {
  */
 function tally() {
   const count = window.voyageTally = { draws: 0, panels: 0, asked: 0, painted: 0, growls: 0 };
+  // The pixel ratio stands behind a getter from the start. WebKit goes on giving the page the old value when it is redefined after the page has read it.
+  const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+  Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => window.voyageRatio ?? (real?.get ? real.get.call(window) : real?.value) });
   const canvas = CanvasRenderingContext2D.prototype;
   for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(canvas))) {
     if (typeof value === 'function' && name !== 'constructor') canvas[name] = function (...args) { if (this.canvas.id === 'battle-canvas') count.draws++; return value.apply(this, args); };
@@ -443,7 +446,7 @@ async function still(v, url) {
   await redraws('portrait and back', async () => { await turn(390, 844); await v.$('.rotate-overlay').waitFor(); await turn(v.size.width, v.size.height); await v.$('.rotate-overlay').waitFor({ state: 'hidden' }); });
   const rooms = () => page.evaluate(() => { const c = document.querySelector('#battle-canvas'), r = c.getBoundingClientRect(); return { ratio: c.width / r.width, hits: [...document.querySelectorAll('.room-hit')].map(e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round); }) }; });
   const sharp = await rooms(); assert.equal(Math.round(sharp.ratio * 10), 20); assert.equal(sharp.hits.length, 12);
-  await redraws('another pixel ratio', () => page.evaluate(() => { Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true }); }));
+  await redraws('another pixel ratio', () => page.evaluate(() => { window.voyageRatio = 1; }));
   const plain = await rooms(); assert.equal(Math.round(plain.ratio * 10), 10); assert.deepEqual(plain.hits, sharp.hits);
   await redraws('reduced motion', () => page.emulateMedia({ reducedMotion: 'reduce' }));
   await redraws('ordinary motion', () => page.emulateMedia({ reducedMotion: 'no-preference' }));
