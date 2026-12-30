@@ -2,6 +2,7 @@ import { BOARDING, allCrew, createBoarding, fall, occupants, engaged, stationary
 export { queueBoard, queueRetreat, moveCrewById, stepBoarding, finalizeBoarding, occupants } from './boarding';
 import type { Ammo } from './ammo';
 import { mend } from './canvas';
+import { isBound, mayStaff, paceOf, stepCaptives, type Captivity } from './captives';
 import { beginCues, emitCue, sweepCues } from './cues';
 import type { Job } from './enemy-crew';
 import { AVOID, stand, walkTo } from './movement';
@@ -11,6 +12,7 @@ import { isJammed, stepJam, strikeChain, type Jam } from './chainshot';
 import { FIRE_SHOT, fireTarget, landFire, loadsFire } from './fire-shot';
 import { batteryRate, incomingShots, stepGuns, type Gun, type Shot } from './gunnery';
 import { stepHarpoons, type Harpoon } from './harpoon';
+import { downTools, isRebel, stepRevolt, stewardOf, type Mind, type Revolt } from './revolt';
 import { DODGE, dodgeUnderHelm, escape, helmsman, stepHelm, type HelmState } from './helm';
 import { HELM, isDeck, ROOM_NAMES } from './locations';
 import { observeBattle, type BattleLedger } from './crew-memory';
@@ -33,7 +35,9 @@ export interface Pirate { id: string; faction: Faction; shipId: ShipId; transit:
   /** Enemy pirates aboard their own ship: what they last decided to do (#47). Absent means on duty at their post. */
   job?: Job;
   /** Fleet battles only: how worn out rowing has left them, 0 to 1 (#77). Absent while they are fresh. */
-  fatigue?: number }
+  fatigue?: number;
+  /** Fleet voyages only: held aboard now, or once (#78). Absent for everybody who never was. Replaced whole, never changed in place. */
+  captivity?: Captivity }
 export interface Ship { expanded?: boolean;
   /** One of the four fleet hulls (#85). Absent on the voyage's six-room ship, whose rules and saves are unchanged. */
   hullClass?: HullId;
@@ -53,7 +57,11 @@ export interface Ship { expanded?: boolean;
 /** Structural snapshot seam: C derives these values; no equipment catalog logic lives here. */
 export interface CombatModifiers { weapon: { damage: number; reload: number; roomMultiplier: number;
   /** Chainshot only (#25): seconds a hit stops the system in the room it strikes. */
-  jam?: number }; damageControlMultiplier: number; wardCapacity: number }
+  jam?: number }; damageControlMultiplier: number; wardCapacity: number;
+  /** Voyage spoils (#24), absent unless chosen. How hard the captain's boarders hit aboard the enemy, 1 being as usual. */
+  boarderMelee?: number;
+  /** Voyage spoils (#24): fire and breach taken off each second in the captain's rooms with nobody up in them. */
+  emptyRooms?: { fire: number; breach: number } }
 /** The Black Fin was 130 until #16: her fights took nearly four minutes and asked for nothing. */
 export const ENEMY_HULL = { raider: 80, boss: 170 } as const;
 /** The Black Fin's ward holds this much, whatever the captain carries. */
@@ -73,7 +81,9 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   /** Fleet battles only: the water between the ships and both helms (#73). */
   helm?: HelmState;
   /** A linked cruise only (#71): which battle this is, so its result counts once, and what each pirate has been through in it. */
-  battleId?: string; ledger?: BattleLedger }
+  battleId?: string; ledger?: BattleLedger;
+  /** What the free crew brought with them, and people standing up to the captain together (#79). Absent while there is nothing to say. */
+  minds?: Mind[]; revolt?: Revolt }
 export interface Effect { fromEnemy: boolean; room: number; kind: 'hit' | 'ward' | 'dodge' | 'smothered'; life: number }
 /** The enemy commits to a room for the last `warning` seconds of a full-rate reload (#43). */
 export const BROADSIDE = { warning: 4, reload: 19, bossReload: 16.5, hazardChance: .3, braceMultiplier: .5 } as const;
@@ -128,6 +138,9 @@ export function musterPlayer(player: Ship, modifiers: CombatModifiers) {
   // end-of-battle rescue still lands everyone in Cargo hold; this runs once, on entry.
   const watches = planOf(player).vessel?.watches;
   player.crew.forEach((p, i) => {
+    // Somebody held keeps no watch: they are in the hold until told otherwise (#78).
+    if (p.captivity) p.captivity = { state: p.captivity.state, story: p.captivity.story, strain: 0 };
+    if (watches && isBound(p) && (p.post === undefined || !validLocation(player, p.post))) p.post = planOf(player).haven;
     // Fleet hulls have no stations tied to a name: someone without a legal post takes the next watch.
     if (watches && (p.post === undefined || !validLocation(player, p.post))) p.post = watches[i % watches.length][0];
     if (!validLocation(player, postOf(p))) delete p.post;
@@ -173,9 +186,9 @@ export function moveCrew(ship: Ship, index: number, room: number) {
   if (!p || p.health <= 0 || p.shipId !== p.faction || p.transit || !validLocation(ship, room)) return;
   walkTo(ship.rooms, p, room, planOf(ship));
 }
-/** Give the posted pirate priority, breaking ties by ID. The cutaway also uses this to preview arrival. */
+/** Give the posted pirate priority, then the free crew, breaking ties by ID. The cutaway also uses this to preview arrival. */
 export const stationPriority = (id: number, a: Pirate, b: Pirate) =>
-  Number(postOf(b) === id) - Number(postOf(a) === id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  Number(postOf(b) === id) - Number(postOf(a) === id) || Number(isBound(a)) - Number(isBound(b)) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const STAFFED = new Set(['helm', 'rigging', 'harpoon', 'cannons', 'deckgun', 'oars']);
 /** Spaces that do their job only with someone at them. */
 export const isStation = (ship: Ship, id: number) => ship.hullClass ? STAFFED.has(kindAt(ship, id) ?? '') : ship.expanded === true && isDeck(id);
@@ -189,9 +202,11 @@ export function stationWorker(c: Combat, ship: ShipId, id: number): Pirate | nul
 export function stationHands(c: Combat, ship: ShipId, id: number): Pirate[] {
   if (c.result || !isStation(c[ship], id)) return [];
   const here = occupants(c, ship, id).filter(p => p.health > 0);
-  if (here.some(p => p.faction !== ship)) return [];
-  const ready = here.filter(p => stationary(p) && !p.transit);
-  return ready.sort((a, b) => stationPriority(id, a, b));
+  if (here.some(p => p.faction !== ship || isRebel(c, p))) return [];
+  const ready = here.filter(p => stationary(p) && !p.transit && !downTools(c, p) && (!isBound(p) || mayStaff(c, p, id))), steward = stewardOf(c);
+  ready.sort((a, b) => stationPriority(id, a, b));
+  // Whoever took the wheel from the captain has first claim to it (#79).
+  return steward && id === planOf(c[ship]).helm && ready.includes(steward) ? [steward, ...ready.filter(p => p !== steward)] : ready;
 }
 export function efficiency(ship: Ship, index: number) {
   const r = ship.rooms[index];
@@ -235,7 +250,7 @@ export function systemOutput(c: Combat, ship: Ship, system: System, dt = 1, figh
   const mean = (value: (index: number) => number) => stations.reduce((sum, index) => sum + value(index), 0) / stations.length;
   const isCaptured = (index: number) => c.boarding.capture[id][index].captured;
   const captured = stations.every(isCaptured), jammed = isJammed(c, ship, stations[0]), condition = jammed ? 0 : mean(index => isCaptured(index) ? 0 : efficiency(ship, index));
-  const experts = expert ? ship.crew.filter(p => p.trait === expert.trait) : [];
+  const experts = expert ? ship.crew.filter(p => p.trait === expert.trait && !isBound(p) && !downTools(c, p)) : [];
   const busy = (p: Pirate) => !!ship.hullClass && HANDS_FULL.has(taskOf(c, p, fighting));
   const specialist = experts.find(p => p.shipId === id && stations.includes(p.room) && p.health > 0 && stationary(p) && !(fighting ? fighting.has(p) : engaged(c, p)) && !busy(p)) ?? null;
   const boost = expert && specialist ? expert.boost : 1;
@@ -264,7 +279,7 @@ export function systemOutput(c: Combat, ship: Ship, system: System, dt = 1, figh
 /** The home pirate bracing one of the player's rooms: conscious, standing still and not in a fight. */
 export function bracingPirate(c: Combat, room: number): Pirate | null {
   if (!c.player.rooms[room]) return null;
-  return occupants(c, 'player', room).find(p => p.faction === 'player' && p.health > 0 && stationary(p) && !engaged(c, p)) ?? null;
+  return occupants(c, 'player', room).find(p => p.faction === 'player' && p.health > 0 && !isBound(p) && !downTools(c, p) && stationary(p) && !engaged(c, p)) ?? null;
 }
 export interface Broadside { room: number; seconds: number; held: boolean; bracer: Pirate | null;
   /** Fire shot (#16): the ward does not stop it, and whoever braces smothers it. */
@@ -327,6 +342,8 @@ function systems(c: Combat, ship: Ship, dt: number, enemy: boolean, fighting: Se
     }
     if (r.water > .4) r.health = Math.max(0, r.health - r.water * .35 * dt);
     if (r.water > .85) ship.hull = Math.max(0, ship.hull - .08 * dt);
+    const tending = enemy ? undefined : c.modifiers.emptyRooms;
+    if (tending && (r.fire > 0 || r.breach > 0) && !c.boarding.capture.player[i].captured && !occupants(c, 'player', i).some(p => p.health > 0)) { r.fire = Math.max(0, r.fire - tending.fire * dt); r.breach = Math.max(0, r.breach - tending.breach * dt); }
     // The six-room raider mends untended rooms by itself. A fleet crew has hands enough to do it in person.
     if (enemy && !ship.hullClass && occupants(c, 'enemy', i).length === 0 && !c.boarding.capture.enemy[i].captured) { r.fire = Math.max(0, r.fire - .012 * dt); r.breach = Math.max(0, r.breach - .008 * dt); r.health = Math.min(100, r.health + .45 * dt); }
   }
@@ -349,7 +366,7 @@ function crewWork(c: Combat, dt: number, fightingCrew: Set<Pirate>): Set<Pirate>
     const task = ship.hullClass ? taskOf(c, p, fightingCrew) : null;
     if (task) {
       if (HANDS_FULL.has(task)) spent.add(p);
-      const work = dt * rate * (p.trait === 'Mender' ? 1.8 : 1) * (p.faction === 'player' ? c.modifiers.damageControlMultiplier : 1);
+      const work = dt * rate * paceOf(p) * (p.trait === 'Mender' && !isBound(p) ? 1.8 : 1) * (p.faction === 'player' ? c.modifiers.damageControlMultiplier : 1);
       if (task === 'fire') r.fire = Math.max(0, r.fire - .20 * work);
       else if (task === 'breach') r.breach = Math.max(0, r.breach - .12 * work);
       else if (task === 'bail') r.water = Math.max(0, r.water - BAIL_RATE * work);
@@ -384,6 +401,7 @@ export function step(c: Combat, dt: number) {
   updateCapture(c, dt);
   // Whoever has just finished a repair steers or rows from the next step on: one pair of hands, one job (#77).
   if (c.helm) stepHelm(c, dt, new Set([...fighting, ...spent]));
+  if (c.player.hullClass) { stepCaptives(c, dt, fighting); stepRevolt(c, dt); }
   systems(c, c.player, dt, false, fighting);
   systems(c, c.enemy, dt, true, fighting);
   c.spreadClock += dt;

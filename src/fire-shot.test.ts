@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { createCombat, impact, incomingBroadside, makeShip, seeded, step, systemOutput, type Combat } from './combat';
-import { moveCrewById, queueBoard } from './boarding';
+import { createCombat, DEFAULT_COMBAT_MODIFIERS, impact, incomingBroadside, makeShip, seeded, step, systemOutput, type Combat } from './combat';
+import { moveCrewById, queueBoard, queueRetreat } from './boarding';
 import { openCalls, runPacing } from './pacing';
-import { benchmarkFeatures, POLICIES, runVoyage, seedRange } from './benchmark';
+import { benchmarkFeatures, POLICIES, runFight, runVoyage, seedRange, type Policy } from './benchmark';
 import { commandPrompt, createCommandUI, roomInfo, roomLabel, tapRoom } from './commands';
 import { cuesSince } from './cues';
 import { FIRE_SHOT, fireTarget, loadsFire, smotherer } from './fire-shot';
 import { createFleetCombat, makeFleetShip } from './fleet-battle';
 import { fireTipText, fireWarning, playerThreats, threatBadge, threatText } from './threats';
+import { SPOILS, type SpoilId } from './spoils';
 
 function battle(rng: () => number = seeded(7)) {
   const c = createCombat(makeShip(), false, rng); c.boarding.aiEnabled = false; c.player.power.cannons = 0; c.paused = false; return c;
@@ -99,6 +100,34 @@ describe('fire shot (#16)', () => {
   });
   it('leaves ordinary shots, wards and systems as they were', () => {
     const c = battle(() => .99); c.player.ward = 12; impact(c, c.player, 2, 8, true); expect(c.player.ward).toBe(4); expect(systemOutput(c, c.player, 'ward').amount).toBeGreaterThan(0);
+  });
+});
+
+describe('fire shot and the spoils of the first Black Fin (#16, #24)', () => {
+  const aboard = (id: SpoilId | null) => { const c = warned(() => .5); Object.assign(c.modifiers, id ? SPOILS[id].modifiers : {}); return c; };
+  it('the drowned hands put the fire out in about half a minute, but the shot still costs its hull', () => {
+    const c = aboard('drowned-hands'), room = c.incoming!, hull = c.player.hull; land(c);
+    expect(c.player.rooms[room].fire).toBeCloseTo(FIRE_SHOT.fire, 1); expect(c.player.hull).toBeCloseTo(hull - FIRE_SHOT.hull, 1);
+    const at = c.elapsed; until(c, () => c.player.rooms[room].fire === 0, 400); expect(c.elapsed - at).toBeGreaterThan(20); expect(c.elapsed - at).toBeLessThan(32);
+    expect(c.player.hull).toBeGreaterThan(hull - FIRE_SHOT.hull - 2);
+    const alone = aboard(null), burning = alone.incoming!; land(alone); for (let i = 0; i < 300; i++) step(alone, .1); expect(alone.player.rooms[burning].fire).toBeGreaterThan(.5);
+  });
+  it('the hands smother nothing and guard no room: she still picks an empty one, and only a pirate stops the shot', () => {
+    for (const seed of seedRange(1, 12)) { const plain = warned(seeded(seed)), helped = battle(seeded(seed)); Object.assign(helped.modifiers, SPOILS['drowned-hands'].modifiers); until(helped, () => !!fireWarning(helped)); expect(helped.incoming).toBe(plain.incoming); }
+    const c = aboard('drowned-hands'), hull = c.player.hull; expect(incomingBroadside(c)!.bracer).toBeNull(); expect(threatText(playerThreats(c)[0])).toContain('Send crew there to smother it.');
+    moveCrewById(c, 'nell', 'player', c.incoming!); land(c); expect(c.player.hull).toBe(hull);
+  });
+  it('the cutlasses change neither the shot nor whoever smothers it', () => {
+    const [plain, armed] = [null, 'cutlasses' as const].map(id => { const c = aboard(id); land(c); return c; });
+    expect(armed.player).toEqual(plain.player);
+  });
+  it('each is worth having against the second Black Fin, and neither makes her harmless to a crew that ignores her fire', { timeout: 60_000 }, () => {
+    const stations = POLICIES.find(p => p.id === 'original-stations')!, raid: Policy = { ...stations, setup(c, order) { stations.setup(c, order); queueBoard(c, 'nell', 0); }, react(c, order) {
+      const p = c.player.crew.find(q => q.id === 'nell')!; if (p.health > 0 && p.shipId === 'enemy' && p.health < 30 && !p.transit) queueRetreat(c, 'nell'); else if (p.shipId === 'player' && !p.transit && p.destination === 4) order('nell', 3);
+    } };
+    const lost = (id: SpoilId | null, policy: Policy) => { const seeds = seedRange(1, 6), all = seeds.map(seed => runFight(createCombat(makeShip(), false, seeded(seed), { ...DEFAULT_COMBAT_MODIFIERS, ...(id ? SPOILS[id].modifiers : {}) }), policy, seed, 'second').hullLoss); return all.reduce((a, b) => a + b, 0) / all.length; };
+    const nothing = lost(null, stations), hands = lost('drowned-hands', stations); expect(hands).toBeLessThan(nothing * .85); expect(hands).toBeGreaterThan(FIRE_SHOT.hull * 2);
+    expect(lost('cutlasses', raid)).toBeLessThan(lost(null, raid) * .6); expect(lost('cutlasses', stations)).toBe(nothing);
   });
 });
 

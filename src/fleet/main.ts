@@ -7,6 +7,7 @@ import { CRUISE_KEY, restoreCruise, snapshotCruise } from './cruise-save';
 import { Port } from './port';
 import { icons } from './port-markup';
 import { occupants } from '../boarding';
+import { captiveEvents, eventText, isHeld } from '../captives';
 import { allocate, postOf, step, SYSTEMS, type Combat, type Pirate, type System } from '../combat';
 import { CueReader } from '../cues';
 import { fleetIcon, levelIcon } from '../explore/icons';
@@ -37,6 +38,8 @@ import { between, Cast, type Pose } from './people';
 import { lookOf, portrait } from './figures';
 import { Sea, SHIP, SINKING } from './scene';
 import { soundFor } from '../sound';
+import { aftermath, choose as answer, demandsMarkup, standingMarkup, warning, type Choice } from './demands';
+import { defiance } from '../revolt';
 import { ashore, cutLabel, cutWarning, names, orderCut } from './words';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -65,8 +68,12 @@ const ask = (key: string, text: string, ms: number) => { info(text, ms); asked =
 function caption(id: string, icon: string, text: string) { const b = button(id); if (b.textContent !== text) b.innerHTML = icon + '<span>' + text + '</span>'; }
 
 const mates = () => picked.map(id => c.player.crew.find(p => p.id === id)!).filter(Boolean);
-/** Those who can take an order now. */
-const able = () => mates().filter(p => p.health > 0 && p.transit?.phase !== 'crossing');
+/** Those who can take an order now. Somebody freed takes none. */
+const able = () => mates().filter(p => p.health > 0 && p.transit?.phase !== 'crossing' && p.captivity?.state !== 'freed');
+/** Everyone chosen is held aboard, so what they can be told is where to go, or that they are free (#78). */
+const captive = () => picked.length > 0 && mates().every(isHeld);
+/** Everything those held have said in this battle, in order. */
+const spokenUp = () => captiveEvents(c.player.crew).flatMap(e => eventText(e) ?? []);
 
 el('mark').innerHTML = art.turn; el('anchor').innerHTML = art.anchor; el('flag').innerHTML = art.flag;
 el('wide').innerHTML = art.sea + '<span>Sea<small id="range"></small></span>'; el('help').innerHTML = art.help; el('crew').innerHTML = art.crew + 'Crew';
@@ -77,7 +84,7 @@ function begin(next: Combat, note: string) {
   vessels = [planOf(c.player).vessel!, { ...planOf(c.enemy).vessel!, name: 'Black Fin', enemy: true }];
   camera = new Camera(vessels, c.helm!.gap); cast = new Cast({ player: vessels[0], enemy: vessels[1] });
   shows = new Shows(); shows.resume(c); heard = new CueReader();
-  told = false; before = cast.update(c, 0); lag = 0; wasGap = c.helm!.gap;
+  told = false; heardOut = spokenUp().length; before = cast.update(c, 0); lag = 0; wasGap = c.helm!.gap;
   picked = []; faced = ''; following = several = false; mode = 'inspect'; gun = null; deckSide = undefined; last = 0;
   const ship = vessels[0];
   document.title = ship.name + ' vs Black Fin · Skeleton Crew';
@@ -117,7 +124,7 @@ function openLeg() { leg.claim(); leg.write(null); begin(toBattle(cruise!)!, 'Pa
 function tell(text: string, ok: boolean) { put(el('port-said'), text); el('port-said').hidden = !text; el('port-said').classList.toggle('bad', !ok); audio.play(ok ? 'coins' : 'tap'); clearTimeout(said); said = window.setTimeout(() => { el('port-said').hidden = true; }, 3200);
 }
 /** `untouched`: the ship behind the first menu, which nobody chose. She is not a battle to come back to until she sails. */
-let said = 0, told = false, untouched = false;
+let said = 0, told = false, untouched = false, heardOut = 0;
 const store = {
   save() {
     if (!c || port.open || untouched && !c.elapsed || (touring ? leg : fight).write(snapshotBattle(c)) || told) return;
@@ -193,7 +200,8 @@ function select(ids: string[], move = true) {
   const [first] = mates();
   if (!first) return;
   if (move) show(first);
-  info(able().length ? `Tap where ${names(able())} should go` : mates().every(p => p.health <= 0) ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} down and cannot take orders` : `${names(mates())} cannot take orders while crossing`);
+  const no = mates().map(p => p.health > 0 && defiance(c, p));
+  info(no.every(Boolean) ? mates().length > 1 ? `${names(mates())} take no orders` : `${first.name} takes no orders: ${no[0]}` : able().length ? `Tap where ${names(able())} should go` : mates().every(p => p.health <= 0) ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} down and cannot take orders` : mates().some(p => p.captivity?.state === 'freed') ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} free and waiting for the next harbour` : `${names(mates())} cannot take orders while crossing`);
 }
 /** Losing the wheel or the whole ship's company is worth a second tap. Everything else is only reported. */
 const GRAVE = /^Leaves nobody (at the helm|to work the ship)/;
@@ -323,13 +331,30 @@ function shipsMenu() {
 }
 function roster(keep = false) {
   const at = dialog.scrollTop, focus = document.activeElement?.id;
-  modal(vessels[0].name + ' · Crew', crewMarkup(c, picked, several, search));
+  modal(vessels[0].name + ' · Crew', standingMarkup(c) + crewMarkup(c, picked, several, search, touring ? cruise?.memory : undefined));
   const rows = found(c, search);
   dialog.querySelectorAll('canvas').forEach((node, i) => { const k = c.player.crew.findIndex(p => p.id === rows[i].id); portrait(node.getContext('2d')!, lookOf(c.player.crew[k], k)); });
   if (!keep) return;
   dialog.scrollTop = at;
   const again = focus && document.getElementById(focus);
   if (again) { again.focus(); if (again instanceof HTMLInputElement) again.setSelectionRange(again.value.length, again.value.length); }
+}
+/** What people who stand up to the captain want, and what can be said to it (#79). The clock waits while it is open. */
+function demands() { const d = demandsMarkup(c); if (d) modal(d.title, d.body); else dialog.close(); }
+function reply(b: HTMLButtonElement) {
+  if (b.dataset.answer === 'wheel' && !b.dataset.sure) { b.dataset.sure = 'yes'; put(b, 'Tap again to give it'); return; }
+  const told = answer(c, b.dataset.answer as Choice['id']);
+  dialog.close(); heard.skip(c); heardOut = spokenUp().length; info(told.note, 5200);
+  if (c.paused) store.save();
+}
+/** Above both ships, whichever is on the screen. */
+function uneasy() {
+  const w = warning(c), b = button('uneasy');
+  b.hidden = !w;
+  if (!w) return '';
+  b.dataset.stand = w.who ?? 'all';
+  put(b.querySelector('strong')!, w.title); put(b.querySelector('small')!, w.detail + (w.seconds === null ? '' : ` · ${Math.ceil(w.seconds)}s`));
+  return w.spoken;
 }
 function powerMenu() {
   const free = 6 - SYSTEMS.reduce((n, s) => n + c.player.power[s], 0);
@@ -393,7 +418,7 @@ function alerts(threats: Threat[]) {
     const name = spaceName(c.player, t.room), left = t.harpoon ? t.harpoon.cut ?? 0 : t.seconds, seconds = left > 0 && Number.isFinite(left) ? ` ${Math.ceil(left)}s` : '';
     put(b.querySelector('strong')!, alertTitle(t) + seconds); put(b.querySelector('small')!, name + (t.bracer ? ` · ${t.bracer} bracing` : ''));
   });
-  const say = shown.map(t => `${alertTitle(t)}, ${spaceName(c.player, t.room)}`).join('. ');
+  const say = [uneasy(), ...shown.map(t => `${alertTitle(t)}, ${spaceName(c.player, t.room)}`)].filter(Boolean).join('. ');
   if (say !== spoken) { spoken = say; put(el('spoken'), say); }
 }
 
@@ -429,14 +454,14 @@ function controls(threats: Threat[]) {
   el('actions').hidden = !!chosen.length || special; el('helm').hidden = !steering; el('guns').hidden = !aiming;
   if (chosen.length) {
     const [p] = chosen;
-    put(el('chosen'), chosen.length > 1 ? `${chosen.length} crew` : p.name);
+    put(el('chosen'), chosen.length > 1 ? `${chosen.length} crew` : isHeld(p) ? `${p.name} · Held` : p.captivity?.state === 'freed' ? `${p.name} · Free` : p.name);
     put(el('duty'), chosen.length > 1 ? chosen.map(q => q.name).join(', ') : duty(c, p.id));
     if (faced !== p.id) { faced = p.id; portrait(el('locate').querySelector('canvas')!.getContext('2d')!, lookOf(p, c.player.crew.indexOf(p))); }
     toggle(el('locate'), following); button('post').disabled = chosen.every(q => q.health <= 0);
     const away = able().some(q => q.shipId === 'enemy'), going = able().some(q => q.transit);
     caption('post', art.anchor, 'Post');
-    caption('board', art.board, mode === 'board' ? 'Cancel' : going ? 'Call off' : away ? 'Come home' : 'Board');
-    toggle(el('board'), mode === 'board'); button('board').disabled = !able().length && mode !== 'board';
+    caption('board', captive() ? art.away : art.board, mode === 'board' ? 'Cancel' : captive() ? 'Set free' : going ? 'Call off' : away ? 'Come home' : 'Board');
+    toggle(el('board'), mode === 'board'); button('board').disabled = !able().length && !captive() && mode !== 'board';
   }
   caption('posts', art.anchor, 'Posts'); caption('wheel', art.helm, 'Helm'); el('wheel').classList.toggle('bad', !helm.operator); caption('power', art.power, 'Power'); caption('aim', art.locate, 'Aim');
   if (aiming) {
@@ -468,7 +493,7 @@ function controls(threats: Threat[]) {
   }
   el('result').hidden = !over; el('onward').hidden = !touring; put(el('onward'), cruise?.phase === 'over' ? 'Captain’s log' : 'Into harbour'); el('again').hidden = el('swap').hidden = touring;
   if (over) put(el('result').querySelector('h2')!, c.result === 'win' ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost');
-  if (over) { const fate = ashore(c); put(el('ashore'), fate); el('ashore').hidden = !fate; }
+  if (over) { const fate = [ashore(c), aftermath(c)].filter(Boolean).join('\n'); put(el('ashore'), fate); el('ashore').hidden = !fate; }
   for (const b of document.querySelectorAll<HTMLButtonElement>('#pause,#crew,#decks button,#actions button')) b.disabled = over;
   alerts(over ? [] : threats);
   const tip = over ? '' : message || (aiming ? `Tap an enemy room for ${gun === null ? 'all guns' : spaceName(c.player, gun)}` : steering ? helm.text : mode === 'board' ? [`Tap where ${names(chosen)} should board`, boardingProblem(c, 'player')].filter(Boolean).join(' · ') : c.paused && camera.whole && !threats.some(live) ? 'Paused' : '');
@@ -481,10 +506,11 @@ const screenName = () => dialog.open ? el('heading').textContent!.split(' · ')[
 let tapped = { x: 0, y: 0, at: -1e9, on: '' };
 /**
  * The rest of a double tap is not for whatever has taken the button's place: a row that pays, New voyage or the deck
- * behind the crew list. Nothing at that spot answers until the thumb has rested, so a third tap waits too.
+ * behind the crew list. Nor is it a second thought, where one is asked for. Nothing at that spot answers until the
+ * thumb has rested, so a third tap waits too. Two thumbs on a wide button do not count as a second thought either.
  */
-function slipped(x: number, y: number, at: number, wait = 600, near = 24): boolean {
-  const slip = at - tapped.at < wait && Math.hypot(x - tapped.x, y - tapped.y) < near && screenName() !== tapped.on;
+function slipped(x: number, y: number, at: number, wait = 600, near = 24, again = false): boolean {
+  const slip = at - tapped.at < wait && Math.hypot(x - tapped.x, y - tapped.y) < near && (again || screenName() !== tapped.on);
   if (slip) tapped.at = at;
   return slip;
 }
@@ -492,14 +518,14 @@ document.addEventListener('click', e => {
   const b = (e.target as Element).closest('button');
   if (b && e.detail) {
     // Pause lies beside Done on a small phone and is wanted in a hurry, so only a true double tap misses it.
-    if (b.id === 'pause' ? slipped(e.clientX, e.clientY, e.timeStamp, 280, 9) : slipped(e.clientX, e.clientY, e.timeStamp)) return;
+    if (b.id === 'pause' ? slipped(e.clientX, e.clientY, e.timeStamp, 280, 9) : slipped(e.clientX, e.clientY, e.timeStamp, 600, b.dataset.sure ? Infinity : 24, !!(b.dataset.free || b.dataset.sure))) return;
     tapped = { x: e.clientX, y: e.clientY, at: e.timeStamp, on: screenName() };
   }
   if (b && e.detail === 0 && !dialog.contains(b)) pressed = b;
   if (audio.status !== 'running') audio.unlock();
   if (!b || b.disabled) return;
   audio.play('tap');
-  const { ship, deck, mate, side, bay, alert, power, change } = b.dataset;
+  const { ship, deck, mate, side, bay, alert, power, change, stand } = b.dataset;
   dirty = true;
   if (port.press(b)) return;
   if (ship) { if (b.dataset.sure) { dialog.close(); setOut(ship as HullId); } else if (ship === going(offered === 'cruise')?.hull) resume(); else askNew(ship as HullId); }
@@ -507,6 +533,8 @@ document.addEventListener('click', e => {
     if (several) { picked = pickMany(picked, mate); roster(true); }
     else { dialog.close(); select([mate]); }
   } else if (power) { allocate(c.player, power as System, Number(change)); powerMenu(); }
+  else if (b.dataset.answer) reply(b);
+  else if (stand) { if (stand === 'all') demands(); else { several = false; select([stand]); } }
   else if (alert !== undefined) { cancel(); detach(); camera.room(0, vessels[0].rooms[Number(alert)], !quiet); if (b.dataset.line) mode = 'helm'; }
   else if (b.dataset.helm) helmOrder(b.dataset.helm as HelmOrder);
   else if (b.dataset.iron) harpoon(Number(b.dataset.iron));
@@ -550,6 +578,7 @@ document.addEventListener('click', e => {
     case 'board': {
       const chosen = able(), going = chosen.filter(p => p.transit), away = chosen.filter(p => p.shipId === 'enemy');
       if (mode === 'board') { mode = 'inspect'; info('Nobody sent'); }
+      else if (captive()) { command({ kind: 'free' }, 'are free'); if (c.paused) store.save(); }
       else if (going.length || away.length) command({ kind: 'retreat' }, going.length ? 'staying aboard' : 'heading home');
       else { mode = 'board'; if (camera.side !== 1 || !camera.canOrder) goto(1, 1); }
       break;
@@ -586,6 +615,8 @@ dialog.addEventListener('input', e => {
   else return;
   roster(true);
 });
+/** Nor is a key held down a second press. */
+dialog.addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter' && (e.target as HTMLElement).dataset.sure) e.preventDefault(); });
 document.addEventListener('keydown', e => {
   if (!landscape.matches || dialog.open || port.open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') {
@@ -625,7 +656,11 @@ function frame(now: number) {
   if (running) {
     lag += dt;
     while (lag >= TICK && !c.result) { lag -= TICK; before = cast.poses; wasGap = c.helm!.gap; step(c, TICK); cast.update(c, TICK); shows.update(c); }
-    for (const cue of heard.read(c)) { const sfx = soundFor(cue); if (sfx) audio.play(sfx, `${battle}:${cue.seq}`); }
+    // Somebody held says it before they stop, and when they do.
+    const lines = spokenUp(), cues = heard.read(c), news = cues.flatMap(q => q.text ?? []), fresh = news.length ? news : lines.slice(heardOut);
+    heardOut = lines.length;
+    if (fresh.length) info(fresh.join('\n'), 5200);
+    for (const cue of cues) { if (cue.kind === 'revolt' && c.revolt?.stage === 'over') continue; const sfx = soundFor(cue); if (sfx) audio.play(sfx, `${battle}:${cue.seq}`); }
     if (c.result) { ended = now; finished(); select([]); goto(); if (document.activeElement !== document.body) pressed = button(touring ? 'onward' : 'again'); }
   } else if (dirty) before = cast.update(c, 0);
   audio.setLoop('fire', running && c.player.rooms.some(r => r.fire > .1));

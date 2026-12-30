@@ -17,7 +17,9 @@ export type CueKind =
   | 'ignite' | 'extinguish' | 'sealed'
   | 'harpoon' | 'harpoon-hit' | 'harpoon-miss' | 'line-parted'
   | 'hook' | 'land' | 'clash' | 'down' | 'captured' | 'recaptured'
-  | 'victory' | 'defeat' | 'escaped';
+  | 'victory' | 'defeat' | 'escaped'
+  /** People aboard standing up to the captain (#79), with what the captain hears. */
+  | 'revolt';
 export interface Cue {
   seq: number; kind: CueKind;
   /** Ship the event happens on (for `cannon`, `harpoon` and `line-parted`, the ship whose weapon it is). */
@@ -26,7 +28,7 @@ export interface Cue {
   at: number;
   /** Fleet battles: the gun or harpoon it came from. */
   gun?: number;
-  amount?: number; who?: string; faction?: ShipId;
+  amount?: number; who?: string; faction?: ShipId; text?: string;
 }
 interface Baseline { burning: Record<ShipId, boolean[]>; breached: Record<ShipId, boolean[]>; captured: Record<ShipId, boolean[]>; down: Set<string>; hooked: Set<string>; contested: Set<string>; settled: boolean }
 interface Log { seq: number; cues: Cue[]; base: Baseline }

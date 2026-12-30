@@ -4,7 +4,10 @@ import { createCombat, seeded, step } from './combat';
 import { unlockFor } from './encounters';
 import { deriveModifiers, WEAPONS } from './equipment';
 import { createPortStock, purchase, quotePurchase } from './port';
-import { createRun } from './run';
+import { completeVisit, createRun, commitJump } from './run';
+import { BOSS, firstEditionChart, passages } from './chart';
+import { recapOf } from './recap';
+import { openBattle, SPOILS } from './spoils';
 import { hydrateRun, snapshotRun, validateSave, VoyageStore, type SaveData } from './save';
 import type { RunState } from './contracts';
 
@@ -71,5 +74,49 @@ describe('the loadout in a saved voyage (#25)', () => {
     expect(store.checkpoint(run)).toBe(true); const before = store.current()!; run.gold = 999; run.equipment.charms.push('witchglass'); loadWeapon(run, 'roundshot');
     expect(store.updateLoadout(run.equipment)).toBe(true); expect(store.current()).toEqual({ ...before, equipment: { weapon: 'roundshot', charms: [], stowed: ['chainshot'] } });
     expect(ownsWeapon(store.current()!.equipment, 'chainshot')).toBe(true);
+  });
+});
+
+describe('the weapon beside the spoils, the story and the ending (#25 with #23, #24, #33)', () => {
+  /** At the Sovereign with Chainshot stowed, the cutlasses, a job done and one battle to tell of. */
+  const atBoss = () => {
+    const { run, stock } = docked(); purchase(run, stock, 'chainshot'); loadWeapon(run, 'roundshot'); run.spoils = { pending: null, taken: 'cutlasses' };
+    completeVisit(run, run.activeVisit!.id, { kind: 'port' });
+    while (run.currentNode !== BOSS) {
+      commitJump(run, passages(run.chart, run.currentNode)[0].to); const visit = run.activeVisit!.id; if (run.currentNode === BOSS) break;
+      if (run.screen === 'battle') { const c = openBattle(run, false); c.enemy.hull = 0; c.paused = false; step(c, .1); completeVisit(run, visit, { kind: 'battle', combat: c }); } else completeVisit(run, visit, { kind: 'encounter', choice: 0 });
+      run.player.hull = 180;
+    }
+    return run;
+  };
+  it('a switch at the opening keeps the spoils in this fight and in the save, and a reload brings back both', () => {
+    const run = atBoss(), c = openBattle(run, true), kept = new Map<string, string>(); expect(c.modifiers.boarderMelee).toBe(SPOILS.cutlasses.modifiers.boarderMelee);
+    const store = new VoyageStore(() => ({ getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => { kept.set(k, v); }, removeItem: (k: string) => { kept.delete(k); } }));
+    expect(store.checkpoint(run)).toBe(true); const before = store.current()!; expect(loadWeapon(run, 'chainshot', c).ok).toBe(true); store.updateLoadout(run.equipment);
+    expect(c.modifiers).toMatchObject({ boarderMelee: 1.5, weapon: { damage: WEAPONS.chainshot.damage, jam: WEAPONS.chainshot.jam } });
+    expect(store.current()).toEqual({ ...before, equipment: { weapon: 'chainshot', charms: [] } });
+    const loaded = store.load(); if (loaded.status !== 'ok') throw new Error(JSON.stringify(loaded)); expect(openBattle(hydrateRun(loaded.data), true).modifiers).toEqual(c.modifiers);
+  });
+  it('the ending lists Chainshot once, loaded or stowed', () => {
+    for (const id of ['roundshot', 'chainshot'] as const) {
+      const run = atBoss(); loadWeapon(run, id, openBattle(run, true)); const c = openBattle(run, true); c.enemy.hull = 0; c.paused = false; step(c, .1);
+      completeVisit(run, run.activeVisit!.id, { kind: 'battle', combat: c }); expect(recapOf(run)!.gains.filter(g => g === 'Chainshot')).toHaveLength(1);
+    }
+    expect(recapOf({ ...createRun(7), terminalOutcome: 'lose', ending: 'fog', currentNode: 'sea-1-0' })!.gains).toEqual([]);
+  });
+  it('saves from before either side load, and so do saves that know only one of them', () => {
+    const full = JSON.parse(JSON.stringify(snapshotRun(docked().run))) as SaveData;
+    const { spoils: _s, tale: _t, ...plain } = full, first = (data: object) => ({ ...data, chart: firstEditionChart(7) });
+    const stowed = { weapon: 'roundshot' as const, charms: [], stowed: ['chainshot' as const] }, tutorial = { aim: true, hook: true, fire: true };
+    for (const [data, owned, story] of [[first(plain), 1, false], [first({ ...plain, equipment: stowed, tutorial }), 2, false], [full, 1, true], [{ ...full, equipment: { weapon: 'chainshot', charms: [] } }, 2, true], [{ ...full, equipment: stowed, tutorial }, 2, true]] as const) {
+      const back = validateSave(data); if (typeof back === 'string') throw new Error(back); const run = reload(hydrateRun(back));
+      expect(ownedWeapons(run.equipment)).toHaveLength(owned); expect(!!run.spoils).toBe(story); expect(run.tutorial.fire).toBe('fire' in (data as SaveData).tutorial ? true : undefined);
+      expect(loadWeapon(run, 'chainshot').ok).toBe(owned === 2); completeVisit(run, run.activeVisit!.id, { kind: 'port' });
+      for (let i = 0; i < 4 && !run.terminalOutcome; i++) {
+        commitJump(run, passages(run.chart, run.currentNode).find(e => e.jumpCost === 1)!.to); run.player.hull = 180; const visit = run.activeVisit!.id;
+        if (run.screen === 'battle') { const c = openBattle(run, run.currentNode === BOSS); c.enemy.hull = 0; c.paused = false; step(c, .1); completeVisit(run, visit, { kind: 'battle', combat: c }); } else completeVisit(run, visit, { kind: 'encounter', choice: 0 });
+      }
+      expect(run.terminalOutcome).toBe('win');
+    }
   });
 });

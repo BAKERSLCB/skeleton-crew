@@ -7,6 +7,7 @@
  * yet, first come first; `Hook.line` is the rope itself. `Hook.active` belongs to the voyage and stays null here.
  */
 import { allCrew, BOARDING, conscious, occupants, queueRetreat, stationary, type Faction, type ShipId, type Transit } from './boarding';
+import { isBound } from './captives';
 import { postOf, type Combat, type Pirate } from './combat';
 import { inBoardingRange, type LeftBehind } from './helm';
 import { stand, STEP_SECONDS, tripOf, walk, walkTo } from './movement';
@@ -135,7 +136,7 @@ const leaving = (c: Combat, p: Pirate) => p.travel > 0 && (!!p.backtrack || trip
  * picks its targets, so anyone beyond that number walks on in.
  */
 export function heldAtRail(c: Combat, ship: ShipId): Set<Pirate> {
-  const here = occupants(c, ship, railOf(c, ship)).filter(conscious), guards = here.filter(p => p.faction === ship && stationary(p)).length;
+  const here = occupants(c, ship, railOf(c, ship)).filter(conscious), guards = here.filter(p => p.faction === ship && stationary(p) && !isBound(p)).length;
   return new Set(here.filter(p => p.faction !== ship && !leaving(c, p)).sort((a, b) => a.id < b.id ? -1 : 1).slice(0, guards));
 }
 /** A boarder who is met stands and fights, and remembers where they were going for when the way is clear. */

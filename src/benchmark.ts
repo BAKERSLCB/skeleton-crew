@@ -28,10 +28,10 @@ import { routeRoomOrder, type FeatureAdapters } from './contracts';
 import type { RunState } from './contracts';
 import { finalizeBoarding, moveCrewById, occupants, queueBoard, queueRetreat, stationary, stepBoarding } from './boarding';
 import { UPKEEP } from './enemy-crew';
-import { deriveModifiers } from './equipment';
 import { smotherer } from './fire-shot';
 import { roomDistance as distance } from './movement';
 import { createPortStock, purchase, type ItemId } from './port';
+import { voyageModifiers } from './spoils';
 import { fireWarning, firstVisibleHook, suggestedDefender } from './threats';
 
 export const BENCHMARK = { dt: 0.1, maxSeconds: 1200, seeds: [1, 100] as [number, number] } as const;
@@ -203,7 +203,9 @@ export function runFight(c: Combat, policy: Policy, seed: number, stage: Stage, 
 }
 const round = (n: number) => Math.round(n * 10) / 10;
 
-export interface VoyageOptions { features?: FeatureAdapters; prepare?(run: RunState): void }
+export interface VoyageOptions { features?: FeatureAdapters; prepare?(run: RunState): void;
+  /** Called after each settled visit, the last one too: for what a captain does on the chart, which no policy knows of. */
+  settled?(run: RunState): void }
 /** One complete voyage: real transitions, no forced results, no edited edges, no added gold. */
 export function runVoyage(seed: number, policy: Policy, options: VoyageOptions = {}): VoyageMetrics {
   const features = options.features ?? benchmarkFeatures;
@@ -222,12 +224,13 @@ export function runVoyage(seed: number, policy: Policy, options: VoyageOptions =
       completeVisit(run, visitId, { kind: 'port' }, features);
     } else if (run.screen === 'battle') {
       const boss = node.kind === 'boss';
-      const c = createCombat(run.player, boss, rng, deriveModifiers(run.equipment));
+      const c = createCombat(run.player, boss, rng, voyageModifiers(run));
       const metrics = runFight(c, policy, seed, stageOf(run, fights.length), features);
       fights.push(metrics);
       if (!c.result) return { seed, policy: policy.id, outcome: 'timeout', endedAt: metrics.stage, fights };
       completeVisit(run, visitId, { kind: 'battle', combat: c }, features);
     }
+    options.settled?.(run);
   }
   const last = fights.at(-1);
   return { seed, policy: policy.id, outcome: run.terminalOutcome === 'win' ? 'win' : 'lose', endedAt: run.terminalOutcome === 'win' ? 'boss' : last && last.result === 'lose' ? last.stage : run.terminalReason || 'unknown', fights };

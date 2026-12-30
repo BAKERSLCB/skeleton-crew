@@ -87,7 +87,7 @@ describe('versioned voyage checkpoint (#21)', () => {
     expect(restored.screen).toBe('encounter'); expect(restored.journal).toHaveLength(1);
     expect(completeVisit(restored, restored.activeVisit!.id, { kind: 'encounter', choice: 0 })).toBe(true);
     expect(completeVisit(restored, run.activeVisit!.id, { kind: 'encounter', choice: 0 })).toBe(false);
-    expect(restored.gold).toBe(gold + 25); expect(restored.journal).toHaveLength(2);
+    expect(restored.gold).toBe(gold + encounters[nodeAt(run.chart, run.currentNode)!.encounterId!].choices[0].gold); expect(restored.journal).toHaveLength(2);
   });
 
   it('restoring after a purchase or port departure never repeats a recruit, log entry or fog step', () => {

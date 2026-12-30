@@ -12,11 +12,15 @@ import { stripVTControlCharacters as plain } from 'node:util';
 const root = fileURLToPath(new URL('..', import.meta.url));
 // require also finds a global Playwright through NODE_PATH; import does not.
 const playwright = process.env.PLAYWRIGHT_CORE ? await import(process.env.PLAYWRIGHT_CORE) : createRequire(import.meta.url)('playwright');
-const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage';
+const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage', PAST_KEY = 'skeleton-crew.past-voyages';
 const dist = resolve(root, process.env.DIST || 'dist'), failures = resolve(root, 'work/browser-failures'), captures = process.env.CAPTURES;
 const phone = (width, height) => ({ width, height, touch: true }), desktop = (width, height) => ({ width, height, touch: false });
 const LIMIT = 180_000, SETTLE = 500;
+/** A chart, a story, a mutiny, the port, the end screen and a tip that stops a fight ignore presses for this long after they open (src/leftover.ts, 700 ms). */
+const LEFTOVER = 750;
 const COMPACT = phone(667, 320), SMALL = phone(667, 375), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
+/** With a notch at each side and a home indicator. Only Chromium can pretend to have them. */
+const notched = (size, side = 47) => ({ ...size, insets: { left: side, right: side, top: 0, bottom: 21 } });
 
 // ---- static server: dist/ at the Pages path, nothing anywhere else -------------------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
@@ -57,11 +61,17 @@ function holdClock() {
   const idle = () => { if (++painted % 4 === 0) play(0); paint(idle); };
   paint(idle);
   const shown = selector => { const e = document.querySelector(selector); return !!e && e.getClientRects().length > 0; };
-  /** Plays up to `seconds`; stops when the battle ends, a tip pauses it, or crew card `crew` reads `where`. */
-  window.voyageAdvance = (seconds, crew, where) => {
+  /**
+   * Plays up to `seconds`; stops when the battle ends, a tip pauses it, or crew card `crew` reads `where`. A finger
+   * already on its way to `late` lands the moment the battle ends. A tap sent from outside can come a second later.
+   */
+  window.voyageAdvance = (seconds, crew, where, late) => {
     for (let i = 0; i < seconds * 5; i++) {
       play(200);
-      if (!shown('#battle-canvas')) return 'over';
+      if (!shown('#battle-canvas')) {
+        if (late) { const [clientX, clientY] = late; document.elementFromPoint(clientX, clientY)?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY, detail: 1 })); }
+        return 'over';
+      }
       if (shown('#coach')) return 'tip';
       if (document.querySelector('#pause').textContent !== 'Pause Ⅱ') return 'paused';
       if (crew && document.querySelector(`[data-crew="${crew}"] .crew-location`).textContent === where) return 'there';
@@ -138,7 +148,9 @@ class Voyage {
     const target = this.$(selector);
     await target.waitFor({ state: 'visible' });
     if (scrolls) await target.scrollIntoViewIfNeeded();
-    const { seen, unseen } = await target.evaluate(e => window.voyageRead(e));
+    let { seen, unseen } = await target.evaluate(e => window.voyageRead(e));
+    // In the viewport can still be under the end screen's replay bar: scroll on, as a reader would.
+    if (scrolls && unseen.length) ({ seen, unseen } = await target.evaluate(e => { e.scrollIntoView({ block: 'center' }); return window.voyageRead(e); }));
     const right = typeof expected === 'string' ? seen === expected : expected.test(seen);
     assert(right, `${selector} should read ${expected} but shows "${seen}"${unseen.length ? ` (${unseen.join('; ')})` : ''}`);
   }
@@ -173,6 +185,8 @@ class Voyage {
     await this.press('#new-voyage');
     await this.fresh(seed);
   }
+  /** What a screen that has just opened ignores is over. */
+  async seen() { await this.page.waitForTimeout(LEFTOVER); }
   /** A voyage at its very start, with nothing left over from the last one. */
   async fresh(seed) {
     this.gold = 25; this.note(`seed ${seed}`);
@@ -180,9 +194,10 @@ class Voyage {
     await this.purse();
     const save = await this.save();
     assert.deepEqual([save.seed, save.arrival, save.screen, save.fogContacts, save.journal.length], [seed, 0, 'map', 0, 0]);
-    assert.deepEqual([save.equipment.weapon, save.equipment.charms.length], ['roundshot', 0]);
+    assert.deepEqual([save.equipment.weapon, save.equipment.charms.length], ['roundshot', 0]); await this.seen();
   }
-  async sail(node, expected = /No hull damage/) {
+  /** `found`: gold in the wreckage on the way, plus any a promise pays there. */
+  async sail(node, expected = /No hull damage/, found = 0) {
     this.note(`sail ${node}`);
     await this.press(`[data-node="${node}"]`, { scrolls: true });
     await this.says('[data-detail]', expected);
@@ -192,12 +207,14 @@ class Voyage {
       return a.width < 10 || a.left < b.left || a.right > b.right || a.top < b.top || a.bottom > b.bottom || Math.abs(a.left - text.left) > 1;
     }).length);
     assert.equal(strays, 0, 'an enemy emblem is away from its name');
+    const wrapped = await this.page.evaluate(() => [...document.querySelectorAll('.sea-node small')].filter(e => e.getBoundingClientRect().height > 20).map(e => e.textContent));
+    assert.deepEqual(wrapped, [], 'a marker label takes two lines');
     await this.snap(`chart-${node}`);
-    await this.press('[data-sail]');
+    await this.press('[data-sail]'); this.gold += found;
   }
   async answer(choice, gold) {
     this.note(`answer ${choice}`);
-    await this.reachable(`[data-choice="${choice}"]`, true); await this.snap('encounter');
+    await this.reachable(`[data-choice="${choice}"]`, true); await this.snap('encounter'); await this.seen();
     await this.press(`[data-choice="${choice}"]`, { scrolls: true });
     await this.charted(gold);
   }
@@ -205,12 +222,12 @@ class Voyage {
   async charted(gold) {
     await this.$('.chart-r2').waitFor();
     assert.equal(await this.$('.mutiny-modal').count(), 0, 'a mutiny interrupted this route');
-    await this.purse(gold);
+    await this.purse(gold); await this.seen();
   }
   async reload() {
     this.note('reload');
     await this.page.reload();
-    await this.press('#continue');
+    await this.press('#continue'); await this.seen();
   }
 
   // ---- battle
@@ -237,21 +254,50 @@ class Voyage {
   }
   async resume() { await this.press('#pause'); await this.says('#pause', /^Pause/); assert(!await this.$('#pause-banner').isVisible()); }
   async pause() { await this.press('#pause'); await this.says('#pause', /^Resume/); }
-  /** Plays on under way until the battle ends or a pirate's card reads `where`, answering the one boarding tip. */
-  async play(crew, where) {
+  /** Plays on under way until the battle ends or a pirate's card reads `where`, answering the boarding tip and the fire shot tip. */
+  async play(crew, where, late) {
     for (let seconds = 0; seconds < 900; seconds += 15) {
-      const state = await this.page.evaluate(([c, w]) => window.voyageAdvance(15, c, w), [crew, where]);
+      const state = await this.page.evaluate(([c, w, l]) => window.voyageAdvance(15, c, w, l), [crew, where, late]);
       if (state === 'over' || state === 'there') { this.note(`${state} by ${seconds + 15}s`); return state; }
       if (state === 'running') continue;
       assert.equal(state, 'tip', 'the battle paused without a reason');
       const about = /hook|board|fire shot/i; this.note('tip');
       if (this.size.touch) await this.tip(about, 'tip'); else { await this.says('#coach', about); await this.reachable('#coach-ok'); await this.snap('tip'); }
-      await this.press('#coach-ok'); assert(!await this.$('#coach').isVisible());
+      await this.seen(); await this.press('#coach-ok'); assert(!await this.$('#coach').isVisible());
       await this.resume();
     }
     throw new Error('the battle did not finish in 15 minutes of game time');
   }
-  async win(gold) { assert.equal(await this.play(), 'over'); await this.charted(gold); }
+  /** Wins, with an order for the pumps given just as she sinks: it must not sail on. */
+  async win(gold) {
+    const plus = this.size.touch && await this.$('[data-power="pumps"][data-delta="1"]').boundingBox(), late = plus && [plus.x + plus.width / 2, plus.y + 6], { arrival } = await this.save();
+    assert.equal(await this.play(undefined, undefined, late), 'over');
+    if (late) {
+      const save = await this.save();
+      assert.deepEqual([save.screen, save.arrival], ['map', arrival], 'a late order in battle sailed on');
+      assert.equal(await this.under(late), 'primary', 'Sail does not lie under the late order: this route needs another look');
+    }
+    await this.charted(gold);
+  }
+  /** The first Black Fin's spoils: they cannot be skipped, one tap on a card takes nothing, and a reload asks again. */
+  async keep(id, gold = 35) {
+    const other = id === 'cutlasses' ? 'drowned-hands' : 'cutlasses';
+    this.note(`keep ${id}`);
+    assert.equal(await this.play(), 'over'); this.gold += gold;
+    for (let i = 0; i < 2; i++) {
+      await this.says('.spoils .choices', /For boarding.*hit 50% harder aboard an enemy ship.*For damage at home.*Fires and leaks in your empty rooms/);
+      for (const spoil of [id, other]) await this.reachable(`[data-spoil="${spoil}"]`);
+      assert(await this.$('#take-spoils').isDisabled()); await this.key('Escape'); assert(await this.$('.spoils').isVisible(), 'Escape skipped the spoils');
+      const save = await this.save(); assert.equal(save.spoils.taken, null); assert(save.spoils.pending); assert.equal(save.gold, this.gold);
+      if (!i) { await this.press(`[data-spoil="${other}"]`); await this.snap('spoils'); await this.reload(); }
+    }
+    await this.press(`[data-spoil="${id}"]`); await this.says('#take-spoils', /^Keep .* →$/);
+    // Two clicks in one go: the second finds the offer closed.
+    await this.reachable('#take-spoils'); await this.$('#take-spoils').evaluate(b => { b.click(); b.click(); });
+    await this.charted(0); assert.equal(await this.$('#modal').count(), 0);
+    const save = await this.save(); assert.deepEqual(save.spoils, { pending: null, taken: id });
+    assert.equal(save.journal.filter(line => /^(Kept|Took on)/.test(line)).length, 1); await this.snap('kept');
+  }
   async raid(crew, index) {
     this.note(`${crew} boards ${index}`);
     await this.press('#boarding-orders'); await this.press(`#boarding-root [data-crew="${crew}"]`, { scrolls: true });
@@ -300,6 +346,9 @@ class Voyage {
   /** The tip has given its place to the command line, which must be readable. */
   async noTip(hint, name) { assert(!await this.$('#coach').isVisible(), 'the tip is still showing'); await this.says('#hint-primary', hint); await this.allReachable(); await this.snap(name); }
   // ---- port
+  /** In port, with the moment past in which it takes no press. */
+  async docked() { await this.$('.port-leave').waitFor(); await this.seen(); }
+  async leavePort() { await this.press('.port-leave'); await this.charted(0); }
   async buy(item, price) {
     this.note(`buy ${item}`);
     await this.press(`[data-item="${item}"]`, { scrolls: true });
@@ -308,11 +357,41 @@ class Voyage {
     await this.says('.port-message', /^Purchased /);
     await this.purse(-price);
   }
-  async ended(title, reason, gold) {
-    await this.$('.end-screen').waitFor();
-    await this.says('.end-screen h1', title); await this.says('.intro-copy', reason);
+  /** The last shipwright: declined, opened again, then one job, with two taps before the page can answer the first. */
+  async refit(id, hull) {
+    this.note(`shipwright ${id}`);
+    await this.press('[data-shipwright]'); await this.says('.story', new RegExp(`You have ${this.gold} gold`));
+    await this.reachable('[data-refit="mend"]'); await this.reachable('[data-refit="planks"]'); await this.snap('shipwright');
+    const before = await this.save(); await this.press('#close'); await this.purse(); assert.deepEqual(await this.save(), before);
+    await this.press('[data-shipwright]'); await this.reachable(`[data-refit="${id}"]`);
+    await this.page.evaluate(job => { const b = document.querySelector(`[data-refit="${job}"]`); b.click(); b.click(); }, id);
+    await this.charted(-30); await this.says('.status-strip', hull);
+    for (let i = 0; i < 2; i++) {
+      assert.equal(await this.$('[data-shipwright]').count(), 0, 'the one job was offered again'); await this.reachable('[data-sail]');
+      if (!i) await this.reload();
+    }
+    await this.purse(); await this.says('.status-strip', hull);
+    const after = await this.save(); assert.deepEqual([after.arrival, after.fogFront, after.refit], [before.arrival, before.fogFront, id]);
+  }
+  async middle(selector) { const b = await (await this.reachable(selector)).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }
+  /** Two quick taps near the right edge. */
+  async twice(selector, down) {
+    await this.reachable(selector); const b = await this.$(selector).boundingBox(), at = [b.x + b.width - 40, b.y + b.height * down];
+    await this.page.touchscreen.tap(...at); await this.page.touchscreen.tap(...at); return at;
+  }
+  /** The enabled button at this point, by its answer, its ID or its class. */
+  under([x, y]) { return this.page.evaluate(([x, y]) => { const b = document.elementFromPoint(x, y)?.closest('button:not(:disabled)'); return b ? b.dataset.mutiny ?? (b.id || b.className) : ''; }, [x, y]); }
+  past() { return this.page.evaluate(key => JSON.parse(localStorage.getItem(key))?.voyages ?? [], PAST_KEY); }
+  /** The ending, why it came to that and who to remember, with the way to sail again already in reach. */
+  async ended(ending, title, reason, gold, why, memory) {
+    await this.$('.end-screen').waitFor(); this.note(`ended ${ending}`);
+    await this.reachable('#restart'); await this.reachable('#end-title');
+    await this.says('.end-screen .eyebrow', ending); await this.says('.end-screen h1', title); await this.says('.intro-copy', reason); await this.says('.end-why', why);
     await this.purse(gold); await this.snap('end');
+    if (memory) await this.says('.end-highlight', memory, true);
+    await this.says('.end-route', / *\S/, true); await this.snap('end-tale'); await this.reachable('#restart');
     assert.equal(await this.save(), null, 'a finished voyage must not be offered again');
+    const [last] = await this.past(); assert.deepEqual([last.reason, last.gold], [await this.$('.intro-copy').textContent(), this.gold]);
   }
   // ---- keyboard only
   focused(selector) { return this.page.evaluate(s => !!document.activeElement?.matches(s), selector); }
@@ -328,23 +407,26 @@ class Voyage {
     assert(await inside(), 'the dialog did not take focus');
     for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) { await this.key(key); assert(await inside(), `${key} left the dialog`); }
   }
-  async restart(seed) { await this.press('#restart', { scrolls: true }); await this.fresh(seed); }
+  async restart(seed) { await this.seen(); await this.press('#restart', { scrolls: true }); await this.fresh(seed); }
 }
 const ROOMS = ['Cannons', 'Ward-witch', 'Sails', 'Bilge pumps', 'Cargo hold', 'Quarters'];
 
 // ---- scenarios -------------------------------------------------------------------------
-/** Seed 22: gold from the bell, a raid, two recruits at Lantern Cay, three wins and the curse broken. */
+/** Seed 22: gold from the bell, a raid, two recruits at Lantern Cay, the last shipwright, three wins and the curse broken. */
 async function victory(v, url) {
   await v.open(url); await v.newVoyage(22);
   await v.sail('sea-1-0'); await v.answer(0, 25);
   await v.sail('sea-2-0'); await v.opening(); if (v.size.touch) await v.allReachable(); await v.snap('battle');
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
   await v.raid('rook', 4); await v.retreat('rook');
-  await v.win(35);
-  await v.sail('sea-3-0'); await v.buy('recruit-gunner', 40);
-  await v.reload();
+  await v.keep('drowned-hands');
+  await v.press('[data-crew-roster]'); await v.says('.crew-spoils', /^The drowned hands\. Fires and leaks/, true); await v.snap('crew'); await v.press('#close', { scrolls: true });
+  await v.sail('sea-3-0'); await v.docked(); await v.says('.port-balances', /The drowned hands$/);
+  await v.press('[data-item="shipwrights-knot"]', { scrolls: true }); await v.says('.port-effect', /^You get both: /); await v.reachable('.port-buy'); await v.snap('knot');
+  await v.buy('recruit-gunner', 40);
+  await v.reload(); await v.docked();
   await v.purse(); await v.says('[data-item="recruit-gunner"]', /Sold out/, true);
-  await v.buy('recruit-mender', 40); await v.press('.port-leave'); await v.charted(0);
+  await v.buy('recruit-mender', 40); await v.leavePort();
   await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); await v.says('#hint-primary', /^Sink the Black Fin salvage rig:/); await v.says('.enemy-status .status-label', /^ ?BLACK FIN( · SALVAGE RIG)?$/); assert.equal(await v.$('.crew-card').count(), 5);
   await v.snap('battle-five'); await v.aim(0); await v.resume();
   await v.page.evaluate(() => window.voyageAdvance(20));
@@ -352,85 +434,112 @@ async function victory(v, url) {
   await v.reload(); await v.opening();
   await v.says('#hint-primary', /^Restored from the battle/); assert.deepEqual(await v.save(), before);
   await v.aim(0); await v.resume(); await v.win(35);
-  await v.sail('sea-5-0'); await v.answer(0, 25);
+  await v.sail('sea-5-0', /Widow’s Passage.*Offers: −20 gold · up to \+20 hull · \+8 morale or \+20 gold · −18 hull · −10 morale$/); await v.answer(1, 20);
+  await v.refit('planks', /\/200 hull/);
   await v.sail('pale-sovereign'); await v.opening(); await v.snap('boss'); await v.aim(0); await v.resume();
   assert.equal(await v.play(), 'over');
-  await v.ended(/last word/, /Pale Sovereign is gone/, 65);
+  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign in \d+:\d\d/, /^Rook boarded the Black Fin/);
+  await v.says('.end-gains', /^The drowned hands · .* · Planking doubled by the last shipwright$/, true);
+  assert.equal((await v.past()).length, 1);
   await v.restart(7);
 }
-/** Seed 22: Chainshot bought with the voyage's own gold, tapped twice, switched in port and at the boss, reloaded each time (#25). */
+/** Seed 22: the cutlasses, then Chainshot bought with the voyage's own gold, tapped twice, switched in port and at the boss, reloaded each time (#25). */
 async function chainshot(v, url) {
   const loaded = async (where, name, other) => { await v.says(`${where} [aria-pressed="true"]`, new RegExp(`^✓ ${name}$`), true); await v.reachable(`${where} [data-load="${other}"]`); };
   await v.open(url); await v.newVoyage(22);
   await v.sail('sea-1-0'); await v.answer(0, 25);
   await v.sail('sea-2-0'); await v.opening();
   await v.press('#boarding-orders'); assert.equal(await v.$('[data-load]').count(), 0, 'a choice with one weapon'); await v.press('#close');
-  await v.aim(0); await v.resume(); await v.win(35);
-  await v.sail('sea-3-0');
+  await v.aim(0); await v.resume(); await v.keep('cutlasses');
+  await v.sail('sea-3-0'); await v.docked();
   await v.press('[data-item="chainshot"]', { scrolls: true }); await v.says('.port-description', /stops a system for 3s.*saves hull at the Pale Sovereign’s Cannons.*a quarter longer.*Otherwise Roundshot is usually better.*7 hull every 14s, not 10 every 16s/);
   assert(await v.$('.port-description').evaluate(e => e.scrollHeight <= e.clientHeight + 1), 'what Chainshot is for does not fit'); await v.snap('chainshot-offer');
   // The second tap of a double tap lands where Buy was: it must neither pay again nor switch the weapon.
   await v.reachable('.port-buy', { scrolls: true }); await v.$('.port-buy').evaluate(b => { const r = b.getBoundingClientRect(), tap = () => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('button')?.click(); tap(); tap(); });
   await v.purse(-45); await loaded('.port-load', 'Chainshot', 'roundshot'); await v.snap('chainshot-owned');
-  await v.press('[data-load="roundshot"]', { scrolls: true }); await v.says('.port-balances', /Roundshot/); await v.reload(); await v.purse();
+  await v.press('[data-load="roundshot"]', { scrolls: true }); await v.says('.port-balances', /Roundshot.*Black Fin cutlasses$/); await v.reload(); await v.purse(); await v.docked();
   await v.press('[data-item="chainshot"]', { scrolls: true }); await loaded('.port-load', 'Roundshot', 'chainshot');
-  await v.press('.port-leave'); await v.charted(0);
+  await v.leavePort();
   await v.sail('sea-4-0', /battle/); await v.opening(); await v.aim(0); await v.resume();
   // No tip in this fight: the one line has to name the fire shot as it is marked, though a hook lands on the manned guns just then (#16).
   const marked = v.$('.room-hit[data-enemy="false"][aria-label*="fire shot aimed here"]');
   for (let i = 0; i < 60 && !await marked.count(); i++) assert.equal(await v.page.evaluate(() => window.voyageAdvance(1)), 'running');
   await v.says('#hint-primary', /^⚠ Fire shot at your .* Send crew there to smother it\.$/); await v.snap('fire-second-fight');
   await v.win(35);
-  await v.sail('sea-5-0'); await v.answer(0, 25);
+  await v.sail('sea-5-0', /Widow’s Passage/); await v.answer(1, 20); await v.refit('mend', /\/180 hull/);
   await v.sail('pale-sovereign'); await v.opening();
   await v.press('#boarding-orders'); await loaded('.boarding-guns', 'Roundshot', 'chainshot'); await v.press('[data-load="chainshot"]', { scrolls: true }); await loaded('.boarding-guns', 'Chainshot', 'roundshot'); await v.snap('boss-loadout'); await v.press('#close', { scrolls: true });
-  assert.deepEqual((await v.save()).equipment, { weapon: 'chainshot', charms: [] });
+  const { equipment, spoils, refit } = await v.save(); assert.deepEqual([equipment, spoils.taken, refit], [{ weapon: 'chainshot', charms: [] }, 'cutlasses', 'mend']);
   await v.reload(); await v.opening(); await v.press('#boarding-orders'); await loaded('.boarding-guns', 'Chainshot', 'roundshot'); await v.press('#close', { scrolls: true });
   await v.aim(0); await v.resume();
   // The first shots break the ward; the first one past it jams the guns.
   let info = ''; for (let i = 0; i < 40 && !/jammed by chainshot/.test(info); i++) { assert.equal(await v.page.evaluate(() => window.voyageAdvance(2)), 'running'); await v.pause(); await v.press(v.room('enemy', 0)); info = await v.$('#hint-primary').textContent(); if (!/jammed/.test(info)) await v.resume(); }
   assert.match(info, /jammed by chainshot/); await v.snap('jammed');
   await v.press('#boarding-orders'); assert.equal(await v.$('[data-load]').count(), 0, 'switched in the middle of a fight'); await v.press('#close');
-  await v.resume(); assert.equal(await v.play(), 'over'); await v.ended(/last word/, /Pale Sovereign is gone/, 65);
+  await v.resume(); assert.equal(await v.play(), 'over'); await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign in \d+:\d\d/);
+  await v.says('.end-gains', /^Black Fin cutlasses · Chainshot · Hull mended by the last shipwright$/, true);
 }
-/** Seed 2: two treacherous passages, one fog contact and the escape from it, then a warned and fatal second. */
+/** Seed 2: two treacherous passages and their wreckage, a promise kept, one fog contact and the escape from it, then a warned and fatal second. */
 async function fogDefeat(v, url) {
   const marked = (node, label) => v.says(`[data-node="${node}"] small`, label, true);
   await v.open(url); await v.newVoyage(2);
-  await v.sail('sea-1-2', /Treacherous passage · Fog \+2 → front 0, separation 1 · No hull damage$/); await v.answer(1, 20);
-  await v.says('.status-strip', /WAYWARD 162\/180/);
-  await marked('sea-2-2', '⚠ −30 HULL');
-  await v.sail('sea-2-2', /Treacherous.*−30 hull, then you slip clear → front 1, separation 1$/); await v.opening(); await v.says('#player-hull', /^132\/180$/);
+  await marked('sea-1-2', '−10 HULL ◈+15');
+  await v.sail('sea-1-2', /Dead Man’s Table.*Wreck in rough water: \+15 gold, −10 hull.*Treacherous passage · Fog \+2 → front 0, separation 1Offers: −15 gold · two stops on: up to \+35 hull or \+28 gold · −16 hull$/, 15); await v.answer(0, -15);
+  await v.says('.status-strip', /WAYWARD 170\/180/);
+  await marked('sea-2-2', '⚠ −40 HULL ◈+15');
+  await v.sail('sea-2-2', /Treacherous.*−30 hull, then you slip clear → front 1, separation 1$/, 15); await v.opening(); await v.says('#player-hull', /^130\/180$/);
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
-  await v.resume(); await v.win(35);
+  await v.resume(); await v.keep('cutlasses');
   await v.says('.status-strip', /Front 1 · Separation 1 · Next contact is fatal/);
   await v.reload();
   await v.purse(); await v.says('.status-strip', /Separation 1 · Next contact is fatal/); await v.snap('caught');
   await marked('sea-3-0', 'SAFE'); await marked('sea-3-1', '✖ FATAL'); await marked('sea-2-1', 'NO ROUTE'); await marked('sea-4-1', 'FARTHER ON');
-  await v.sail('sea-3-0', /^Widow’s Passage.*Normal passage · Fog \+1 → front 2, separation 1 · No hull damage$/); await v.answer(0, -20);
+  const hurt = (await v.save()).ship.hull;
+  await v.sail('sea-3-0', /^The Lamplighter.*Dead captain repays: \+.* hull.*Normal passage · Fog \+1 → front 2, separation 1 · No hull damageOffers: /);
+  await v.$('#modal').waitFor(); const paid = await v.save(); assert.equal(paid.ship.hull, Math.min(180, hurt + 35)); assert.equal(paid.owed, undefined);
+  await v.reload(); await v.answer(1, 0); assert.equal((await v.save()).ship.hull, paid.ship.hull, 'the promise was paid twice');
   await v.says('.status-strip', /Front 2 · Separation 1/);
   await v.sail('sea-4-1', /Treacherous.*front 4, separation 0 · −30 hull · FATAL: second contact$/);
-  await v.ended(/keeps.*her secrets/, /Overtaken by the ghost armada/, 0);
+  await v.ended('Overtaken by the fog', /keeps.*her secrets/, /Overtaken by the ghost armada/, 0, /^The fog caught her at the Black Fin and again at the Black Fin salvage rig\. 3 treacherous passages/);
+  await v.page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); // The buttons stay over the last line until then.
+  await v.says('.end-gains', /30 gold from 2 wrecks · The dead captain repaid his debt/, true);
   await v.restart(8);
 }
 /** Seed 22: guns, ward and sails left without power until the Black Fin sinks the Wayward. */
 async function sunk(v, url) {
   await v.open(url); await v.newVoyage(22);
-  await v.sail('sea-1-1'); await v.answer(1, -10);
+  await v.sail('sea-1-1'); await v.answer(1, 20);
   await v.sail('sea-2-1'); await v.opening();
   for (const system of ['cannons', 'cannons', 'ward', 'ward', 'sails']) await v.power(system, -1);
-  await v.says('.power-budget', /^POWER\s*5\s*spare$/); await v.resume();
-  assert.equal(await v.play(), 'over');
-  await v.ended(/keeps.*her secrets/, /The Wayward sank to The Black Fin/, 0);
-  await v.press('#end-title', { scrolls: true });
-  await v.reachable('#new-voyage'); assert.equal(await v.$('#continue').count(), 0);
-  await v.newVoyage(9);
+  await v.says('.power-budget', /^POWER\s*5\s*spare$/); const cannons = await v.middle('[data-select-system="cannons"]'); await v.resume();
+  // With an order for the guns, given just as she sinks.
+  assert.equal(await v.play(undefined, undefined, cannons), 'over'); assert.equal(await v.save(), null, 'a late order in battle sailed another voyage');
+  await v.$('.end-screen').waitFor(); assert.equal(await v.under(cannons), 'restart', 'nothing lies under the late order: this route needs another look');
+  await v.ended('Sunk in battle', /keeps.*her secrets/, /The Wayward sank to The Black Fin/, 0, /^She went in with 180 of 180 hull and held out for \d+:\d\d\./);
+  // Neither a reload nor the title offers it again, and it stays recorded once.
+  const [ended] = await v.past(); await v.page.reload();
+  await v.reachable('#new-voyage'); assert.equal(await v.$('#continue').count(), 0); assert.deepEqual(await v.past(), [ended]);
+  await v.newVoyage(9); await v.sail('sea-1-0'); await v.reload(); await v.$('#modal').waitFor(); await v.page.reload();
+  // The list fills with four more, one of them with a name that is not markup. Clearing it leaves the voyage under way alone.
+  await v.page.evaluate(([key, first]) => {
+    const more = [1, 2, 3, 4].map(n => ({ ...first, id: `${n}:${n}`, begun: n, ending: ['victory', 'choice', 'fog', 'caught'][n - 1], place: '<b>Reef</b>' }));
+    localStorage.setItem(key, JSON.stringify({ version: 1, voyages: [first, ...more] }));
+  }, [PAST_KEY, ended]);
+  await v.page.reload(); const save = await v.save();
+  for (const button of ['#continue', '#new-voyage', '#abandon', '#start-mute', '#past-voyages']) await v.reachable(button);
+  await v.snap('title-past'); await v.press('#past-voyages');
+  assert.equal(await v.$('.past-voyages > li').count(), 5); assert.equal(await v.$('.past-voyages b').count(), 0);
+  await v.says('.past-voyages > li:first-child h3', /^Sunk in battle The Black Fin · depth 2/); await v.reachable('#close'); await v.snap('past');
+  await v.press('#clear-history'); await v.press('#confirm-keep'); assert.equal((await v.past()).length, 5);
+  await v.press('#past-voyages'); await v.press('#clear-history'); await v.snap('clear-past'); await v.press('#confirm-proceed');
+  await v.says('#start-warning', 'Past voyages cleared.'); assert.equal(await v.$('#past-voyages').count(), 0);
+  assert.deepEqual([await v.past(), await v.save()], [[], save]); await v.press('#continue'); await v.$('#modal').waitFor();
 }
 /** Seed 22: the opening tip and the boarding tip on a phone, through every order that could meet them. */
 async function tips(v, url) {
   const opening = /^Sink the Black Fin\..*To aim: tap ✹ Cannons, then an enemy room\. Then Resume ▶\.Got itSkip tips$/;
   await v.open(url); await v.newVoyage(22);
-  await v.sail('sea-1-1'); await v.answer(0, 25);
+  await v.sail('sea-1-1'); await v.answer(0, 0);
   await v.sail('sea-2-1'); await v.opening(); await v.tip(opening, 'tip-opening');
   // Each order takes the command line for its answer; the tip returns once that is done with.
   await v.press('[data-crew="nell"]'); await v.noTip(/Nell/, 'tip-crew');
@@ -445,12 +554,17 @@ async function tips(v, url) {
   await v.power('sails', 1); await v.reachable('#all-hands'); await v.tip(opening, 'tip-all-hands');
   // Resume is an answer too. A pirate selected beforehand must not hide the boarding tip that pauses the battle.
   await v.press('[data-crew="rook"]'); await v.press('[data-select-system="cannons"]'); await v.resume(); assert(!await v.$('#coach').isVisible());
-  assert.equal(await v.page.evaluate(() => window.voyageAdvance(120)), 'tip');
+  // It stops the fight by itself. A press already on its way, for Pause or the space bar, must not answer it unread.
+  assert.deepEqual(await v.page.evaluate(() => {
+    const state = window.voyageAdvance(120), shown = () => !document.querySelector('#coach').hidden && document.querySelector('#pause').textContent.startsWith('Resume');
+    document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true, cancelable: true }));
+    const space = shown(); document.querySelector('#pause').click(); const pause = shown(); document.querySelector('#coach-ok').click(); return [state, space, pause, shown()];
+  }), ['tip', true, true, true]); assert.equal((await v.save()).tutorial.hook, false);
   const boarders = /^Boarders! A hook is on your .*Crew in the room fight back\..*Got it$/;
   await v.tip(boarders, 'tip-boarders');
   await v.press('[data-crew="vesper"]'); await v.noTip(/hook/i, 'tip-boarders-crew');
   await v.press('[data-crew="vesper"]'); await v.tip(boarders, 'tip-boarders-again');
-  await v.press('#coach-ok'); assert(!await v.$('#coach').isVisible()); await v.allReachable();
+  await v.seen(); await v.press('#coach-ok'); assert(!await v.$('#coach').isVisible()); await v.allReachable();
   const { tutorial } = await v.save(); assert.deepEqual([tutorial.aim, tutorial.hook, tutorial.fire], [true, true, undefined]);
   await v.resume();
   // The first fire shot pauses once too, with time to do what its tip says (#16).
@@ -463,7 +577,7 @@ async function tips(v, url) {
   const example = await v.$('#coach-example').textContent(), aimed = ROOMS.findIndex(name => example.includes(`tap your ${name}`));
   await v.press('[data-crew="nell"]'); await v.noTip(/^⚠ Fire shot at your/, 'tip-fire-crew');
   await v.press(v.room('player', aimed)); await v.noTip(/Nell/, 'tip-fire-answered'); await v.allReachable();
-  await v.resume(); assert.equal((await v.save()).tutorial.fire, true); assert.equal(await v.page.evaluate(() => window.voyageAdvance(6)), 'running'); await v.pause(); await v.says('#command-hint', /Nell will smother it/); await v.snap('fire-guarded');
+  await v.seen(); await v.resume(); assert.equal((await v.save()).tutorial.fire, true); assert.equal(await v.page.evaluate(() => window.voyageAdvance(6)), 'running'); await v.pause(); await v.says('#command-hint', /Nell will smother it/); await v.snap('fire-guarded');
   await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(2.6)), 'running'); await v.snap('fire-smothered');
 }
 /** Seed 22 on the ordinary browser clock: pause, a turn to portrait mid-battle and one with a dialog open. */
@@ -473,7 +587,7 @@ async function interrupted(v, url) {
   const still = async () => { const time = await clock(); await page.waitForTimeout(1200); assert.equal(await clock(), time, 'time passed while paused'); };
   const moves = async () => { const time = await clock(); await page.waitForFunction(t => document.querySelector('#battle-time').textContent > t, time); await v.says('#battle-time', /^\d\d:\d\d$/); };
   await v.open(url); await v.newVoyage(22);
-  await v.sail('sea-1-1'); await v.answer(0, 25);
+  await v.sail('sea-1-1'); await v.answer(0, 0);
   await v.sail('sea-2-1'); await v.opening(); await still(); await v.press('#coach-skip');
   await v.resume(); await moves(); await moves();
   v.note('portrait');
@@ -499,8 +613,8 @@ async function keyboard(v, url) {
   await v.enter('#help'); await v.trapped(); await v.key('Escape');
   assert.equal(await v.$('#modal').count(), 0); assert(await v.focused('#help'), 'focus did not return to Help');
   await v.enter('[data-node="sea-1-1"]'); await v.enter('[data-sail]');
-  await v.trapped(); await v.key('Escape'); assert(await v.$('#modal').isVisible(), 'Escape skipped the captain’s decision');
-  await v.enter('[data-choice="1"]'); await v.charted(-10);
+  await v.trapped(); await v.key('Escape'); assert(await v.$('#modal').isVisible(), 'Escape skipped the captain’s decision'); await v.seen();
+  await v.enter('[data-choice="1"]'); await v.charted(20);
   await v.enter('[data-node="sea-2-1"]'); await v.enter('[data-sail]'); await v.opening();
   await v.enter('[data-select-system="cannons"]'); await v.enter(v.room('enemy', 1)); await v.says('#hint-primary', /^Target: enemy Ward-witch/);
   await v.enter('#boarding-orders'); await v.trapped(); await v.key('Escape'); assert(await v.focused('#boarding-orders'));
@@ -531,7 +645,7 @@ async function still(v, url) {
   let arrive; const late = new Promise(done => { arrive = done; });
   await page.route(/\/crew-[^/]*\.webp$/, async route => { await late; await route.continue(); });
   await v.open(url); await v.newVoyage(22);
-  await v.sail('sea-1-1'); await v.answer(0, 25);
+  await v.sail('sea-1-1'); await v.answer(0, 0);
   await v.sail('sea-2-1'); await v.opening(); await v.press('#coach-skip');
   await quiet('opening');
   await redraws('a late painting', async () => arrive());
@@ -564,6 +678,77 @@ async function still(v, url) {
   assert(now - then <= 2, `the clock jumped from ${then}s to ${now}s`);
   await v.press('#help'); await v.press('#to-title', { scrolls: true }); await v.press('#continue'); await v.opening(); await quiet('starting again');
 }
+/** Seed 22 with a mutiny behind the spoils: the second half of a double tap must not answer it, leave Lantern Cay or choose the way on. */
+async function doubleTap(v, url) {
+  const { page } = v;
+  await v.open(url); await v.newVoyage(22);
+  await v.sail('sea-1-0'); await v.answer(0, 25); await v.sail('sea-2-0'); await v.opening();
+  await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume();
+  assert.equal(await v.play(), 'over'); await v.reachable('[data-spoil]:first-child');
+  // The whole crew rises on the same arrival. A hard voyage can bring that about, but no short route does.
+  await page.evaluate(key => {
+    const save = JSON.parse(localStorage.getItem(key)), ids = save.ship.crew.map(p => p.id);
+    for (const p of save.ship.crew) p.morale = 20; for (const r of save.memory.crew) r.loyalty = 20;
+    Object.assign(save.mutiny, { lastArrival: save.arrival, pending: { id: `${save.seed}:${save.arrival}:mutiny`, arrival: save.arrival, kind: 'showdown', ringleader: ids[0], mutineers: ids } });
+    localStorage.setItem(key, JSON.stringify(save));
+  }, SAVE_KEY);
+  await v.reload(); const before = await v.save();
+  await v.press('[data-spoil="drowned-hands"]'); const keep = await v.middle('#take-spoils'); v.note('keep, twice');
+  await page.touchscreen.tap(...keep); await page.touchscreen.tap(...keep);
+  const after = await v.save(); assert.equal(after.spoils.taken, 'drowned-hands');
+  assert.deepEqual([after.gold, after.mutiny], [before.gold, before.mutiny], 'the second tap answered the mutiny');
+  await v.reachable('.mutiny-modal [data-mutiny="bribe"]'); await v.snap('mutiny');
+  assert.equal(await v.under(keep), 'bribe', 'no bribe lies under the second tap: this route needs another look');
+  // Once the captain has seen it, the same tap counts, once.
+  await v.seen(); await page.touchscreen.tap(...keep); await page.touchscreen.tap(...keep);
+  await v.$('.mutiny-modal').waitFor({ state: 'detached' }); const paid = await v.save();
+  assert.deepEqual([paid.gold, paid.mutiny.pending], [before.gold - 45, null]);
+  // Sail and Leave port share the lower right corner.
+  await v.press('#close'); await v.seen(); await v.press('[data-node="sea-3-0"]', { scrolls: true }); v.note('sail, twice'); const sail = await v.twice('[data-sail]', .8);
+  await v.$('.port-leave').waitFor(); assert.equal(await v.under(sail), 'port-leave', 'Leave port does not lie under Sail: this route needs another look');
+  assert.deepEqual([(await v.save()).screen, (await v.save()).arrival], ['port', 3], 'the second tap left the port'); await v.docked(); v.note('leave, twice');
+  const leave = await v.twice('.port-leave', .2); await v.$('.chart-r2').waitFor(); assert.equal(await v.under(leave), 'primary', 'Sail does not lie under Leave port: this route needs another look');
+  assert.deepEqual([(await v.save()).screen, (await v.save()).arrival], ['map', 3], 'the second tap sailed on'); await v.seen(); await v.press('[data-sail]'); assert.equal((await v.save()).arrival, 4);
+}
+/** Seed 22 in a low window with a notch, one stop from the Widow's Passage: her third answer and Sail lie on each other. */
+async function widowTaps(v, url) {
+  await v.open(url); await v.newVoyage(22);
+  await v.page.evaluate(key => {
+    const save = JSON.parse(localStorage.getItem(key)), way = ['sea-1-0', 'sea-2-0', 'sea-3-0', 'sea-4-0'];
+    Object.assign(save, { arrival: way.length, currentNode: way.at(-1), clearedNodeIds: ['anchorage', ...way], fogFront: 2 }); localStorage.setItem(key, JSON.stringify(save));
+  }, SAVE_KEY);
+  await v.reload(); await v.press('[data-node="sea-5-0"]', { scrolls: true }); await v.says('[data-detail]', /^Widow’s Passage/);
+  v.note('sail, twice'); const sail = await v.twice('[data-sail]', .15), save = await v.save();
+  assert.deepEqual([save.screen, save.arrival, save.ship.crew.find(p => p.id === 'nell').health], ['encounter', 5, 100], 'the second tap answered the ferryman');
+  assert.equal(await v.under(sail), 'choice special', 'no answer lies under Sail: this route needs another look');
+  await v.seen(); v.note('answer, twice'); const answer = await v.twice('.choice.special', .95), after = await v.save();
+  assert.deepEqual([after.screen, after.arrival, after.ship.crew.find(p => p.id === 'nell').health], ['map', 5, 70], 'the second tap sailed on');
+  assert.equal(await v.under(answer), 'primary', 'Sail does not lie under her answer: this route needs another look');
+}
+/** Seeds 7 and 2, a crew near revolt and an idol about to wake: the fullest panels a chart can show, and nothing is cut off. */
+async function promised(v, url) {
+  const cursed = async (seed, way, fogFront) => {
+    await v.newVoyage(seed);
+    await v.page.evaluate(([key, way, fogFront]) => {
+      const save = JSON.parse(localStorage.getItem(key)), idol = save.chart.nodes.find(n => way.includes(n.id) && n.encounterId === 'weeping-idol').id;
+      for (const p of save.ship.crew) p.morale = 50; for (const r of save.memory.crew) r.loyalty = 20;
+      Object.assign(save, { arrival: way.length, currentNode: way.at(-1), clearedNodeIds: ['anchorage', ...way], fogFront, owed: [{ node: idol, choice: 0 }] });
+      localStorage.setItem(key, JSON.stringify(save));
+    }, [SAVE_KEY, way, fogFront]);
+    await v.reload(); await v.says('.mutiny-risk', /^⚠ Mutiny risk: .*near revolt$/);
+  };
+  const fits = async () => {
+    assert(await v.page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'the chart scrolls');
+    const low = await v.$('[data-detail]').evaluate(e => { const text = document.createRange(); text.selectNodeContents(e); return innerHeight - Math.max(...[...text.getClientRects()].map(r => r.bottom)); });
+    assert(low > (v.size.insets?.bottom ?? 0) - 1, `the last line ends ${low.toFixed(1)}px above the edge`); await v.reachable('[data-sail]'); await v.snap('promised');
+  };
+  const idol = 'Idol wakes: −20 morale · all crew below 35: slower work · −loyalty';
+  await v.open(url); await cursed(7, ['sea-1-0', 'sea-2-1', 'sea-3-1', 'sea-4-1', 'sea-5-1'], 3);
+  await v.says('[data-detail]', new RegExp(`^The Pale Sovereign.*${idol}Normal passage · Fog \\+1 → front 4, separation 2 · No hull damage$`)); await v.reachable('[data-shipwright]'); await fits();
+  await v.page.evaluate(() => localStorage.clear()); await v.page.reload();
+  await cursed(2, ['sea-1-0', 'sea-2-0', 'sea-3-1', 'sea-4-2'], 3); await v.press('[data-node="sea-5-2"]', { scrolls: true });
+  await v.says('[data-detail]', new RegExp(`^The Broken Mast.*Wreck in rough water: \\+15 gold, −10 hull *${idol}⚠ Treacherous.*−30 hull, then you slip clear → front 4, separation 1Offers: .* or .*$`)); await fits();
+}
 /** Seed 22 with an uneasy crew: the mutiny warning sounds once for each arrival, however often the page is reloaded. */
 async function warnedOnce(v, url) {
   const growls = () => v.page.evaluate(() => window.voyageTally.growls);
@@ -574,15 +759,12 @@ async function warnedOnce(v, url) {
   }, SAVE_KEY);
   for (let i = 0; i < 2; i++) { await v.reload(); await v.says('.mutiny-risk', /^! Crew uneasy/); await v.page.waitForTimeout(200); assert.equal(await growls(), 0, 'the warning sounded again after a reload'); }
   await v.sail('sea-1-1'); await v.reload(); await v.$('#modal').waitFor(); await v.page.waitForTimeout(200); assert.equal(await growls(), 0);
-  await v.answer(1, -10); await v.says('.mutiny-risk', /^! Crew uneasy/); await v.page.waitForTimeout(200); assert(await growls() > 0, 'a new arrival must warn');
+  await v.answer(0, 0); await v.says('.mutiny-risk', /^! Crew uneasy/); await v.page.waitForTimeout(200); assert(await growls() > 0, 'a new arrival must warn');
   await v.reload(); await v.page.waitForTimeout(200); assert.equal(await growls(), 0);
 }
-/** Seed 22 with a home indicator and a notch: nothing scrolls, and no button lies under either. Only Chromium can pretend to have them. */
+/** Seed 22 with a home indicator and a notch: nothing scrolls, and no button lies under either. */
 async function insets(v, url) {
-  const { page } = v, edge = { left: 47, right: 47, top: 0, bottom: 21 };
-  const session = await page.context().newCDPSession(page).catch(() => null);
-  if (!session) { v.note('no insets in this engine'); return; }
-  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...edge, leftMax: edge.left, rightMax: edge.right, topMax: edge.top, bottomMax: edge.bottom } });
+  const { page } = v, edge = v.size.insets;
   const everySize = async (name, check) => {
     for (const [width, height] of [[667, 320], [740, 360], [812, 330], [844, 340], [667, 375], [844, 390]]) {
       await page.setViewportSize({ width, height }); await page.waitForTimeout(150);
@@ -599,8 +781,8 @@ async function insets(v, url) {
   await v.open(url); await v.newVoyage(22);
   await v.sail('sea-1-0'); await v.answer(0, 25);
   await v.sail('sea-2-0'); await v.opening(); await v.press('#coach-skip'); await everySize('insets');
-  await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume(); await v.win(35);
-  await v.sail('sea-3-0'); await v.buy('recruit-gunner', 40); await v.buy('recruit-mender', 40); await v.press('.port-leave'); await v.charted(0);
+  await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume(); await v.keep('cutlasses');
+  await v.sail('sea-3-0'); await v.docked(); await v.buy('recruit-gunner', 40); await v.buy('recruit-mender', 40); await v.leavePort();
   await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); assert.equal(await v.$('.crew-card').count(), 5);
   await v.raid('rook', 3);
   await everySize('insets-five', async at => {
@@ -627,6 +809,7 @@ const scenarios = [
   { name: 'fog-defeat', size: COMPACT, seeds: [2, 8], run: fogDefeat },
   { name: 'fog-defeat', size: DESKTOP, seeds: [2, 8], run: fogDefeat },
   { name: 'sunk', size: REGULAR, seeds: [22, 9], run: sunk },
+  { name: 'sunk', size: COMPACT, seeds: [22, 9], run: sunk },
   { name: 'tips', size: REGULAR, seeds: [22], run: tips },
   { name: 'tips', size: SMALL, seeds: [22], run: tips },
   { name: 'tips', size: COMPACT, seeds: [22], run: tips },
@@ -635,19 +818,35 @@ const scenarios = [
   { name: 'still', size: REGULAR, seeds: [22], run: still, realTime: true },
   { name: 'still', size: COMPACT, seeds: [22], run: still, realTime: true },
   { name: 'warned-once', size: COMPACT, seeds: [22], run: warnedOnce, realTime: true },
-  { name: 'insets', size: COMPACT, seeds: [22], run: insets },
+  { name: 'promised', size: COMPACT, seeds: [7, 2], run: promised },
+  { name: 'promised', size: SMALL, seeds: [7, 2], run: promised },
+  { name: 'promised', size: REGULAR, seeds: [7, 2], run: promised },
+  { name: 'promised', size: notched(REGULAR), seeds: [7, 2], run: promised },
+  { name: 'promised', size: notched(phone(812, 375), 44), seeds: [7, 2], run: promised },
+  { name: 'promised', size: notched(phone(812, 335), 44), seeds: [7, 2], run: promised },
+  { name: 'double-tap', size: COMPACT, seeds: [22], run: doubleTap },
+  { name: 'double-tap', size: REGULAR, seeds: [22], run: doubleTap },
+  { name: 'widow-taps', size: notched(phone(812, 335), 44), seeds: [22], run: widowTaps },
+  { name: 'insets', size: notched(COMPACT), seeds: [22], run: insets },
   { name: 'keyboard', size: DESKTOP, seeds: [22], run: keyboard },
 ];
 
 // ---- runner ------------------------------------------------------------------------------
+const named = ({ name, size }) => `${name}-${size.width}x${size.height}${size.insets ? '-notch' : ''}`;
+async function pretend(page, insets) {
+  const session = await page.context().newCDPSession(page).catch(() => null);
+  await session?.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...insets, leftMax: insets.left, rightMax: insets.right, topMax: insets.top, bottomMax: insets.bottom } });
+  return !!session;
+}
 async function play(engine, browser, scenario, url) {
-  const { size, seeds, realTime } = scenario, name = `${scenario.name}-${size.width}x${size.height}`, started = Date.now();
+  const { size, seeds, realTime } = scenario, name = named(scenario), started = Date.now();
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, ...(size.touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
   await context.tracing.start({ screenshots: true, snapshots: true });
   await context.addInitScript(fixSeeds, seeds);
   await context.addInitScript(eyes);
   if (realTime) await context.addInitScript(tally); else await context.addInitScript(holdClock);
   const page = await context.newPage(), problems = [];
+  if (size.insets && !await pretend(page, size.insets)) { console.log(`- ${engine} ${name} skipped: this engine has no insets`); await context.close(); return true; }
   page.captureName = `${engine}-${name}`;
   page.setDefaultTimeout(15_000);
   // The first problem ends the scenario on the spot, so the screenshot and trace show where it happened.
@@ -680,7 +879,7 @@ if (!existsSync(`${dist}/index.html`)) { console.error(`Nothing to play in ${dis
 await rm(failures, { recursive: true, force: true });
 if (captures) await mkdir(captures, { recursive: true });
 const asked = process.env.BROWSERS?.split(','), only = process.argv[2];
-const chosen = scenarios.filter(s => !only || `${s.name}-${s.size.width}x${s.size.height}`.includes(only));
+const chosen = scenarios.filter(s => !only || named(s).includes(only));
 if (!chosen.length) { console.error(`No scenario matches ${only}.`); process.exit(1); }
 const server = await serve();
 let ran = 0, failed = 0;
