@@ -92,6 +92,8 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const group = (await state()).player.crew.filter(p => p.room < cols).map(p => p.id);
   assert.equal(await page.locator('[data-mate][aria-pressed="true"]').count(), group.length);
   await snap('group'); await tap('#use'); await check();
+  // A whole company's names fit the card, on the narrowest screens too.
+  for (const [w, h] of [[568, 320], [667, 320], [844, 390]]) { await size(w, h); await check(); }
   await tap(`[data-deck="${rows - 1}"]`);
   const crewAt = async () => (await state()).player.crew.filter(p => group.includes(p.id)).map(p => p.destination);
   const spot = await page.evaluate(() => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)).at(-1)), held = await crewAt();
@@ -101,7 +103,10 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await tap('[data-deck="0"]');
   for (let i = 0; i < 4 && !await page.isVisible(bay(0, 0)); i++) { const sea = await page.locator('#sea').boundingBox(); await drag([sea.x + 200, sea.y + 90], [sea.x + 440, sea.y + 90], 30); }
   await touch(bay(0, 0)); assert.equal((await crewAt()).filter(n => n === 0).length, 1, 'Two at the wheel');
-  await tap('#post'); await tap('#recall'); await tap('#clear');
+  // Calling back whoever took the wheel asks once more, on the button that was pressed.
+  await tap('#post'); await tap('#recall');
+  if (await page.isVisible('dialog')) { assert.match(await text('#recall'), /again/); await tap('#recall'); }
+  assert(!await page.isVisible('dialog')); await tap('#clear');
 
   // A drag that starts and ends over rooms never aims. A tap does, once.
   await tap('#aim'); await selected('#enemy');
@@ -176,6 +181,13 @@ async function play(browser, name, [id, cols, rows, crew]) {
     await size(w, h); await check(); await tap('#home'); await check(); await tap('#enemy'); await check();
     await tap('#crew'); await tap('[data-mate]'); await check(); await tap('#clear'); await tap('#aim'); await check(); await tap('#cancel'); await tap('#wheel'); await check(); await tap('#back'); await tap('#wide'); await check();
   }
+  // Looking in a second tab does not take the battle from this one.
+  const look = await context.newPage(); await look.setViewportSize({ width: 844, height: 390 }); await look.goto(url.origin + url.pathname); await look.waitForSelector('#fleet svg');
+  await look.evaluate(() => dispatchEvent(new Event('pagehide'))); await look.close();
+  await tap('#pause'); await page.waitForTimeout(500); await tap('#pause'); assert((await state()).elapsed > back.elapsed, 'A second tab stopped this one saving');
+  // A keyboard that opens a room stays among the rooms.
+  await tap('#home'); await page.locator('[data-side="0"]:not([hidden])').first().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  assert(await page.evaluate(() => document.activeElement.id === 'sea' || document.activeElement.dataset.side === '0'), 'Focus left the ship'); await tap('#wide');
   // An old address or an old tab never replaces the battle in progress.
   const other2 = ships.find(ship => ship[0] !== id)[0], address = new URL(url); address.searchParams.set('ship', other2);
   const tab = await context.newPage(); await tab.setViewportSize({ width: 844, height: 390 }); tab.setDefaultTimeout(9000); await tab.goto(address.href); await tab.waitForSelector('#stay');

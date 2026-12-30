@@ -24,7 +24,7 @@ Fire, water, holes, broken machinery and captured colours are drawn in the room 
 
 ## Save
 
-Pausing, or leaving the page, saves this one battle under its own key. The voyage and the earlier playtests keep theirs. Opening the page again returns to it paused. An address with `?ship=frigate` starts there, but asks first if a battle is in progress. If the battle is open in two tabs, the newer one is kept. **Choose your ship** and **Restart fight** begin a new one.
+Pausing, or leaving the page, saves this one battle under its own key. The voyage and the earlier playtests keep theirs. Opening the page again returns to it paused. An address with `?ship=frigate` starts there, but asks first if a battle is in progress. If the battle is open in two tabs, the one that played on last is kept and the other says it no longer saves. Only looking changes nothing. **Choose your ship** and **Restart fight** begin a new one.
 
 ## Verify
 

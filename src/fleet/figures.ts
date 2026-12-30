@@ -97,14 +97,16 @@ export function person(c: Brush, q: Pose, time: number, v: Seen, scale = .89, ki
   const blow = q.hurt !== undefined && q.hurt < FLINCH && q.action !== 'down' ? 1 - q.hurt / FLINCH : 0;
   c.save();
   c.translate(q.x + swing * q.facing, q.y);
-  if (q.action === 'down') { c.translate(0, -16); c.rotate(-Math.PI / 2 * q.facing); c.globalAlpha = .72; }
   if (v.picked.has(q.id)) {
     for (const [color, width] of [[black, 12], [look.color, 7]] as const) {
       c.beginPath(); c.ellipse(0, 0, 54, 10, 0, 0, 2 * Math.PI); c.strokeStyle = color; c.lineWidth = width; c.stroke();
     }
-    c.beginPath(); c.moveTo(-20, -189); c.lineTo(20, -189); c.lineTo(0, -168); c.closePath();
+    // Lower over somebody who is down, and always the right way up.
+    const top = q.action === 'down' ? -84 : -189;
+    c.beginPath(); c.moveTo(-20, top); c.lineTo(20, top); c.lineTo(0, top + 21); c.closePath();
     c.fillStyle = paper; c.fill(); c.strokeStyle = black; c.lineWidth = 5; c.stroke();
   }
+  if (q.action === 'down') { c.translate(0, -16); c.rotate(-Math.PI / 2 * q.facing); c.globalAlpha = .72; }
   if (blow && !v.quiet) { c.translate(-10 * blow * q.facing, 0); c.rotate(-.2 * blow * q.facing); }
   const grip = act ? reach(act.at.x, act.at.y) : undefined;
   if (foe) hand(c, 0, 0, scale * q.facing, clock, look.kind, true, step, grip);

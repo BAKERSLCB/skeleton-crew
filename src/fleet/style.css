@@ -11,11 +11,16 @@
 #notice.low,#alerts:not(:empty) ~ #notice { top:auto; bottom:7px }
 #commands,#guns { grid-column:3 }
 #commands button,#guns button { flex:1 }
+#commands button,#helm button { white-space:normal; line-height:1.05 }
+#board { min-width:76px }
 #board { color:var(--mint) }
 #guns { overflow-x:auto; justify-content:flex-start }
 #guns button { flex:1 0 auto; padding-inline:8px }
 #guns #cancel { color:var(--red) }
+/* The card keeps one width, so nothing beside it moves while somebody works. */
 footer.picked { grid-template-columns:auto minmax(0,1fr) auto }
+#locate { width:clamp(122px,20cqw,176px); min-width:0 } #locate > span { min-width:0 } #locate small,#locate strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+footer.picked #decks button { min-width:44px }
 footer.picked #crew { display:none }
 footer.aiming { grid-template-columns:auto minmax(0,.8fr) minmax(0,1fr) }
 footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; line-height:1.1; min-width:0 }
