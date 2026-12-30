@@ -288,7 +288,7 @@ function modal(title: string, body: string) {
   if (was) refocus(dialog, was);
 }
 /** Whether this is the very game on the screen, with no other tab ahead of it. */
-const shown = (tours: boolean) => touring === tours && (tours ? tour.current && (port.open || !c.result && leg.current) : !(untouched && !c.elapsed) && !c.result && fight.current);
+const shown = (tours: boolean) => !!c && touring === tours && (tours ? tour.current && (port.open || !c.result && leg.current) : !(untouched && !c.elapsed) && !c.result && fight.current);
 /** The voyage or fight that is still going, on the screen or in its save. */
 function going(tours: boolean): { hull: HullId; leg: number } | null {
   if (tours) {

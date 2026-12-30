@@ -239,7 +239,7 @@ for (const name of engines) {
     const only = process.env.ONLY, wrong = [], left = Object.entries(slips).filter(([title]) => !only || title.includes(only));
     await Promise.all([0, 1].map(async () => { for (let next; (next = left.shift());) { const told = await slip(browser, name, ...next); if (told) wrong.push(told); } }));
     assert.equal(wrong.length, 0, `${name}, ${wrong.length} slips:\n${wrong.join('\n')}`);
-    if (only) continue;
+    console.log(name, 'kept every voyage and purse through', Object.keys(slips).filter(title => !only || title.includes(only)).length, 'slips of a thumb, a keyboard or a second tab'); if (only) continue;
     await Promise.all([play(browser, name, 'brigantine', 'won'), play(browser, name, 'sloop', 'lost')]);
     console.log(name, 'sailed a voyage to both endings: harbours, hiring, reloads, the fight between them and a new start');
   } finally { await browser.close(); }
