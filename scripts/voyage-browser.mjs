@@ -106,6 +106,24 @@ function eyes() {
   };
 }
 
+/**
+ * Counts what the page does: calls on the battle canvas, changes to the document, animation frames asked for
+ * against frames painted, and the low growl that only a mutiny warning makes.
+ */
+function tally() {
+  const count = window.voyageTally = { draws: 0, panels: 0, asked: 0, painted: 0, growls: 0 };
+  const canvas = CanvasRenderingContext2D.prototype;
+  for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(canvas))) {
+    if (typeof value === 'function' && name !== 'constructor') canvas[name] = function (...args) { if (this.canvas.id === 'battle-canvas') count.draws++; return value.apply(this, args); };
+  }
+  const paint = window.requestAnimationFrame.bind(window), painted = () => { count.painted++; paint(painted); };
+  paint(painted);
+  window.requestAnimationFrame = callback => { count.asked++; return paint(callback); };
+  new MutationObserver(changes => { count.panels += changes.length; }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  const type = Object.getOwnPropertyDescriptor(OscillatorNode.prototype, 'type');
+  Object.defineProperty(OscillatorNode.prototype, 'type', { ...type, set(value) { if (value === 'sawtooth') count.growls++; type.set.call(this, value); } });
+}
+
 // ---- driving the interface ------------------------------------------------------------
 class Voyage {
   constructor(page, size) { this.page = page; this.size = size; this.log = []; this.gold = 25; this.shots = 0; }
@@ -164,6 +182,12 @@ class Voyage {
     this.note(`sail ${node}`);
     await this.press(`[data-node="${node}"]`, { scrolls: true });
     await this.says('[data-detail]', expected);
+    // The enemy's emblem belongs beside its name, in the marker and in the preview.
+    const strays = await this.page.evaluate(() => [...document.querySelectorAll('.chart-r2 .emblem')].filter(e => {
+      const a = e.getBoundingClientRect(), b = e.closest('.sea-node, [data-detail]').getBoundingClientRect(), text = e.parentElement.getBoundingClientRect();
+      return a.width < 10 || a.left < b.left || a.right > b.right || a.top < b.top || a.bottom > b.bottom || Math.abs(a.left - text.left) > 1;
+    }).length);
+    assert.equal(strays, 0, 'an enemy emblem is away from its name');
     await this.snap(`chart-${node}`);
     await this.press('[data-sail]');
   }
@@ -289,7 +313,7 @@ async function victory(v, url) {
   await v.reload();
   await v.purse(); await v.says('[data-item="recruit-gunner"]', /Sold out/, true);
   await v.buy('recruit-mender', 40); await v.press('.port-leave'); await v.charted(0);
-  await v.sail('sea-4-0'); await v.opening(); assert.equal(await v.$('.crew-card').count(), 5);
+  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); await v.says('#hint-primary', /^Sink the Black Fin salvage rig:/); assert.equal(await v.$('.crew-card').count(), 5);
   await v.snap('battle-five'); await v.aim(0); await v.resume();
   await v.page.evaluate(() => window.voyageAdvance(20));
   const before = await v.save();
@@ -377,6 +401,90 @@ async function keyboard(v, url) {
   await v.enter('#new-voyage'); await v.trapped(); await v.key('Escape'); assert(await v.focused('#new-voyage'));
   await v.enter('#continue'); await v.opening();
 }
+/** Seed 22 on the ordinary browser clock: a settled paused battle draws nothing, and everything that changes it draws it once more. */
+async function still(v, url) {
+  const { page } = v, wait = ms => page.waitForTimeout(ms), counted = () => page.evaluate(() => ({ ...window.voyageTally }));
+  const clear = () => page.evaluate(() => { Object.assign(window.voyageTally, { draws: 0, panels: 0, asked: 0, painted: 0 }); });
+  const quiet = async (after, ms = 400) => {
+    await wait(200); await clear(); await wait(ms);
+    const { draws, panels, asked, painted } = await counted();
+    assert.deepEqual([draws, panels], [0, 0], `after ${after} a paused battle kept working: ${draws} canvas calls, ${panels} changes`);
+    assert(painted > 5 && asked <= painted + 2, `after ${after} ${asked} frames were asked for in ${painted}: a second loop is running`);
+  };
+  const redraws = async (what, change) => {
+    v.note(what); await clear(); await change(); await wait(150);
+    assert((await counted()).draws > 0, `${what} did not redraw the paused battle`); await quiet(what);
+  };
+  const turn = (width, height) => page.setViewportSize({ width, height });
+  let arrive; const late = new Promise(done => { arrive = done; });
+  await page.route(/\/crew-[^/]*\.webp$/, async route => { await late; await route.continue(); });
+  await v.open(url); await v.newVoyage(22);
+  await v.sail('sea-1-1'); await v.answer(0, 25);
+  await v.sail('sea-2-1'); await v.opening(); await v.press('#coach-skip');
+  await quiet('opening');
+  await redraws('a late painting', async () => arrive());
+  const time = await v.$('#battle-time').textContent();
+  await quiet('three idle seconds', 3000); assert.equal(await v.$('#battle-time').textContent(), time);
+  await redraws('selecting Nell', () => v.press('[data-crew="nell"]'));
+  await redraws('her order', () => v.press(v.room('player', 5)));
+  await redraws('aiming', () => v.aim(1));
+  await redraws('less power', () => v.power('sails', -1));
+  await redraws('a system', () => v.press('[data-select-system="ward"]'));
+  await redraws('a dialog', () => v.press('#boarding-orders'));
+  await redraws('choosing Rook in it', () => v.press('#boarding-root [data-crew="rook"]', { scrolls: true }));
+  await redraws('closing it', () => v.press('#close', { scrolls: true }));
+  await redraws('a smaller window', () => turn(v.size.width - 60, v.size.height));
+  await redraws('portrait and back', async () => { await turn(390, 844); await v.$('.rotate-overlay').waitFor(); await turn(v.size.width, v.size.height); await v.$('.rotate-overlay').waitFor({ state: 'hidden' }); });
+  const rooms = () => page.evaluate(() => { const c = document.querySelector('#battle-canvas'), r = c.getBoundingClientRect(); return { ratio: c.width / r.width, hits: [...document.querySelectorAll('.room-hit')].map(e => { const b = e.getBoundingClientRect(); return [b.x, b.y, b.width, b.height].map(Math.round); }) }; });
+  const sharp = await rooms(); assert.equal(Math.round(sharp.ratio * 10), 20); assert.equal(sharp.hits.length, 12);
+  await redraws('another pixel ratio', () => page.evaluate(() => { Object.defineProperty(window, 'devicePixelRatio', { value: 1, configurable: true }); }));
+  const plain = await rooms(); assert.equal(Math.round(plain.ratio * 10), 10); assert.deepEqual(plain.hits, sharp.hits);
+  await redraws('reduced motion', () => page.emulateMedia({ reducedMotion: 'reduce' }));
+  await redraws('ordinary motion', () => page.emulateMedia({ reducedMotion: 'no-preference' }));
+  await redraws('a return from the background', () => page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); }));
+  await redraws('a restored canvas', () => page.evaluate(() => { document.querySelector('#battle-canvas').dispatchEvent(new Event('contextrestored')); }));
+  await v.allReachable(); await v.snap('still');
+  // Under way every frame draws again; a long pause adds nothing to the clock.
+  await v.resume(); await page.waitForFunction(() => document.querySelector('#battle-time').textContent > '00:01');
+  await clear(); await wait(500); const busy = await counted(); assert(busy.draws > busy.painted * 20 && busy.asked <= busy.painted + 2, 'a running battle must draw every frame, from one loop');
+  await v.pause(); const paused = await v.$('#battle-time').textContent(); await quiet('pausing', 3000);
+  await v.resume(); await wait(300); const [then, now] = [paused, await v.$('#battle-time').textContent()].map(t => Number(t.slice(3)));
+  assert(now - then <= 2, `the clock jumped from ${then}s to ${now}s`);
+  await v.press('#help'); await v.press('#to-title', { scrolls: true }); await v.press('#continue'); await v.opening(); await quiet('starting again');
+}
+/** Seed 22 with an uneasy crew: the mutiny warning sounds once for each arrival, however often the page is reloaded. */
+async function warnedOnce(v, url) {
+  const growls = () => v.page.evaluate(() => window.voyageTally.growls);
+  await v.open(url); await v.newVoyage(22);
+  await v.page.evaluate(key => {
+    const save = JSON.parse(localStorage.getItem(key)); for (const p of save.ship.crew) p.morale = 30; for (const r of save.memory.crew) r.loyalty = 45;
+    localStorage.setItem(key, JSON.stringify(save));
+  }, SAVE_KEY);
+  for (let i = 0; i < 2; i++) { await v.reload(); await v.says('.mutiny-risk', /^! Crew uneasy/); await v.page.waitForTimeout(200); assert.equal(await growls(), 0, 'the warning sounded again after a reload'); }
+  await v.sail('sea-1-1'); await v.reload(); await v.$('#modal').waitFor(); await v.page.waitForTimeout(200); assert.equal(await growls(), 0);
+  await v.answer(1, -10); await v.says('.mutiny-risk', /^! Crew uneasy/); await v.page.waitForTimeout(200); assert(await growls() > 0, 'a new arrival must warn');
+  await v.reload(); await v.page.waitForTimeout(200); assert.equal(await growls(), 0);
+}
+/** Seed 22 with a home indicator and a notch: nothing scrolls, and no button lies under either. Only Chromium can pretend to have them. */
+async function insets(v, url) {
+  const { page } = v, edge = { left: 47, right: 47, top: 0, bottom: 21 };
+  const session = await page.context().newCDPSession(page).catch(() => null);
+  if (!session) { v.note('no insets in this engine'); return; }
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...edge, leftMax: edge.left, rightMax: edge.right, topMax: edge.top, bottomMax: edge.bottom } });
+  await v.open(url); await v.newVoyage(22);
+  await v.sail('sea-1-1'); await v.answer(0, 25);
+  await v.sail('sea-2-1'); await v.opening(); await v.press('#coach-skip');
+  for (const [width, height] of [[667, 320], [812, 330], [844, 340], [667, 375], [844, 390]]) {
+    await page.setViewportSize({ width, height }); await page.waitForTimeout(150);
+    const outside = await page.evaluate(({ left, right, bottom }) => [
+      ...document.documentElement.scrollHeight > innerHeight ? [`the page is ${document.documentElement.scrollHeight}px tall`] : [],
+      ...[...document.querySelectorAll('header button, .battle-screen button')].filter(b => b.getClientRects().length).filter(b => {
+        const r = b.getBoundingClientRect(); return r.left < left - 1 || r.right > innerWidth - right + 1 || r.bottom > innerHeight - bottom + 1;
+      }).map(b => b.id || b.ariaLabel || b.className)], edge);
+    assert.deepEqual(outside, [], `at ${width}×${height}`);
+    await v.allReachable(); await v.snap(`insets-${width}x${height}`);
+  }
+}
 const scenarios = [
   { name: 'victory', size: REGULAR, seeds: [22, 7], run: victory },
   { name: 'victory', size: COMPACT, seeds: [22, 7], run: victory },
@@ -386,6 +494,10 @@ const scenarios = [
   { name: 'sunk', size: REGULAR, seeds: [22, 9], run: sunk },
   { name: 'interrupted', size: REGULAR, seeds: [22], run: interrupted, realTime: true },
   { name: 'interrupted', size: COMPACT, seeds: [22], run: interrupted, realTime: true },
+  { name: 'still', size: REGULAR, seeds: [22], run: still, realTime: true },
+  { name: 'still', size: COMPACT, seeds: [22], run: still, realTime: true },
+  { name: 'warned-once', size: COMPACT, seeds: [22], run: warnedOnce, realTime: true },
+  { name: 'insets', size: COMPACT, seeds: [22], run: insets },
   { name: 'keyboard', size: DESKTOP, seeds: [22], run: keyboard },
 ];
 
@@ -396,7 +508,7 @@ async function play(engine, browser, scenario, url) {
   await context.tracing.start({ screenshots: true, snapshots: true });
   await context.addInitScript(fixSeeds, seeds);
   await context.addInitScript(eyes);
-  if (!realTime) await context.addInitScript(holdClock);
+  if (realTime) await context.addInitScript(tally); else await context.addInitScript(holdClock);
   const page = await context.newPage(), problems = [];
   page.captureName = `${engine}-${name}`;
   page.setDefaultTimeout(15_000);

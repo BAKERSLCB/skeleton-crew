@@ -33,6 +33,9 @@ The seed fixes the chart and every battle's dice. The passages and orders matter
 | `fog-defeat` | 667×320, 1440×900 | 2: `sea-1-2` haunted reef, `sea-2-2` in the fog, `sea-3-1` | The first contact costs 30 hull and can be survived. The warning outlives a reload. The second contact ends the voyage. Restart. |
 | `sunk` | 844×390 | 22: `sea-1-1` pay the dead, `sea-2-1` with guns, ward and sails unpowered | Losing a battle on its own ticks. The title offers no finished voyage. |
 | `interrupted` | 667×320, 844×390 | 22: `sea-1-1` drowned gold, `sea-2-1` | Pause, a turn to portrait mid-battle and another over a dialog, on the ordinary browser clock. |
+| `still` | 667×320, 844×390 | 22: `sea-1-1` drowned gold, `sea-2-1` | A settled paused battle makes no canvas call and changes nothing on the page. A late painting, selection, order, dialog, resize, turn, pixel ratio, motion setting, return from the background or restored canvas each redraws it, then it settles again. One frame loop throughout, and no clock jump after a pause. |
+| `warned-once` | 667×320 | 22, with an uneasy crew: `sea-1-1` pay the dead | The mutiny warning stays silent after a reload and sounds on the next arrival. |
+| `insets` | 667×320, then 812×330, 844×340, 667×375, 844×390 | 22: `sea-1-1` drowned gold, `sea-2-1` | With a notch and a home indicator nothing scrolls and no button lies under either. Chromium only: WebKit cannot pretend to have insets. |
 | `keyboard` | 1440×900 | 22: `sea-1-1` pay the dead, `sea-2-1` | No mouse at all. Dialogs trap focus and return it. Escape cannot skip the captain's decision. |
 
 Purses, hulls and warnings are asserted at each step. When a rule changes, expect a route to need another look: run with `VERBOSE=1` and `CAPTURES`, then update the route here and in the script.
@@ -42,9 +45,9 @@ Purses, hulls and warnings are asserted at each step. When a rule changes, expec
 Two scripts run in the page before the game loads. Neither exists in the game, and there is no test switch in the production build.
 
 - **Seed.** A new voyage draws one 32-bit number from `crypto.getRandomValues`. The test supplies that number and leaves every other call alone.
-- **Clock.** `requestAnimationFrame` callbacks still run and draw, but their timestamp stands still. The test then plays queued frames 200 ms apart, two ordinary combat ticks each and within the game's own frame limit. A three-minute battle takes a few seconds and plays the same on any machine. `interrupted` does not use this.
+- **Clock.** `requestAnimationFrame` callbacks still run and draw, but their timestamp stands still. The test then plays queued frames 200 ms apart, two ordinary combat ticks each and within the game's own frame limit. A three-minute battle takes a few seconds and plays the same on any machine. `interrupted`, `still` and `warned-once` do not use this. The last two count canvas calls, page changes, animation frames and warning sounds instead.
 
-The test reads the saved voyage to check it. It never writes to the save, the purse or the battle.
+The test reads the saved voyage to check it. It never writes to the save, the purse or the battle, with one exception: `warned-once` lowers the crew's morale and loyalty in the save, because no short route makes them uneasy.
 
 ## When it fails
 
