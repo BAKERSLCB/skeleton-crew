@@ -61,11 +61,17 @@ function holdClock() {
   const idle = () => { if (++painted % 4 === 0) play(0); paint(idle); };
   paint(idle);
   const shown = selector => { const e = document.querySelector(selector); return !!e && e.getClientRects().length > 0; };
-  /** Plays up to `seconds`; stops when the battle ends, a tip pauses it, or crew card `crew` reads `where`. */
-  window.voyageAdvance = (seconds, crew, where) => {
+  /**
+   * Plays up to `seconds`; stops when the battle ends, a tip pauses it, or crew card `crew` reads `where`. A finger
+   * already on its way to `late` lands the moment the battle ends. A tap sent from outside can come a second later.
+   */
+  window.voyageAdvance = (seconds, crew, where, late) => {
     for (let i = 0; i < seconds * 5; i++) {
       play(200);
-      if (!shown('#battle-canvas')) return 'over';
+      if (!shown('#battle-canvas')) {
+        if (late) { const [clientX, clientY] = late; document.elementFromPoint(clientX, clientY)?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY, detail: 1 })); }
+        return 'over';
+      }
       if (shown('#coach')) return 'tip';
       if (document.querySelector('#pause').textContent !== 'Pause Ⅱ') return 'paused';
       if (crew && document.querySelector(`[data-crew="${crew}"] .crew-location`).textContent === where) return 'there';
@@ -247,9 +253,9 @@ class Voyage {
   async resume() { await this.press('#pause'); await this.says('#pause', /^Pause/); assert(!await this.$('#pause-banner').isVisible()); }
   async pause() { await this.press('#pause'); await this.says('#pause', /^Resume/); }
   /** Plays on under way until the battle ends or a pirate's card reads `where`, answering the one boarding tip. */
-  async play(crew, where) {
+  async play(crew, where, late) {
     for (let seconds = 0; seconds < 900; seconds += 15) {
-      const state = await this.page.evaluate(([c, w]) => window.voyageAdvance(15, c, w), [crew, where]);
+      const state = await this.page.evaluate(([c, w, l]) => window.voyageAdvance(15, c, w, l), [crew, where, late]);
       if (state === 'over' || state === 'there') { this.note(`${state} by ${seconds + 15}s`); return state; }
       if (state === 'running') continue;
       assert.equal(state, 'tip', 'the battle paused without a reason');
@@ -263,9 +269,9 @@ class Voyage {
   /** Wins, with an order for the pumps given just as she sinks: it must not sail on. */
   async win(gold) {
     const plus = this.size.touch && await this.$('[data-power="pumps"][data-delta="1"]').boundingBox(), late = plus && [plus.x + plus.width / 2, plus.y + 6], { arrival } = await this.save();
-    assert.equal(await this.play(), 'over');
+    assert.equal(await this.play(undefined, undefined, late), 'over');
     if (late) {
-      await this.page.touchscreen.tap(...late); const save = await this.save();
+      const save = await this.save();
       assert.deepEqual([save.screen, save.arrival], ['map', arrival], 'a late order in battle sailed on');
       assert.equal(await this.under(late), 'primary', 'Sail does not lie under the late order: this route needs another look');
     }
@@ -457,9 +463,8 @@ async function sunk(v, url) {
   await v.sail('sea-2-1'); await v.opening();
   for (const system of ['cannons', 'cannons', 'ward', 'ward', 'sails']) await v.power(system, -1);
   await v.says('.power-budget', /^POWER\s*5\s*spare$/); const cannons = await v.middle('[data-select-system="cannons"]'); await v.resume();
-  assert.equal(await v.play(), 'over');
-  // An order for the guns, given just as she sank.
-  await v.page.touchscreen.tap(...cannons); assert.equal(await v.save(), null, 'a late order in battle sailed another voyage');
+  // With an order for the guns, given just as she sinks.
+  assert.equal(await v.play(undefined, undefined, cannons), 'over'); assert.equal(await v.save(), null, 'a late order in battle sailed another voyage');
   await v.$('.end-screen').waitFor(); assert.equal(await v.under(cannons), 'restart', 'nothing lies under the late order: this route needs another look');
   await v.ended('Sunk in battle', /keeps.*her secrets/, /The Wayward sank to The Black Fin/, 0, /^She went in with 180 of 180 hull and held out for \d+:\d\d\./);
   // Neither a reload nor the title offers it again, and it stays recorded once.
