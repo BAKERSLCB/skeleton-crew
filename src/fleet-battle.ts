@@ -1,6 +1,6 @@
 /**
  * Battles on the four fleet hulls (#85), run by the same `step` as the voyage. Hull, side and faction are
- * independent: the Black Fin can sail any of the four plans, facing either way. Opt-in only; the voyage keeps
+ * independent: the Black Fin can sail any of the four plans. Which way a ship faces is only a matter of drawing. Opt-in only; the voyage keeps
  * `createCombat`.
  */
 import { BOARDING, createBoarding } from './boarding';

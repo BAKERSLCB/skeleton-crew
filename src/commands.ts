@@ -241,7 +241,7 @@ export function makePost(c: Combat, ui: CommandUI): Outcome {
       return outcome(c, ui, false, 'rejected', why, 'error');
     }
   }
-  if (post === homeStation(p)) delete p.post; else p.post = post;
+  if (!c.player.hullClass && post === homeStation(p)) delete p.post; else p.post = post;
   return outcome(c, ui, true, 'info', `${room(post)} is now ${p.name}'s post for this voyage. All hands and new battles send them there.`, 'ok');
 }
 

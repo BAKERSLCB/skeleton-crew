@@ -9,6 +9,7 @@ import { allCrew, BOARDING, type BoardingState, type Capture, type Hook, type Sh
 import { legalPower, seeded, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Room, type Ship } from './combat';
 import { beginCues } from './cues';
 import type { Gun, Shot } from './gunnery';
+import { STEP_SECONDS } from './movement';
 import { hasSystem, HULL_PLANS, isHullId, planDistance, planOf, type HullPlan } from './plans';
 import { PLAYTEST_CAPACITY } from './roster';
 
@@ -21,7 +22,7 @@ export function snapshotBattle(c: Combat): string | null {
   const at = c.rng.state?.();
   if (!c.player.hullClass || !c.enemy.hullClass || c.result || at === undefined) return null;
   const { rng: _, ...rest } = c;
-  return JSON.stringify({ ...rest, paused: true, effects: [], version: BATTLE_VERSION, rng: at } satisfies Saved);
+  return JSON.stringify({ ...rest, paused: true, effects: [], events: c.events.slice(-24), version: BATTLE_VERSION, rng: at } satisfies Saved);
 }
 
 class Bad extends Error {}
@@ -71,7 +72,17 @@ function readPirate(v: unknown, faction: ShipId, plans: Record<ShipId, HullPlan>
     need(pirate.route.length === 0 ? room === destination : pirate.route.at(-1) === destination, 'bad route');
   }
   if (p.backtrack !== undefined) pirate.backtrack = readRoute(plan, room, p.backtrack);
-  need(pirate.travel > 0 || room === destination, 'bad route');
+  // The time left must fit the steps left, or a loaded pirate would cross the ship in a tick.
+  const steps = pirate.route?.length ?? 0, back = pirate.backtrack ? 1 : 0, spare = 1e-6;
+  need(pirate.travel === 0 ? room === destination && !steps && !back : steps + back > 0
+    && pirate.travel >= STEP_SECONDS * (steps + back - 1) - spare && pirate.travel <= STEP_SECONDS * (steps + back) + spare, 'bad route');
+  const t = pirate.transit;
+  if (t) {
+    const { rail } = plans[t.originShip];
+    need(pirate.health > 0 && t.originShip === shipId && t.originRoom === rail, 'bad crossing');
+    if (t.phase === 'staging') need(destination === rail, 'bad crossing');
+    if (t.phase === 'attachment' || t.phase === 'crossing') need(room === rail && pirate.travel === 0, 'bad crossing');
+  }
   if (p.job !== undefined) {
     const job = object(p.job, 'bad job');
     pirate.job = { kind: one(job.kind, ['repel', 'fire', 'breach', 'repair', 'post', 'rest'] as const, 'bad job'), room: space(plans.enemy, job.room, 'bad job') };
@@ -104,6 +115,7 @@ function readBoarding(v: unknown, plans: Record<ShipId, HullPlan>, crew: Pirate[
     const h = object(hooks[side], 'bad hook');
     const queue = list(h.queue, PLAYTEST_CAPACITY, 'bad hook').map(id => owned(id, side)), active = h.active === null ? null : owned(h.active, side);
     need(new Set([...queue, active]).size === queue.length + 1, 'bad hook');
+    need(crew.every(p => !p.transit || p.faction !== side || (p.transit.phase === 'queued') === (p.id !== active)), 'bad hook');
     return { active, queue, cooldown: num(h.cooldown, 0, BOARDING.cooldown, 'bad hook') };
   };
   const rooms = (side: ShipId) => {
@@ -112,7 +124,7 @@ function readBoarding(v: unknown, plans: Record<ShipId, HullPlan>, crew: Pirate[
     return all;
   };
   return { hooks: { player: hook('player'), enemy: hook('enemy') }, capture: { player: rooms('player'), enemy: rooms('enemy') },
-    aiClock: num(b.aiClock, 0, BOARDING.aiInterval, 'bad boarding'), aiEnabled: b.aiEnabled !== false, finalized: false };
+    aiClock: num(b.aiClock, -1e-8, BOARDING.aiInterval, 'bad boarding'), aiEnabled: b.aiEnabled !== false, finalized: false };
 }
 function readModifiers(v: unknown): CombatModifiers {
   const m = object(v, 'bad equipment'), w = object(m.weapon, 'bad equipment');
