@@ -144,9 +144,9 @@ Boarders walk to their own rail, cross, land on the other ship's rail and walk t
 
 A cut costs the 12 seconds, and so does losing a line that had caught. A hook still in the air that falls short costs nothing. Someone who goes down on the rope is hauled to the nearer rail by the same halfway rule.
 
-**Meeting them at the rail.** Each defender standing at the landing rail stops one boarder. That boarder stands and fights, and goes on to their target when nobody holds them. Anyone beyond the number of defenders walks in. The way back over the rail is always open.
+**Meeting them at the rail.** Each defender standing at the landing rail stops one boarder. That boarder stands and fights, and goes on to their target when nobody holds them. Told to stay at the rail instead, they hold it. Anyone beyond the number of defenders walks in. The way back over the rail is always open.
 
-**The Black Fin's parties.** She sends whoever keeps her rail, and one more if she has a fit hand to spare (two more from a galleon). The extra hands are never her helmsman or her last gunner. They make for the gun nearest our rail and the helm. When our line reaches her, she puts the same number of spare hands at her rail before anyone lands.
+**The Black Fin's parties.** She sends whoever keeps her rail, and one more if she has a fit hand to spare (two more from a galleon). With her rail keeper down, another spare hand leads. None of them is ever her helmsman or her last gunner, and with nobody else to send she does not raid. They make for the gun nearest our rail and the helm. Once our line holds, she calls up to the same number of spare hands to her rail before anyone lands. A hook still in the air moves nobody, and those mustering for her own raid stay with it until we land.
 
 **Warnings.** One warning covers a whole party from the moment it musters: how many, the rail and where they are going. Once aboard, they are counted by where they stand or where they are walking to. Nobody is counted twice.
 
@@ -159,6 +159,7 @@ A cut costs the 12 seconds, and so does losing a line that had caught. A hook st
 - A group order is the same order given to each person in the order they were picked. It plays out exactly like giving them one by one.
 - The orders are: go somewhere, go there and keep it as a post, back to posts, board, and come home. Each person gets a line saying what they do, or why not and what they go on doing instead. Nobody is swapped in.
 - One person holds the wheel. The first who can go does; the rest stay and are told who has it. Two exceptions, where more may stand there but still only one steers: the helm's own poster may come back, by recall or from the enemy ship, and takes the wheel from whoever is covering; and anyone may join the fight while a boarder stands there. The answer and the preview say who is left over, and they stay until sent elsewhere.
+- The answer to a boarding order says how many others are going the same way, not who goes first: that is whoever reaches the rail first.
 - Elsewhere a crowd is allowed, with a warning: 2 can work at a gun, a harpoon, the rigging or the oars, 4 anywhere else and at the rail. The rest help with fires and repairs, or wait.
 - A boarding preview says why nobody can cross at this moment: range, a hook not ready, or a rail in enemy hands. Out of range the party still musters and waits.
 - Back to posts breaks up no fight and no boarding party. A plain move does both. Come home also calls off a boarding that has not crossed yet, and leaves them where they are.

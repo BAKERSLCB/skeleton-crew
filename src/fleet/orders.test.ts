@@ -171,7 +171,7 @@ describe('single rules', () => {
   it('queues a party once each, and can call it off', () => {
     const c = calm(fight('brigantine')), party = ['nell', 'rook', 'nell'], order: Order = { kind: 'board', space: 6 };
     const plan = previewOrder(c, party, order);
-    expect(plan.people.map(o => o.note)).toEqual(['Nell goes to the rail to board enemy Armoury.', 'Rook will board enemy Armoury after 1 other.']);
+    expect(plan.people.map(o => o.note)).toEqual(['Nell goes to the rail to board enemy Armoury.', 'Rook goes to the rail to board enemy Armoury, along with 1 other.']);
     expect(plan.warnings).toEqual(['Leaves nobody at Harpoon', 'Leaves nobody at Cannons']);
     applyOrder(c, party, order);
     run(c, .5);

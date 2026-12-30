@@ -91,7 +91,8 @@ function walk(c: Combat, p: Pirate, space: number, order: 'move' | 'post' | 'rec
       return [false, `${stays}: the helm is ${name}'s post. ${reachable ? `Give ${name} another post first.` : `Move ${who} there to cover it.`}`];
     }
   }
-  const settled = !t && p.travel === 0 && p.room === space, coming = !t && p.travel > 0 && p.destination === space;
+  // Someone held at the rail still means to go on, so staying there is a new order.
+  const held = p.objective !== undefined, settled = !t && !held && p.travel === 0 && p.room === space, coming = !t && p.travel > 0 && p.destination === space;
   if (settled) {
     if (!save) return [false, `${who} is already ${postOf(p) === space && ship === 'player' ? 'at their post in' : 'in'} ${place}.`];
     p.post = space;
@@ -105,12 +106,18 @@ function walk(c: Combat, p: Pirate, space: number, order: 'move' | 'post' | 'rec
   if (!result.ok) return [false, `${stays}: ${result.reason.toLowerCase()}.`];
   if (save) p.post = space;
   const kept = save ? ', now their post' : '', wheel = ship === 'player' && space === planOf(c.player).helm ? wheelNote(c, p) : '';
+  if (held && p.travel === 0) return [true, `${who} will hold ${place} and go no further.`];
   if (p.travel === 0) return [true, `${who} ${leaving}stays in ${place}${kept}${wheel}.`];
   if (ship === 'enemy' && heldAtRail(c, ship).has(p)) return [true, `${who} will go on to ${place} once nobody holds them at the rail.`];
   const time = seconds(arrivalSeconds(c[ship].rooms, p, planOf(c[ship])));
   if (coming) return [true, `${who} is already on the way to ${place}${kept} (${time}).`];
   const crowd = wheel || (space === planOf(c.player).helm || there.length < workersAt(c.player, space) ? '' : `, to help or wait: ${there.length} are there already`);
   return [true, `${who} ${leaving}goes to ${place}${kept} (${time})${crowd}.`];
+}
+/** Who else waits for the line the same way. It names no order: whoever stands at the rail first goes first. */
+function along(c: Combat, p: Pirate): string {
+  const n = waiting(c, 'player').filter(q => q !== p && q.transit!.retreat === p.transit!.retreat).length;
+  return n ? `, along with ${others(n)}` : '';
 }
 function board(c: Combat, p: Pirate, space: number): Told {
   const who = labelOf(c, p), t = p.transit, hook = c.boarding.hooks.player;
@@ -122,8 +129,7 @@ function board(c: Combat, p: Pirate, space: number): Told {
   if (t && hook.cooldown > 0) return [false, `${who} ${goesOn(c, p)}: the target can change when the hook is ready, in ${Math.ceil(hook.cooldown)}s.`];
   const result = queueBoard(c, p.id, space);
   if (!result.ok) return [false, `${who} cannot set off${hook.cooldown > 0 ? `: the hook is ready in ${Math.ceil(hook.cooldown)}s` : `: ${result.reason.toLowerCase()}`}.`];
-  const ahead = waiting(c, 'player').filter(q => q !== p && !q.transit!.retreat).length;
-  return [true, ahead ? `${who} will board ${place} after ${others(ahead)}.` : `${who} goes to the rail to board ${place}.`];
+  return [true, `${who} goes to the rail to board ${place}${along(c, p)}.`];
 }
 function retreat(c: Combat, p: Pirate): Told {
   const who = labelOf(c, p), { helm } = planOf(c.player);
@@ -135,12 +141,10 @@ function retreat(c: Combat, p: Pirate): Told {
     return [true, `${who} calls off the boarding and ${back}${p.destination === helm ? wheelNote(c, p) : ''}.`];
   }
   if (p.transit) return [true, `${who} is already on the way home.`];
-  // Those coming home go ahead of anyone waiting to leave.
-  const ahead = waiting(c, 'player').filter(q => q.transit!.retreat).length;
   const fighting = engaged(c, p) && stationary(p), result = queueRetreat(c, p.id);
   if (!result.ok) return [false, `${who} stays: ${result.reason.toLowerCase()}.`];
   const wheel = postOf(p) === helm && !contested(c, helm) ? wheelNote(c, p) : '';
-  return [true, `${who} ${fighting ? 'leaves the fight and ' : ''}comes home over the enemy rail${ahead ? ` after ${others(ahead)}` : ''}${wheel}.`];
+  return [true, `${who} ${fighting ? 'leaves the fight and ' : ''}comes home over the enemy rail${along(c, p)}${wheel}.`];
 }
 
 /** One order to one person: checked, then carried out. */
