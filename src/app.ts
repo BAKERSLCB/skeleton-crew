@@ -493,8 +493,8 @@ export function createApp(env: AppEnv): AppHandle {
     if (!kind) return false;
     battle.paused = true; accumulated = 0;
     showCoach(kind); updateBattleUI();
-    // The tip stops the fight by itself. Pause pressed just then, or an order under way, is no answer to it: it would be gone unread, for good.
-    tipAt = performance.now(); for (const part of ['#coach', '#pause']) ignoreLeftovers($(part)!);
+    // The tip stops the fight by itself. Whatever was pressed just then, on the deck, a card or Pause, is no answer to it: it would be gone unread, for good.
+    tipAt = performance.now(); ignoreLeftovers($('.battle-screen')!);
     return true;
   }
 
@@ -667,8 +667,9 @@ export function createApp(env: AppEnv): AppHandle {
       return;
     }
     if (screen !== 'battle' || modal || !battle) return;
-    const target = e.target as HTMLElement;
-    if (e.code === 'Space' && target.tagName !== 'BUTTON') { e.preventDefault(); if (e.timeStamp - tipAt >= LEFTOVER_MS) togglePause(); }
+    const target = e.target as HTMLElement, leftover = e.timeStamp - tipAt < LEFTOVER_MS;
+    if (e.code === 'Space' && target.tagName !== 'BUTTON') { e.preventDefault(); if (!leftover) togglePause(); }
+    else if (leftover) return;
     else if (/^[1-5]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       const pirate = battle.player.crew[Number(e.key) - 1];
       if (pirate) { e.preventDefault(); act(c => selectCrew(c, ui, pirate.id)); }

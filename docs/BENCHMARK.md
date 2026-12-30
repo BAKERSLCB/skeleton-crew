@@ -378,8 +378,9 @@ Every policy wins all 100 voyages, before and now. Hull lost per fight in those 
 - **No fixed setup clears everything untouched any more.** 3 / 3 loses 12.4 hull to every Black Fin. It still beats the Pale
   Sovereign without a scratch: that is a boss question, left alone here.
 - **Boss rows moved in voyages only** because all of a voyage's battles share one stream of dice, and the fight before is shorter.
-- **How much harder a voyage is** is measured on the whole game further down, under *Whole voyages with their gains*. Nobody who sails
-  with a sound ship loses. A captain who only keeps the stations now ends with 107 hull, not 116.
+- **How much harder a voyage is** is measured on the whole game further down, under *Whole voyages with their gains* and *Other
+  routes*. On the benchmark's own route nobody who sails with a sound ship loses, and a captain who only keeps the stations ends
+  with 107 hull, not 116. A captain who chases gold and never repairs is in more danger than before.
 - **The 180–300 s expectation** is gone for the first fight, 90–150 s now, because nothing in the old one filled the time. 3 / 3 is
   just under it at 88 s. The boss keeps 180–300 s.
 - **No 2× speed.** It was to be tried only if waiting was still the main problem. The longest wait in the opening fell from the
@@ -542,7 +543,7 @@ Started with a sound ship, 180 hull:
 | Race 3 / 3 | 178.2 (168.0) | 175.6 (143.1) | 175.9 (145.0) | - | 180.0 (180.0) | 194.6 (163.1) | 180.0 (180.0) |
 | Raid | 116.4 (93.0) | 107.3 (54.5) | 127.9 (78.6) | 161.3 (119.3) | 116.0 (86.9) | 126.3 (74.5) | 134.8 (118.0) |
 
-Started on a wrecked ship, 100 hull of 180. No voyage begins like this; it shows how much room is left for bad luck and dear stories:
+Started on a wrecked ship, 100 hull of 180. No voyage begins like this, but one that chases gold can meet the Sovereign with less (see *Other routes*). It shows how much room is left for bad luck and dear stories:
 
 | Orders | Before fire shot, nothing | Nothing | Drowned hands | Cutlasses | Mended | Planking | Hands and mended |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -553,7 +554,28 @@ Started on a wrecked ship, 100 hull of 180. No voyage begins like this; it shows
 | Race 3 / 3 | 142.3 (88.0) | 125.5 (63.1) | 126.2 (65.0) | - | 160.3 (103.1) | 144.5 (83.1) | 161.0 (105.0) |
 | Raid | 80.6 (20.0) | 52.2 (5.6), **5 lost** | 70.9 (1.2), **1 lost** | 104.9 (39.3) | 85.3 (14.5) | 68.6 (3.2), **1 lost** | 106.7 (38.6) |
 
-- **No policy loses a voyage from a sound ship.** The lowest hull at the end is 41.8, for the captain who only follows the tips.
+- **On this one route, with its first-listed answers, no policy loses a voyage from a sound ship.** The lowest hull at the end is 41.8, for the captain who only follows the tips. Other routes are harder: see below.
 - **From 100 hull, 5 of 100 are lost by keeping the stations and by only following the tips**, and 1 by defending visible threats. Before, none were. Answering the marked room and racing still lose none. The drowned hands bring 5 down to 1, and mending the hull to none.
 - **Both spoils are worth about what they were.** The hands add 20.6 hull to a voyage at the stations (16.5 before), the cutlasses 54.0 to a raid (47.3 before).
 - **The last shipwright matters more.** With a sound ship, mending adds 8.7 hull at the stations (1.8 before, when the ship arrived nearly whole and most of the job was wasted). Planking adds 19.0, as before. From 100 hull mending is the better job, 33.1 against 16.4 over the voyages won, and it saves all five voyages, planking four.
+
+## Other routes (#16)
+
+`npx vite-node scripts/voyage-gains.ts routes`. The benchmark always takes the first passage and the first answer it can pay. Here the same orders sail other ways, seeds 1–100, from 180 hull, with the dice the game itself gives each battle. "Best paid" takes the +2 passage when there is one and the answer with the most gold. "Random" draws both. Neither takes a passage known to be fatal. "Repairs" buys Oak & pitch while at least 15 hull is missing, if the way leads to Lantern Cay, and has the last shipwright mend the hull. Nothing else is bought and no spoils are kept. Each cell is the number of voyages lost of 100 and, in brackets, the mean hull on meeting the Sovereign. "Before" is e84649f again; the tips policy is newer.
+
+| Orders | Route and answers | Before, no repairs | Now, no repairs | Before, repairs | Now, repairs |
+| --- | --- | --- | --- | --- | --- |
+| Stations | Best paid | 4 (122.1) | **24** (92.3) | 2 (166.0) | 2 (150.1) |
+| Stations | Random | 2 (155.1) | **7** (129.9) | 2 (176.7) | 2 (169.5) |
+| Only the tips | Best paid | - | **12** (101.9) | - | 2 (155.6) |
+| Only the tips | Random | - | **5** (136.9) | - | 3 (172.4) |
+| Defend visible threats | Best paid | 0 (122.1) | 3 (103.5) | 0 (166.0) | 0 (156.8) |
+| Defend visible threats | Random | 0 (155.1) | 2 (140.5) | 0 (176.7) | 0 (173.2) |
+| Answer | Best paid | 1 (122.1) | 1 (122.1) | 1 (166.0) | 1 (166.0) |
+| Answer | Random | 0 (155.1) | 0 (155.1) | 0 (176.7) | 0 (176.7) |
+| Race 3 / 3 | Best paid | 0 (122.1) | 0 (105.9) | 0 (166.0) | 0 (158.4) |
+| Race 3 / 3 | Random | 0 (155.1) | 0 (142.5) | 0 (176.7) | 0 (173.7) |
+
+- **Chasing gold and never repairing is where fire shot bites.** A captain who only keeps the stations then loses 24 voyages of 100, 4 before, and one who only follows the tips 12. On random ways it is 7, 2 before, and 5. The lowest hull on meeting the Sovereign is 15.
+- **Gold spent on the hull brings the old rate back**, 2 of 100 at the stations on either way, and 2 or 3 for the tips. At the stations it was never none: a few duels go badly even from a mended ship.
+- **Answering the marked room costs nothing on any way**, so for that captain nothing moved.

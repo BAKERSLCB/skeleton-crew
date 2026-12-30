@@ -19,7 +19,9 @@ export function mountPort(root: HTMLElement, read: () => RunState, commands: { b
     if (disposed) return;
     const run = read(), stock = run.activeVisit?.stock, spoil = spoilOf(run);
     const active = run.activeVisit?.id === initialVisitId && run.screen === 'port' && !run.terminalOutcome;
-    find('.port-balances').textContent = `${run.gold} gold · Hull ${hullText(run.player.hull, run.player.maxHull)}/${run.player.maxHull} · Crew ${run.player.crew.length}/${crewCapacity(run.player)} · ${WEAPONS[run.equipment.weapon].name} · Charms ${run.equipment.charms.length}/2: ${run.equipment.charms.map(id => CHARMS[id as CharmId]?.name || id).join(', ') || 'none'}${spoil ? ` · ${spoil.name}` : ''}`;
+    // Two charms need no names: the list marks both as owned, and on a low phone a second line here hides what is for sale.
+    const { charms } = run.equipment;
+    find('.port-balances').textContent = `${run.gold} gold · Hull ${hullText(run.player.hull, run.player.maxHull)}/${run.player.maxHull} · Crew ${run.player.crew.length}/${crewCapacity(run.player)} · ${WEAPONS[run.equipment.weapon].name} · Charms ${charms.length}/2${charms.length < 2 ? `: ${charms.map(id => CHARMS[id as CharmId]?.name || id).join(', ') || 'none'}` : ''}${spoil ? ` · ${spoil.name}` : ''}`;
     if (!isPortStock(stock) || !active) { buy.disabled = true; find('.port-reason').textContent = 'Port visit unavailable'; return; }
     // Preserve item buttons, focus and scroll across purchases and rerenders.
     for (const item of stock.items) {
