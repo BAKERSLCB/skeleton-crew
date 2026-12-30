@@ -7,6 +7,7 @@ import { BOARDING, createBoarding } from './boarding';
 import { DEFAULT_COMBAT_MODIFIERS, musterPlayer, seeded, soundRooms, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Rng, type Ship, type System } from './combat';
 import { beginCues } from './cues';
 import { mountGuns } from './gunnery';
+import { createHelm } from './helm';
 import { fleet, opponent } from './horizon/fleet';
 import { hasSystem, HULL_PLANS, planOf, type HullId } from './plans';
 import { PLAYTEST_CAPACITY } from './roster';
@@ -70,7 +71,7 @@ export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player
   const c: Combat = {
     boarding: createBoarding(player.rooms.length, enemy.rooms.length), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy,
     paused: true, elapsed: 0, target: planOf(enemy).stations.cannons[0], ghost: false, result: null,
-    events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, shots: [],
+    events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, shots: [], helm: createHelm(),
   };
   beginCues(c);
   return c;

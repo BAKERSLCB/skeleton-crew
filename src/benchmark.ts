@@ -179,7 +179,7 @@ export function runFight(c: Combat, policy: Policy, seed: number, stage: Stage, 
     hazards += hurtNow.filter((v, k) => v && !hurting[k]).length; hurting = hurtNow;
     if (firstHazard === null && (c.player.rooms.some(r => r.fire > 0 || r.breach > 0) || c.boarding.capture.player.some(x => x.progress > 0 || x.captured) || c.enemy.crew.some(p => p.shipId === 'player' && p.health > 0 && p.transit?.phase !== 'crossing'))) firstHazard = round(c.elapsed);
   }
-  return { seed, stage, result: c.result ?? 'timeout', activeSeconds: round(c.elapsed), hullLoss: round(startHull - c.player.hull), captures, firstHazard, incapacitations, orders, hazards };
+  return { seed, stage, result: c.result === 'win' || c.result === 'lose' ? c.result : 'timeout', activeSeconds: round(c.elapsed), hullLoss: round(startHull - c.player.hull), captures, firstHazard, incapacitations, orders, hazards };
 }
 const round = (n: number) => Math.round(n * 10) / 10;
 

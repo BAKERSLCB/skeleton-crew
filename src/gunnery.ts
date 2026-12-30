@@ -1,6 +1,6 @@
 /**
  * Guns on the fleet's hulls (#85). Every cannon room and deck gun is its own weapon: its own charge, crew, aim,
- * damage and muzzle. It loads only while someone works it. Shots take time to cross the water, and ward, dodge
+ * damage and muzzle. It loads only while someone works it. Shots take longer to cross a wider gap, and ward, dodge
  * and bracing are decided when they land, so a late order still counts.
  *
  * The voyage's single repeating cannon stays in `combat.ts`.
@@ -9,17 +9,17 @@ import { shipId, type ShipId } from './boarding';
 import { BROADSIDE, bracingPirate, efficiency, enemyReload, impact, SPECIALIST, type Broadside, type Combat, type Pirate, type Ship, type SystemModifier } from './combat';
 import { emitCue } from './cues';
 import { operator } from './duty';
+import { flightTime } from './helm';
 import { kindAt, planOf } from './plans';
 
 export interface Gun { space: number; charge: number;
   /** Player: a room picked for this gun alone, otherwise null to follow `Combat.target`. Enemy: the room it has committed to. */
   aim: number | null }
 export interface Shot { side: ShipId; gun: number; room: number; damage: number; roomMultiplier: number;
-  /** Seconds until it lands, out of `flight`. */
+  /** Seconds until it lands, out of `flight`, which is settled as it leaves the gun. */
   left: number; flight: number }
 
 export const GUNNERY = {
-  flight: .9,
   /** Each extra crewed gun adds half a gun's rate of fire: they share the same powder and power. */
   extraGun: .5,
   /** A deck gun throws a lighter ball, more often. */
@@ -64,8 +64,9 @@ export function aimGun(c: Combat, space: number, room: number | null): boolean {
 
 function fire(c: Combat, side: ShipId, gun: Gun, room: number) {
   const { damage, roomMultiplier } = side === 'player' ? c.modifiers.weapon : { damage: c.ghost ? 10 : 8, roomMultiplier: 2 };
+  const flight = flightTime(c);
   c.shots!.push({ side, gun: gun.space, room, roomMultiplier, damage: damage * (light(c[side], gun.space) ? GUNNERY.deckgun.damage : 1),
-    left: GUNNERY.flight, flight: GUNNERY.flight });
+    left: flight, flight });
   gun.charge = 0;
   emitCue(c, { kind: 'cannon', ship: side, room, gun: gun.space });
 }
@@ -99,7 +100,7 @@ export function incomingShots(c: Combat): Broadside[] {
     ...(c.shots ?? []).filter(s => s.side === 'enemy').map(s => ({ room: s.room, seconds: s.left, held: false, bracer: bracingPirate(c, s.room), gun: s.gun })),
     ...(c.enemy.guns ?? []).filter(g => g.aim !== null).map(g => {
       const { rate } = readGun(c, 'enemy', g, 1, undefined, crewed);
-      return { room: g.aim!, seconds: rate > 0 ? (1 - g.charge) / rate + GUNNERY.flight : Infinity, held: rate <= 0, bracer: bracingPirate(c, g.aim!), gun: g.space };
+      return { room: g.aim!, seconds: rate > 0 ? (1 - g.charge) / rate + flightTime(c) : Infinity, held: rate <= 0, bracer: bracingPirate(c, g.aim!), gun: g.space };
     }),
   ].sort((a, b) => a.seconds - b.seconds || a.gun - b.gun);
 }

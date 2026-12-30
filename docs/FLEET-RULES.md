@@ -27,7 +27,26 @@ A space has a condition when the ship holds a room for it (`ship.rooms[id]`). Ev
 - Each gun has its own load, target and crew. It loads only while somebody works it.
 - One crewed gun loads at the full rate for its power. Each extra crewed gun adds half as much again to the ship's total, shared between them.
 - The deck gun hits at 60% and loads in 75% of the time.
-- A shot takes 0.9 seconds to cross. Ward, dodge and bracing are decided when it lands.
+- A shot takes 0.7 seconds plus the gap ÷ 4500 to cross: 0.8 at the opening gap, 1.4 at the far edge. That is settled as it leaves the gun. Ward, dodge and bracing are decided when it lands.
+
+## The helm and the gap
+
+[`src/helm.ts`](../src/helm.ts) keeps one distance between the ships, rail to rail, in the units of `src/horizon/camera.ts`. It opens at 540, never drops below 80, and a ship gets away at 3000. Camera and screen never touch it.
+
+| Order | What it does |
+| --- | --- |
+| Close | Pulls the gap in with all her thrust |
+| Maintain | Cancels the other ship's push, up to her own thrust |
+| Evade | Leaves the gap to the other ship and doubles her dodge, up to 30% |
+| Disengage | Pushes the gap out with all her thrust |
+
+- Thrust is 48 units a second × sails power ÷ 3 × the average condition of her sails and rigging. A captured or ruined station counts as none. No power or no canvas means no thrust, whoever is at the wheel. Oars ([#77](https://github.com/ch-leon/skeleton-crew/issues/77)) will add to the same sum.
+- An order acts only while somebody is really working the helm. Otherwise the ship drifts: no thrust, no resistance and half her usual dodge.
+- The order waits for the pirate it was given to. If anyone else takes the wheel it goes back to Maintain.
+- A hook can be thrown and a pirate can cross only within 600. Beyond that a hook lets go and its owner waits at the rail, someone on the rope turns back, and someone retreating waits at the enemy rail.
+- A hook that is biting or a pirate on the rope holds the ships together: the gap can close but not open. A ship with someone at the wheel can cut it. That costs the boarders their 12 second hook cooldown. Nobody cuts a line that is bringing their own crew home.
+- Reaching 3000 under a staffed Disengage ends the battle as `escaped`. Nobody wins and nothing is paid. Anyone still on the wrong ship is listed in `helm.leftBehind` for [#78](https://github.com/ch-leon/skeleton-crew/issues/78). Sinking on the same tick counts first.
+- The Black Fin follows the same rules. She holds her range, closes to 600 when she has a raider to send (1200 when she has not), and below 30% hull stops raiding, calls her people home and runs. If her helmsman falls, someone else takes the wheel.
 
 ## Crew
 
@@ -56,7 +75,7 @@ Boarders walk to their own rail, cross, land on the other ship's rail and walk t
 
 ## Checkpoints
 
-`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
+`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 adds the gap and both helms; version 1 is refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
 
 ## Not decided here
 

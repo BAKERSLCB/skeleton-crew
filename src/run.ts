@@ -72,6 +72,8 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
   } else if (outcome.kind === 'battle') {
     const combat = outcome.combat;
     if (run.screen !== 'battle' || !['battle', 'boss'].includes(node.kind) || combat.player !== run.player || !combat.result || combat.ghost !== (node.kind === 'boss')) return false;
+    // A voyage battle ends in a win or a loss. Getting away (#73) must never pay out as a win.
+    if (combat.result === 'escaped') return false;
     if (combat.result === 'lose' || run.player.hull <= 0) { endRun(run, 'lose', `The Wayward sank to ${node.name}`); run.journal.push(run.terminalReason); return true; }
     // B's rescue/cleanup must happen before the canonical award and recovery.
     run.pendingTransition = true;
