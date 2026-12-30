@@ -12,7 +12,7 @@ export function soundFor(cue: Cue): Sfx | null {
     case 'extinguish': case 'sealed': case 'smothered': return cue.ship === 'player' ? 'heal' : null;
     case 'hook': case 'harpoon': return 'hook';
     case 'harpoon-hit': return 'hull';
-    case 'line-parted': return 'clash';
+    case 'line-parted': case 'jam': return 'clash';
     case 'clash': return 'clash';
     default: return null;
   }

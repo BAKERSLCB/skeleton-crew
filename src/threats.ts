@@ -5,6 +5,7 @@
 import { incomingBroadside, ROOM_NAMES, type Combat, type Pirate } from './combat';
 import { BOARDING } from './boarding';
 import { incomingShots } from './gunnery';
+import { isJammed } from './chainshot';
 import { smotherer } from './fire-shot';
 import { cuttingLine, harpoonLines, HARPOON } from './harpoon';
 import { arrivalSeconds, roomDistance, STEP_SECONDS } from './movement';
@@ -14,7 +15,7 @@ export type ThreatKind = 'hook' | 'crossing' | 'boarder' | 'capturing' | 'captur
 export interface Threat {
   kind: ThreatKind; room: number; attacker: string; seconds: number;
   /** Aimed broadsides only: why the shot is waiting, and who is bracing the room or on the way. */
-  held?: 'captured' | 'unpowered'; bracer?: string; runner?: string;
+  held?: 'captured' | 'jammed' | 'unpowered'; bracer?: string; runner?: string;
   /** Fire shot (#16), and whether whoever is on the way gets there too late to smother it. */
   fire?: true; late?: true;
   /** Boarders only: walking through on their way out, so they start no capture here. */
@@ -131,7 +132,7 @@ export function playerThreats(c: Combat): Threat[] {
     const runner = c.player.crew.find(p => p.health > 0 && p.shipId === 'player' && !p.transit && p.travel > 0 && p.destination === shot.room);
     threats.push({
       kind: 'aimed', room: shot.room, attacker: 'Broadside', seconds: shot.seconds,
-      ...(shot.held ? { held: c.boarding.capture.enemy[gun ?? 0].captured ? 'captured' as const : 'unpowered' as const } : {}),
+      ...(shot.held ? { held: c.boarding.capture.enemy[gun ?? 0].captured ? 'captured' as const : isJammed(c, c.enemy, 0) ? 'jammed' as const : 'unpowered' as const } : {}),
       ...(shot.bracer ? { bracer: shot.bracer.name } : runner ? { runner: runner.name } : {}),
       ...(shot.fire ? { fire: true as const, ...(runner && !shot.held && arrivalSeconds(c.player.rooms, runner, planOf(c.player)) >= shot.seconds ? { late: true as const } : {}) } : {}),
       ...(gun === undefined ? {} : { gun }),

@@ -42,6 +42,7 @@ export class VfxState {
         case 'ward-hit': popup(`◇ −${n} WARDED`, 'ward'); burst('shimmer'); break;
         case 'ward-break': popup('◇ WARD BROKEN', 'danger'); burst('shatter'); break;
         case 'dodge': popup('≋ EVADED', 'info'); break;
+        case 'jam': popup('⛓ JAMMED', 'good'); break;
         case 'smothered': popup('✓ SMOTHERED', 'good'); break;
         case 'ignite': popup('▲ FIRE!', 'danger'); break;
         case 'extinguish': if (cue.ship === 'player') popup('✓ FIRE OUT', 'good'); break;

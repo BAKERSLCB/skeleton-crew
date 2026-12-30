@@ -7,6 +7,7 @@ import { stationWorker, aimThreshold, clamp, healingRate, incomingBroadside, ROO
 import { arrivalSeconds, walking } from './movement';
 import { isDeck, LOCATION_NAMES } from './locations';
 import { roomIndex, crewColor, drawCrew, type CrewArt } from './render-crew';
+import { isJammed, jamText } from './chainshot';
 import { loadsFire } from './fire-shot';
 import { playerThreats, sharedBadge, threatBadge, type Threat } from './threats';
 
@@ -335,6 +336,9 @@ function roomStatus(ctx: Context, c: Combat, b: Box, selected: Pirate | undefine
   }
   ctx.textAlign = 'left'; ctx.font = 'bold ' + size + (labels ? 'px system-ui, sans-serif' : 'px ui-monospace, monospace');
   lettering(ctx, labels?.[b.index] ?? ROOM_NAMES[b.index], b.x + 5, b.y + size + (labels ? 3 : 1), targeted ? '#ffe09b' : '#f0ecd7', labelRight - b.x - 7);
+  if (b.enemy && isJammed(c, c.enemy, b.index)) {
+    ctx.font = 'bold 9px ui-monospace, monospace'; lettering(ctx, jamText(c), b.x + 5, b.y + 2 * size + 3, '#a9e8f0', b.w - 10);
+  }
   if (r.breach > .01) {
     ctx.font = 'bold 14px serif'; lettering(ctx, '≋', right - 10, b.y + 25, '#9ee2e8');
   }
@@ -525,7 +529,7 @@ function drawHealing(ctx: Context, c: Combat, b: Box, threatened: boolean, selec
 /** Enemy gun charge, always visible above the enemy Cannons. The notch is where the enemy picks a room. */
 function drawEnemyCharge(ctx: Context, c: Combat, b: Box) {
   if (c.result) return;
-  const stalled = c.boarding.capture.enemy[0].captured || c.enemy.power.cannons <= 0, aimed = incomingBroadside(c) !== null;
+  const stalled = c.boarding.capture.enemy[0].captured || c.enemy.power.cannons <= 0 || isJammed(c, c.enemy, 0), aimed = incomingBroadside(c) !== null;
   const color = stalled ? '#9fb3a9' : aimed ? '#ffc861' : '#e0a08c';
   const tab = roomTab(b, chargeTabWidth(b)), middle = tab.y + tab.h / 2, x = b.x;
   const barX = x + 15, barW = tab.w - 15 - 30;

@@ -7,6 +7,7 @@ import type { Job } from './enemy-crew';
 import { AVOID, stand, walkTo } from './movement';
 import { taskOf, type Task } from './duty';
 import { awayNow } from './parties';
+import { isJammed, stepJam, strikeChain, type Jam } from './chainshot';
 import { FIRE_SHOT, fireTarget, landFire, loadsFire } from './fire-shot';
 import { batteryRate, incomingShots, stepGuns, type Gun, type Shot } from './gunnery';
 import { stepHarpoons, type Harpoon } from './harpoon';
@@ -50,7 +51,9 @@ export interface Ship { expanded?: boolean;
   ammo?: Ammo;
   hull: number; maxHull: number; ward: number; charge: number; hitAgo: number; power: Record<System, number>; rooms: Room[]; crew: Pirate[] }
 /** Structural snapshot seam: C derives these values; no equipment catalog logic lives here. */
-export interface CombatModifiers { weapon: { damage: number; reload: number; roomMultiplier: number }; damageControlMultiplier: number; wardCapacity: number }
+export interface CombatModifiers { weapon: { damage: number; reload: number; roomMultiplier: number;
+  /** Chainshot only (#25): seconds a hit stops the system in the room it strikes. */
+  jam?: number }; damageControlMultiplier: number; wardCapacity: number }
 /** The Black Fin was 130 until #16: her fights took nearly four minutes and asked for nothing. */
 export const ENEMY_HULL = { raider: 80, boss: 170 } as const;
 /** The Black Fin's ward holds this much, whatever the captain carries. */
@@ -63,6 +66,8 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   incoming: number | null;
   /** The voyage's Black Fin only: broadsides she has fired. Every other one is fire shot (#16). */
   broadsides?: number;
+  /** The enemy system the captain's chainshot has stopped (#25), and for how long. */
+  jam?: Jam;
   /** Fleet battles only: cannonballs crossing the water. */
   shots?: Shot[];
   /** Fleet battles only: the water between the ships and both helms (#73). */
@@ -229,7 +234,7 @@ export function systemOutput(c: Combat, ship: Ship, system: System, dt = 1, figh
   // A hull with several of the same station gets the average of them, so losing one never silences the rest.
   const mean = (value: (index: number) => number) => stations.reduce((sum, index) => sum + value(index), 0) / stations.length;
   const isCaptured = (index: number) => c.boarding.capture[id][index].captured;
-  const captured = stations.every(isCaptured), condition = mean(index => isCaptured(index) ? 0 : efficiency(ship, index));
+  const captured = stations.every(isCaptured), jammed = isJammed(c, ship, stations[0]), condition = jammed ? 0 : mean(index => isCaptured(index) ? 0 : efficiency(ship, index));
   const experts = expert ? ship.crew.filter(p => p.trait === expert.trait) : [];
   const busy = (p: Pirate) => !!ship.hullClass && HANDS_FULL.has(taskOf(c, p, fighting));
   const specialist = experts.find(p => p.shipId === id && stations.includes(p.room) && p.health > 0 && stationary(p) && !(fighting ? fighting.has(p) : engaged(c, p)) && !busy(p)) ?? null;
@@ -274,8 +279,8 @@ export function incomingBroadside(c: Combat): Broadside | null {
   const rate = systemOutput(c, c.enemy, 'cannons').amount;
   return { room, seconds: rate > 0 ? (1 - c.enemy.charge) / rate : Infinity, held: rate <= 0, bracer: bracingPirate(c, room), ...(loadsFire(c) ? { fire: true as const } : {}) };
 }
-export function impact(c: Combat, defender: Ship, roomIndex: number, damage: number, fromEnemy: boolean, roomMultiplier = 2, launched = false) {
-  if (!defender.rooms[roomIndex]) return;
+export function impact(c: Combat, defender: Ship, roomIndex: number, damage: number, fromEnemy: boolean, roomMultiplier = 2, launched = false): Effect['kind'] | undefined {
+  if (!defender.rooms[roomIndex]) return undefined;
   let kind: Effect['kind'] = 'hit', bracer: Pirate | null = null;
   const ship = shipId(c, defender), attacker = ship === 'player' ? 'enemy' : 'player';
   if (!launched) emitCue(c, { kind: 'cannon', ship: attacker, room: roomIndex });
@@ -304,6 +309,7 @@ export function impact(c: Combat, defender: Ship, roomIndex: number, damage: num
   const side = fromEnemy ? 'Our' : 'Enemy';
   c.events.push(kind === 'dodge' ? `${side} ship evaded a broadside.` : kind === 'ward' ? `${side} ward caught the cannonball.` : `${side} ${spaceName(defender, roomIndex).toLowerCase()} hit!${bracer ? ` ${bracer.name} braced it.` : ''}`);
   c.events = c.events.slice(-24);
+  return kind;
 }
 function systems(c: Combat, ship: Ship, dt: number, enemy: boolean, fighting: Set<Pirate>) {
   ship.hitAgo += dt;
@@ -371,7 +377,7 @@ export function step(c: Combat, dt: number) {
   if (c.paused || c.result || dt <= 0) return;
   settle(c); if (c.result) { sweepCues(c); return; }
   c.elapsed += dt;
-  stepBoarding(c, dt);
+  stepJam(c, dt); stepBoarding(c, dt);
   const fighting = new Set(allCrew(c).filter(p => p.health > 0 && p.transit?.phase !== 'crossing' && engaged(c, p)));
   melee(c, dt);
   const spent = crewWork(c, dt, fighting);
@@ -395,7 +401,7 @@ export function step(c: Combat, dt: number) {
     }
   }
   if (c.shots) { stepGuns(c, dt, fighting); stepHarpoons(c, dt, fighting); }
-  else if (c.player.charge >= 1 && systemOutput(c, c.player, 'cannons').amount > 0) { c.player.charge = 0; impact(c, c.enemy, c.target, c.modifiers.weapon.damage, false, c.modifiers.weapon.roomMultiplier); }
+  else if (c.player.charge >= 1 && systemOutput(c, c.player, 'cannons').amount > 0) { c.player.charge = 0; strikeChain(c, c.target, impact(c, c.enemy, c.target, c.modifiers.weapon.damage, false, c.modifiers.weapon.roomMultiplier)); }
   // The enemy commits to a room once, late in the reload. Stalled guns hold both the charge and the
   // target; ward, dodge and bracing are all decided when the shot lands.
   if (!c.shots && systemOutput(c, c.enemy, 'cannons').amount > 0) {

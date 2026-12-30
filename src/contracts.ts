@@ -5,7 +5,9 @@ import type { CrewMemory, MutinyState } from './crew-memory';
 
 // C owns concrete equipment identifiers/definitions. These structural slots allow
 // the handoff to compile before C exists; no shop/equipment logic lives here.
-export interface Equipment { weapon: 'roundshot' | 'chainshot'; charms: string[] }
+export interface Equipment { weapon: 'roundshot' | 'chainshot'; charms: string[];
+  /** Bought weapons that are not loaded (#25, arsenal.ts); absent while there are none. */
+  stowed?: ('roundshot' | 'chainshot')[] }
 export type CommandMode = 'inspect' | 'move' | 'aim' | 'board' | 'retreat';
 export type Screen = 'map' | 'encounter' | 'battle' | 'port' | 'end';
 /** `battleSeed` is fixed at arrival so a reloaded battle reproduces the same opening (#21). */
@@ -35,7 +37,7 @@ export interface PortAdapter {
   createPortStock(seed: number, nodeId: string, expanded?: boolean): unknown;
   quotePurchase(run: RunState, stock: unknown, itemId: string): unknown;
   purchase(run: RunState, stock: unknown, itemId: string): CommandResult;
-  mount(root: HTMLElement, read: () => RunState, commands: { buy(itemId: string): CommandResult; leave(): void }): MountedView;
+  mount(root: HTMLElement, read: () => RunState, commands: { buy(itemId: string): CommandResult; load?(weapon: Equipment['weapon']): CommandResult; leave(): void }): MountedView;
 }
 export interface FeatureAdapters {
   boarding?: BoardingAdapter;

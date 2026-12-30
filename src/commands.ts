@@ -17,6 +17,7 @@ import { arrivalSeconds, tripOf } from './movement';
 import { isDeck, LOCATION_NAMES } from './locations';
 import { validLocation } from './plans';
 import { healingText, sickBayAdvice, sickBayInfo, systemInfo } from './readouts';
+import { isJammed } from './chainshot';
 import { isNewAlert, playerThreats, threatKey, threatText } from './threats';
 
 export type Tone = 'danger' | 'error' | 'info' | 'ok' | 'guide';
@@ -80,7 +81,7 @@ export function roomInfo(c: Combat, ship: ShipId, index: number): string {
     return [`${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}`, status, ...others].join(' · ') + '.';
   }
   const r = c[ship].rooms[index], capture = c.boarding.capture[ship][index];
-  const hazards = [r.fire > .01 ? 'fire' : '', r.breach > .01 ? 'breach' : '', r.water > .05 ? `${Math.round(r.water * 100)}% flooded` : '', capture.captured ? 'captured' : '', aimedAt(c, ship, index)].filter(Boolean);
+  const hazards = [r.fire > .01 ? 'fire' : '', r.breach > .01 ? 'breach' : '', r.water > .05 ? `${Math.round(r.water * 100)}% flooded` : '', capture.captured ? 'captured' : '', isJammed(c, c[ship], index) ? 'jammed by chainshot' : '', aimedAt(c, ship, index)].filter(Boolean);
   const crew = c[ship].crew.concat(ship === 'player' ? c.enemy.crew : c.player.crew).filter(p => p.shipId === ship && p.room === index && p.health > 0 && !crossing(p));
   return `${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}: ${Math.round(r.health)}% condition${hazards.length ? ` · ${hazards.join(', ')}` : ''}${crew.length ? ` · ${crew.map(p => p.name).join(', ')}` : ''}${ship === 'enemy' ? openPosts(c).filter(o => o.post === index).map(o => ` · ${o.pirate.name} has left: ${jobText(o.job)}`).join('') : ''}.${index === SICK_BAY.room ? ` ${sickBayInfo(c, ship)}` : ''}`;
 }

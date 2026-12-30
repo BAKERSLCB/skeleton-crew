@@ -17,8 +17,8 @@
 import { generateChart, nodeAt, START, type Chart } from './chart';
 import { nodeName } from './identity';
 import { legalPower, makeShip, postOf, SYSTEMS, type Pirate, type System, type Trait } from './combat';
-import type { RunState, Screen, TutorialState } from './contracts';
-import { CHARMS, WEAPONS, type CharmId, type WeaponId } from './equipment';
+import type { Equipment as RunEquipment, RunState, Screen, TutorialState } from './contracts';
+import { CHARMS, WEAPONS, type CharmId, type Equipment } from './equipment';
 import { createPortStock, isPortStock, type ItemId } from './port';
 import { createRun, FOG, visitSeed } from './run';
 import { CAPTAIN, completeRecords, createMutinyState, ensureRecords, MEMORY_KINDS, memoryLimit, type CrewMemory, type MemoryKind, type MutinyState } from './crew-memory';
@@ -43,7 +43,7 @@ export interface SaveData {
   visit: null | { id: string; nodeId: string; battleSeed?: number; sold?: ItemId[] };
   gold: number; fogFront: number; fogContacts: number; journal: string[];
   ship: { expanded?: true; hull: number; maxHull: number; power: Record<System, number>; crew: SavedPirate[] };
-  equipment: { weapon: WeaponId; charms: CharmId[] };
+  equipment: Equipment;
   tutorial: TutorialState;
   /** Optional for checkpoints written before crew memory existed; always written now. */
   memory?: CrewMemory;
@@ -59,6 +59,7 @@ export type LoadResult =
 const TRAITS: Trait[] = ['Gunner', 'Mender', 'Witch-touched', 'None'];
 const SOLD_ITEMS: ItemId[] = ['recruit-gunner', 'recruit-mender', 'chainshot', 'shipwrights-knot', 'witchglass'];
 
+const savedEquipment = (e: RunEquipment): Equipment => ({ weapon: e.weapon, charms: [...e.charms] as CharmId[], ...(e.stowed?.length ? { stowed: [...e.stowed] } : {}) });
 const savedPost = (p: { post?: number }) => (p.post === undefined ? {} : { post: p.post });
 
 /** Plain-data snapshot of a settled run, or null while a transition is in flight or the voyage is over. */
@@ -72,7 +73,7 @@ export function snapshotRun(run: RunState): SaveData | null {
     visit: visit ? { id: visit.id, nodeId: visit.nodeId, ...(visit.battleSeed !== undefined ? { battleSeed: visit.battleSeed } : {}), ...(stock ? { sold: [...stock.sold] } : {}) } : null,
     gold: run.gold, fogFront: run.fogFront, fogContacts: run.fogContacts, journal: run.journal.slice(-SAVE_LIMITS.journal),
     ship: { ...(run.player.expanded ? { expanded: true } : {}), hull: run.player.hull, maxHull: run.player.maxHull, power: { ...run.player.power }, crew: run.player.crew.map(p => ({ id: p.id, name: p.name, trait: p.trait, health: p.health, morale: p.morale, room: p.room, ...savedPost(p) })) },
-    equipment: { weapon: run.equipment.weapon, charms: [...run.equipment.charms] as CharmId[] },
+    equipment: savedEquipment(run.equipment),
     tutorial: { aim: !!run.tutorial?.aim, hook: !!run.tutorial?.hook, ...(run.tutorial?.fire ? { fire: true } : {}) },
     memory: { crew: completeRecords(run).map(r => ({ id: r.id, loyalty: r.loyalty, mark: r.mark, memories: r.memories.map(m => ({ kind: m.kind, arrival: m.arrival, ...(m.with ? { with: m.with } : {}) })) })) },
     mutiny: { pending: run.mutiny.pending ? { ...run.mutiny.pending, mutineers: [...run.mutiny.pending.mutineers] } : null, lastArrival: run.mutiny.lastArrival, quietUntil: run.mutiny.quietUntil, count: run.mutiny.count },
@@ -145,7 +146,7 @@ export function validateSave(value: unknown): SaveData | string {
     }
   }
   if (!unique(ship.crew.map(p => (p as SavedPirate).id))) return 'duplicate pirate';
-  if (!isObject(v.equipment) || !(typeof v.equipment.weapon === 'string' && Object.hasOwn(WEAPONS, v.equipment.weapon)) || !Array.isArray(v.equipment.charms) || v.equipment.charms.length > 2 || !v.equipment.charms.every(c => typeof c === 'string' && Object.hasOwn(CHARMS, c)) || !unique(v.equipment.charms)) return 'bad equipment';
+  if (!isObject(v.equipment) || !(typeof v.equipment.weapon === 'string' && Object.hasOwn(WEAPONS, v.equipment.weapon)) || !Array.isArray(v.equipment.charms) || v.equipment.charms.length > 2 || !v.equipment.charms.every(c => typeof c === 'string' && Object.hasOwn(CHARMS, c)) || !unique(v.equipment.charms) || !legalStowed(v.equipment)) return 'bad equipment';
   if (!isObject(v.tutorial) || typeof v.tutorial.aim !== 'boolean' || typeof v.tutorial.hook !== 'boolean' || v.tutorial.fire !== undefined && typeof v.tutorial.fire !== 'boolean') return 'bad tutorial flags';
   const crewIds = (ship.crew as SavedPirate[]).map(p => p.id);
   if (mode.expanded && v.memory === undefined) return 'missing crew memory';
@@ -157,11 +158,13 @@ export function validateSave(value: unknown): SaveData | string {
     version: SAVE_VERSION, seed: v.seed, chart, currentNode: v.currentNode, clearedNodeIds: [...cleared], arrival: v.arrival, screen, visit,
     gold: v.gold, fogFront: v.fogFront, fogContacts: v.fogContacts, journal: [...v.journal] as string[],
     ship: { ...(mode.expanded ? { expanded: true } : {}), hull: ship.hull, maxHull: ship.maxHull, power: { ...(ship.power as Record<System, number>) }, crew: (ship.crew as SavedPirate[]).map(p => ({ id: p.id, name: p.name, trait: p.trait, health: p.health, morale: p.morale, room: p.room, ...savedPost(p) })) },
-    equipment: { weapon: v.equipment.weapon as WeaponId, charms: [...v.equipment.charms] as CharmId[] },
+    equipment: savedEquipment(v.equipment as unknown as Equipment),
     tutorial: { aim: v.tutorial.aim, hook: v.tutorial.hook, ...(v.tutorial.fire ? { fire: true } : {}) },
     ...(memory ? { memory } : {}), ...(mutiny ? { mutiny } : {}),
   };
 }
+/** Weapons that wait are bought ones, each once, and never the one that is loaded (#25). */
+const legalStowed = ({ weapon, stowed }: Record<string, unknown>) => stowed === undefined || Array.isArray(stowed) && stowed.length > 0 && stowed.every(id => typeof id === 'string' && Object.hasOwn(WEAPONS, id) && id !== weapon && id !== 'roundshot') && unique(stowed);
 const PIRATE_ID = /^[\w:.-]+$/;
 function validateMemory(value: unknown, pirates: SavedPirate[], arrival: number, expanded: boolean): CrewMemory | string {
   if (!isObject(value) || !Array.isArray(value.crew) || value.crew.length > pirates.length
@@ -199,7 +202,7 @@ export function hydrateRun(data: SaveData): RunState {
   run.gold = data.gold; run.fogContacts = data.fogContacts; run.journal = [...data.journal];
   // Before #20 a first contact left the fog on top of the ship and every next jump fatal. Such a voyage slips clear on loading.
   run.fogFront = data.fogContacts ? Math.min(data.fogFront, nodeAt(run.chart, data.currentNode)!.depth - FOG.escape) : data.fogFront;
-  run.equipment = { weapon: data.equipment.weapon, charms: [...data.equipment.charms] };
+  run.equipment = savedEquipment(data.equipment);
   run.tutorial = { ...data.tutorial };
   const ship = makeShip(data.ship.maxHull, false);
   if (data.ship.expanded) ship.expanded = true;
@@ -265,6 +268,12 @@ export class VoyageStore {
   updateTutorial(tutorial: TutorialState): boolean {
     if (!this.last) return false;
     return this.write({ ...this.last, tutorial: { ...tutorial } });
+  }
+  /** Updates only what is loaded and stowed, so a switch at a battle's opening survives Continue (#25). */
+  updateLoadout(equipment: RunEquipment): boolean {
+    if (!this.last) return false;
+    const { weapon, stowed } = savedEquipment(equipment), { charms } = this.last.equipment;
+    return this.write({ ...this.last, equipment: { weapon, charms, ...(stowed ? { stowed } : {}) } });
   }
   /** Updates only the crew's posts in the current checkpoint, so one given mid-battle survives Continue. */
   updatePosts(crew: readonly { id: string; post?: number }[]): boolean {

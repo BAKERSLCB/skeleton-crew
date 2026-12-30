@@ -347,6 +347,35 @@ async function victory(v, url) {
   await v.ended(/last word/, /Pale Sovereign is gone/, 65);
   await v.restart(7);
 }
+/** Seed 22: Chainshot bought with the voyage's own gold, tapped twice, switched in port and at the boss, reloaded each time (#25). */
+async function chainshot(v, url) {
+  const loaded = async (where, name, other) => { await v.says(`${where} [aria-pressed="true"]`, new RegExp(`^✓ ${name}$`), true); await v.reachable(`${where} [data-load="${other}"]`); };
+  await v.open(url); await v.newVoyage(22);
+  await v.sail('sea-1-0'); await v.answer(0, 25);
+  await v.sail('sea-2-0'); await v.opening();
+  await v.press('#boarding-orders'); assert.equal(await v.$('[data-load]').count(), 0, 'a choice with one weapon'); await v.press('#close');
+  await v.aim(0); await v.resume(); await v.win(35);
+  await v.sail('sea-3-0');
+  await v.press('[data-item="chainshot"]', { scrolls: true }); await v.says('.port-description', /stops a system for 3s.*a quarter longer.*Elsewhere Roundshot is better.*7 hull every 14s, not 10 hull every 16s/); await v.snap('chainshot-offer');
+  // The second tap of a double tap lands where Buy was: it must neither pay again nor switch the weapon.
+  await v.reachable('.port-buy', { scrolls: true }); await v.$('.port-buy').evaluate(b => { const r = b.getBoundingClientRect(), tap = () => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('button')?.click(); tap(); tap(); });
+  await v.purse(-45); await loaded('.port-load', 'Chainshot', 'roundshot'); await v.snap('chainshot-owned');
+  await v.press('[data-load="roundshot"]', { scrolls: true }); await v.says('.port-balances', /Roundshot/); await v.reload(); await v.purse();
+  await v.press('[data-item="chainshot"]', { scrolls: true }); await loaded('.port-load', 'Roundshot', 'chainshot');
+  await v.press('.port-leave'); await v.charted(0);
+  await v.sail('sea-4-0', /battle/); await v.opening(); await v.aim(0); await v.resume(); await v.win(35);
+  await v.sail('sea-5-0'); await v.answer(0, 25);
+  await v.sail('pale-sovereign'); await v.opening();
+  await v.press('#boarding-orders'); await loaded('.boarding-guns', 'Roundshot', 'chainshot'); await v.press('[data-load="chainshot"]', { scrolls: true }); await loaded('.boarding-guns', 'Chainshot', 'roundshot'); await v.snap('boss-loadout'); await v.press('#close', { scrolls: true });
+  assert.deepEqual((await v.save()).equipment, { weapon: 'chainshot', charms: [] });
+  await v.reload(); await v.opening(); await v.press('#boarding-orders'); await loaded('.boarding-guns', 'Chainshot', 'roundshot'); await v.press('#close', { scrolls: true });
+  await v.aim(0); await v.resume();
+  // The first shots break the ward; the first one past it jams the guns.
+  let info = ''; for (let i = 0; i < 40 && !/jammed by chainshot/.test(info); i++) { assert.equal(await v.page.evaluate(() => window.voyageAdvance(2)), 'running'); await v.pause(); await v.press(v.room('enemy', 0)); info = await v.$('#hint-primary').textContent(); if (!/jammed/.test(info)) await v.resume(); }
+  assert.match(info, /jammed by chainshot/); await v.snap('jammed');
+  await v.press('#boarding-orders'); assert.equal(await v.$('[data-load]').count(), 0, 'switched in the middle of a fight'); await v.press('#close');
+  await v.resume(); assert.equal(await v.play(), 'over'); await v.ended(/last word/, /Pale Sovereign is gone/, 65);
+}
 /** Seed 2: two treacherous passages, one fog contact and the escape from it, then a warned and fatal second. */
 async function fogDefeat(v, url) {
   const marked = (node, label) => v.says(`[data-node="${node}"] small`, label, true);
@@ -574,6 +603,8 @@ const scenarios = [
   { name: 'victory', size: REGULAR, seeds: [22, 7], run: victory },
   { name: 'victory', size: COMPACT, seeds: [22, 7], run: victory },
   { name: 'victory', size: DESKTOP, seeds: [22, 7], run: victory },
+  { name: 'chainshot', size: COMPACT, seeds: [22], run: chainshot },
+  { name: 'chainshot', size: REGULAR, seeds: [22], run: chainshot },
   { name: 'fog-defeat', size: COMPACT, seeds: [2, 8], run: fogDefeat },
   { name: 'fog-defeat', size: DESKTOP, seeds: [2, 8], run: fogDefeat },
   { name: 'sunk', size: REGULAR, seeds: [22, 9], run: sunk },
