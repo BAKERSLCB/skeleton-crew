@@ -3,7 +3,8 @@
  * this only says which story waits where, and puts wreckage in every treacherous passage.
  *
  * Each depth draws its own two stories, so no way through the chart can meet one twice. At depth 5 a third may
- * come back from depth 4, but only where no passage joins the two. Every fork between stories offers two different ones.
+ * come back from depth 4, but only where no passage joins the two. Every fork between stories offers two different ones,
+ * and at the anchorage the normal passages alone already do. Later forks do too wherever the chart leaves room for it.
  */
 import { encounters, type EncounterId } from './catalog';
 import type { Chart, ChartNode } from './chart';
@@ -11,6 +12,8 @@ import { seeded } from './combat';
 
 /** Gold in the wreckage along a treacherous passage. About the port's price for the 30 hull a fog contact costs. */
 export const SALVAGE = 15;
+/** Hull the rough water around it costs, so that even the first wreck is a trade. It never takes the last of the hull. */
+export const ROUGH = 10;
 /** Charts with this edition have the eight stories, the wreckage and the shipwright. Voyages saved before have none. */
 export const EDITION = 2;
 const WATERS = ['Shallows', 'Reach', 'Sound'], TRIES = 200;
@@ -31,13 +34,16 @@ function pairs(rng: () => number): Map<number, EncounterId[]> | null {
   }
   return drawn;
 }
-/** Every fork of passages that leads to more than one story leads to more than one different story. */
-export function variedForks(chart: Chart): boolean {
+/**
+ * Every fork that leads to more than one story offers two different ones. The normal passages from the anchorage must
+ * do so by themselves; `everywhere` asks it of every fork, which about one chart in 370 has no room for.
+ */
+export function variedForks(chart: Chart, everywhere = false): boolean {
   const told = new Map(chart.nodes.map(n => [n.id, n.encounterId]));
-  return chart.nodes.every(n => {
-    const stories = chart.edges.filter(e => e.from === n.id).flatMap(e => told.get(e.to) ?? []);
+  return chart.nodes.every(n => (everywhere || !n.depth ? [2, 1] : [2]).every(cost => {
+    const stories = chart.edges.filter(e => e.from === n.id && e.jumpCost <= cost).flatMap(e => told.get(e.to) ?? []);
     return stories.length < 2 || new Set(stories).size > 1;
-  });
+  }));
 }
 /** Stories met twice on some way through the chart: always empty on a chart dealt here. */
 export function repeats(chart: Chart): EncounterId[] {
@@ -55,6 +61,7 @@ const tell = (n: ChartNode, id: EncounterId): ChartNode => ({ ...n, name: `${enc
 export function dealStories(base: Chart, seed: number): Chart {
   const rng = seeded(seed ^ 0x73746f72);
   const edges = base.edges.map(e => e.jumpCost === 2 ? { ...e, salvage: SALVAGE } : { ...e });
+  let spare: Chart | null = null;
   for (let i = 0; i < TRIES; i++) {
     const drawn = pairs(rng); if (!drawn) continue;
     // Three lanes, two stories: one comes twice at the start, and at depth 5 unless one from depth 4 can return.
@@ -65,7 +72,10 @@ export function dealStories(base: Chart, seed: number): Chart {
     }));
     const nodes = base.nodes.map(n => n.kind === 'encounter' ? tell(n, lanes.get(n.depth)!.pop()!) : { ...n });
     const chart: Chart = { nodes, edges, fallback: base.fallback, edition: EDITION };
-    if (!repeats(chart).length && variedForks(chart)) return chart;
+    if (repeats(chart).length || !variedForks(chart)) continue;
+    if (variedForks(chart, true)) return chart;
+    spare ??= chart;
   }
+  if (spare) return spare;
   throw new Error('no deal fits this chart');
 }

@@ -13,10 +13,10 @@ const indexOf = (id: EncounterId, test: (r: Requirement) => boolean) => encounte
 const WITCH = indexOf(BELL, r => r.kind === 'trait' && r.trait === 'Witch-touched'), GUNNER = indexOf(BELL, r => r.kind === 'trait' && r.trait === 'Gunner');
 const BOND = indexOf(BELL, r => r.kind === 'bond'), MENDER = indexOf(WIDOW, r => r.kind === 'trait' && r.trait === 'Mender'), KNOT = indexOf(WIDOW, r => r.kind === 'item');
 
-/** Sails a fresh voyage to a first stop with the wanted encounter. */
+/** Sails a fresh voyage by a normal passage to a first stop with the wanted encounter. */
 function facing(id: EncounterId, prepare: (run: RunState) => void = () => {}, skip = 0): RunState {
   for (let seed = 0; ; seed++) {
-    const run = createRun(seed), to = passages(run.chart, run.currentNode).find(e => run.chart.nodes.find(n => n.id === e.to)!.encounterId === id)?.to;
+    const run = createRun(seed), to = passages(run.chart, run.currentNode).find(e => e.jumpCost === 1 && run.chart.nodes.find(n => n.id === e.to)!.encounterId === id)?.to;
     if (!to || skip-- > 0) continue;
     prepare(run); expect(commitJump(run, to).ok).toBe(true); return run;
   }

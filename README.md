@@ -27,7 +27,7 @@ A typical battle lasts **3–5 active minutes**, excluding tactical pauses. The 
 
 **Crew memory and mutiny:** pirates remember being left in a fire, cut down, a heavy hull beating, harsh passages and cursed gold, as well as wins, raids, healing and rescues. Memories move each pirate's loyalty and form bonds (∞, from fighting side by side) and grudges (⚔, against the captain after repeated hardship, or against a mutineer you rewarded). Open **Crew** on the chart to see loyalty, ties and recent memories. When loyalty and morale both run low, the chart warns of mutiny risk. If it boils over, the Wayward cannot sail until you answer. A lone refuser can be paid or rested (the fog advances), or you can stand firm. A showdown can be bribed, rallied or quelled by force. Rally and quell show their odds, and the outcome is fixed for that event, so reloading cannot change it. A failure can cost you the ringleader and a share of the gold.
 
-**Eight stories:** the chart deals eight short stories, never the same one twice on a voyage. Tap a stop to see both of its offers before you sail. Some offers settle two stops later; the chart and the log say when. A treacherous passage costs an extra step of fog and has a wreck on the way worth 15 gold.
+**Eight stories:** the chart deals eight short stories, never the same one twice on a voyage. Tap a stop to see both of its offers before you sail. Some offers settle two stops later; the chart and the log say when. A treacherous passage costs an extra step of fog. A wreck lies on the way, in rough water: 15 gold for 10 hull.
 
 **The last shipwright:** at the final approach one job is for sale for 30 gold: up to 40 hull mended, or 20 more hull for good. It costs no jump and no fog, and you can sail on without it.
 
