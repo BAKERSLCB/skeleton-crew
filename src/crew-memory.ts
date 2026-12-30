@@ -51,6 +51,8 @@ export const MEMORY_TEXT: Readonly<Record<MemoryKind, { icon: string; text: stri
 export interface Memory { kind: MemoryKind; arrival: number; with?: string }
 export interface CrewRecord { id: string; loyalty: number; mark: MarkShape; memories: Memory[] }
 export interface CrewMemory { crew: CrewRecord[] }
+/** What recording needs to know. `arrival` numbers the stop, so one stop leaves each memory once. */
+export type Remembering = Pick<RunState, 'player' | 'memory' | 'arrival'>;
 export type MutinyKind = 'refusal' | 'showdown';
 export interface MutinyEvent { id: string; arrival: number; kind: MutinyKind; ringleader: string; mutineers: string[] }
 export interface MutinyState { pending: MutinyEvent | null; lastArrival: number; quietUntil: number; count: number }
@@ -89,7 +91,7 @@ export function loyaltyOf(run: Pick<RunState, 'player' | 'memory'>, id: string):
   return run.memory.crew.find(r => r.id === id)?.loyalty ?? (id.startsWith('recruit') ? LOYALTY.recruit : LOYALTY.original);
 }
 /** Adds one memory (once per kind, partner and arrival) and applies its loyalty change. */
-export function remember(run: RunState, id: string, kind: MemoryKind, withId?: string): boolean {
+export function remember(run: Remembering, id: string, kind: MemoryKind, withId?: string): boolean {
   const r = recordOf(run, id); if (!r) return false;
   if (r.memories.some(m => m.kind === kind && m.arrival === run.arrival && m.with === withId)) return false;
   r.memories.push({ kind, arrival: run.arrival, ...(withId ? { with: withId } : {}) });
@@ -111,7 +113,7 @@ export function recordEncounter(run: RunState, choice: EncounterDeal) {
   if (kind) for (const p of run.player.crew) remember(run, p.id, kind);
 }
 export function recordFogContact(run: RunState) { for (const p of run.player.crew) remember(run, p.id, 'harsh'); }
-export function recordLowMorale(run: RunState) { for (const p of run.player.crew) if (p.morale < 35) remember(run, p.id, 'low-morale'); }
+export function recordLowMorale(run: Remembering) { for (const p of run.player.crew) if (p.morale < 35) remember(run, p.id, 'low-morale'); }
 
 /** What one battle did to each pirate; built from live observation (`observeBattle`). */
 export interface BattleLedger { startHull: number; burn: Map<string, number>; downed: Set<string>; boarded: Set<string>; together: Map<string, number> }
@@ -136,8 +138,10 @@ export function observeBattle(ledger: BattleLedger, c: Combat, dt: number) {
 /**
  * Records a won battle, before the victory recovery heals everyone. Without a
  * ledger the final battle state stands in (used by rules-only callers).
+ * Getting away (`won` false, fleet battles only) leaves the hurts without the glory.
+ * `healed` is false where the hurt stay hurt afterwards, as in a fleet cruise (#71).
  */
-export function recordBattle(run: RunState, c: Combat, ledger?: BattleLedger) {
+export function recordBattle(run: Remembering, c: Combat, ledger?: BattleLedger, won = true, healed = true) {
   const startHull = ledger?.startHull ?? c.player.maxHull;
   const beaten = startHull - c.player.hull >= c.player.maxHull * LEDGER.beatenShare;
   for (const p of c.player.crew) {
@@ -146,10 +150,10 @@ export function recordBattle(run: RunState, c: Combat, ledger?: BattleLedger) {
     if (burned) remember(run, p.id, 'burned');
     if (downed) remember(run, p.id, 'downed');
     if (beaten) remember(run, p.id, 'beaten');
-    remember(run, p.id, 'victory');
-    if (ledger?.boarded.has(p.id)) remember(run, p.id, 'raid');
+    if (won) remember(run, p.id, 'victory');
+    if (won && ledger?.boarded.has(p.id)) remember(run, p.id, 'raid');
     if (downed) remember(run, p.id, 'rescued');
-    else if (p.health < 50) remember(run, p.id, 'healed');
+    else if (healed && p.health < 50) remember(run, p.id, 'healed');
   }
   for (const [pair, seconds] of ledger?.together ?? []) {
     if (seconds < LEDGER.togetherSeconds) continue;

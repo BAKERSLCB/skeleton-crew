@@ -12,7 +12,9 @@ import { conscious, engaged, occupants } from './boarding';
 import { SYSTEMS, type Combat, type Pirate, type Ship, type System } from './combat';
 import { DUTY, operator } from './duty';
 import { incomingShots } from './gunnery';
-import { BOARD_RANGE, cutBoarders, FULL_SPEED, helmsman, inBoardingRange, lines, motion, sailCondition, steer, thrustOf } from './helm';
+import { harpoonLines, rivalHarpoon, startCut } from './harpoon';
+import { BOARD_RANGE, cutBoarders, FULL_SPEED, helmsman, holds, inBoardingRange, motion, oars, sailCondition, steer, thrustOf } from './helm';
+import { roomDistance } from './movement';
 import { hasSystem, planOf, spaceName } from './plans';
 import { abroad, CAPTAIN, hands, needed, partySize, raidersAway, stationsOf, TACTICS, type Opening, type Tactic } from './rival-crew';
 export { CAPTAIN, partySize, raidersAway, stationsOf, TACTICS, type Opening, type Tactic };
@@ -63,8 +65,8 @@ export function raidersReady(c: Combat): Pirate[] {
 const canRaid = (c: Combat) => [...stationsOf(c, 'board')].some(([p, space]) => space === planOf(c.enemy).rail && p.health >= CAPTAIN.fit) && partySize(c) > 0;
 
 // ---- choosing and changing the plan -----------------------------------------------
-/** Her speed with this much power in the sails she has left. */
-const speedWith = (c: Combat, sails: number) => FULL_SPEED * sails / 3 * sailCondition(c, 'enemy');
+/** Her speed with this much power in the sails she has left, and whoever is at her oars. */
+const speedWith = (c: Combat, sails: number) => FULL_SPEED * sails / 3 * sailCondition(c, 'enemy') + oars(c, 'enemy');
 /** What the captain is making of the water now: nothing at all with nobody at the wheel. */
 const chase = (c: Combat) => helmsman(c, 'player') ? thrustOf(c, 'player') : 0;
 /** She boards a smaller company she can catch, and keeps her distance from anyone else. */
@@ -115,10 +117,14 @@ export function rivalHelm(c: Combat) {
     steer(c, 'enemy', 'disengage');
     // She wants our people off her: anyone leaving may go, though their line holds her until they land.
     cutBoarders(c, 'enemy');
+    if (helmsman(c, 'enemy') && startCut(c, 'enemy')) c.events.push('The enemy is cutting our harpoon line.');
   } else if (tactic === 'board' || raidersAway(c).length) {
-    // With people over there she stays where they can come home, whatever else she is doing.
-    steer(c, 'enemy', gap > (now === 'close' ? CAPTAIN.grapple : BOARD_RANGE) ? 'close' : 'maintain');
+    // With people over there she stays where they can come home, whatever else she is doing. With nobody there and nobody to send, she comes no nearer.
+    const use = raidersAway(c).length > 0 || partySize(c) > 0;
+    steer(c, 'enemy', use && gap > (now === 'close' ? CAPTAIN.grapple : BOARD_RANGE) ? 'close' : 'maintain');
   } else steer(c, 'enemy', gap < (now === 'disengage' ? CAPTAIN.eased : CAPTAIN.near) ? 'disengage' : gap > (now === 'close' ? CAPTAIN.back : CAPTAIN.far) ? 'close' : 'evade');
+  // Standing off, she leaves a harpoon of ours alone: it is the answer to a ship that keeps her distance.
+  rivalHarpoon(c, tactic === 'board' || (tactic === 'guns' && raidersAway(c).length > 0));
 }
 /** What a gun may be laid on, one draw from the battle's dice. To board she shoots at what lets a ship run or hold the rail. */
 export function rivalTargets(c: Combat): number[] {
@@ -138,9 +144,9 @@ export interface Intent {
   empty: string[];
 }
 const COUNTER: Record<Tactic, string> = {
-  board: 'She wants to hook on and board. To stop her, shoot her sails, put power in yours and hold range, or meet her raiders at your rail.',
-  guns: 'She keeps out of reach and shoots. Evade or brace, shoot her guns or helm, or power your sails and close in.',
-  run: 'She is trying to get away. Shoot her sails, close in, or hook on before she is out of reach.',
+  board: 'She wants to hook on and board. To stop her, shoot her sails, put power in yours and hold range, cut her lines from the helm, or meet her raiders at your rail.',
+  guns: 'She keeps out of reach and shoots. Evade or brace, shoot her guns or helm, or power your sails and close in. A harpoon holds her.',
+  run: 'She is trying to get away. Shoot her sails, close in, or harpoon her before she is out of reach.',
 };
 /** Someone working the player's rigging has the height to see her decks. Every warning works without one. */
 export const lookout = (c: Combat): Pirate | null => {
@@ -164,10 +170,11 @@ export function rivalIntent(c: Combat): Intent | null {
   const { tactic } = c.rival, { gap, orders } = c.helm!, { net } = motion(c), stop = hampered(c), up = !!lookout(c);
   const say = (state: Intent['state'], title: string, detail: string): Intent =>
     ({ tactic, state, title, detail, advice: COUNTER[tactic], empty: up ? emptyStations(c).map(id => spaceName(c.enemy, id)) : [] });
-  if (tactic === 'run') return say(stop || net <= 0 ? 'stopped' : 'moving', 'Running away', stop ?? (net > 0 ? 'Getting clear' : lines(c).length ? 'Held by a line' : 'Cannot shake you'));
+  if (tactic === 'run') return say(stop || net <= 0 ? 'stopped' : 'moving', 'Running away', stop ?? (net > 0 ? 'Getting clear' : holds(c).length ? 'Held by a line' : 'Cannot shake you'));
   if (tactic === 'board') {
     const over = raidersAway(c).length, hooking = c.enemy.crew.some(p => p.transit?.phase === 'attachment' && !p.transit.retreat);
     if (over || hooking) return say('acting', 'Boarding you', over ? `${over} over the side` : 'Hook on the way');
+    if (!inBoardingRange(c) && harpoonLines(c, 'enemy').length) return say('acting', 'Winding you in', 'Cut the harpoon line');
     if (!inBoardingRange(c)) return stop || net >= 0 ? say('stopped', 'Wants to board', stop ?? 'You are holding her off')
       : say('moving', 'Closing to board', `Hook range in ${Math.ceil((gap - BOARD_RANGE) / -net)}s`);
     if (c.enemy.crew.some(p => p.transit && !p.transit.retreat)) return say('ready', 'Ready to board', 'Making a hook ready');
@@ -178,11 +185,23 @@ export function rivalIntent(c: Combat): Intent | null {
   if (raidersAway(c).length) return say('acting', 'Holding your ship', shot ? `Broadside in ${Math.max(1, Math.ceil(shot.seconds))}s` : `${raidersAway(c).length} over the side`);
   const title = orders.enemy === 'disengage' && !stop ? net > 0 ? 'Opening the range' : 'Wants more room' : orders.enemy === 'close' ? 'Coming into range' : 'Standing off to fire';
   return shot ? say('acting', title, `Broadside in ${Math.max(1, Math.ceil(shot.seconds))}s`)
-    : guns ? say('ready', title, stop ?? `${guns} gun${guns > 1 ? 's' : ''} loading`) : say('stopped', title, 'No guns manned');
+    : guns ? say('ready', title, stop ?? (title === 'Wants more room' && holds(c).length ? 'Held by a line' : `${guns} gun${guns > 1 ? 's' : ''} loading`)) : say('stopped', title, 'No guns manned');
 }
-/** One raider at a time goes to the hook, and only while the party is under strength over there. */
-export function nextRaider(c: Combat): Pirate | undefined {
-  if (c.rival!.tactic !== 'board' || invaded(c) || c.boarding.hooks.enemy.cooldown > 0 || !inBoardingRange(c)) return undefined;
-  if (c.enemy.crew.some(p => p.transit) || raidersAway(c).length >= partySize(c) || hands(c).filter(p => !abroad(p)).length < 2) return undefined;
-  return raidersReady(c)[0];
+/**
+ * Where the raiders make for, turn about: the nearest gun to our rail with somebody at it, and the wheel. A room they
+ * already hold is passed over for the next.
+ */
+function raidTargets(c: Combat): number[] {
+  const plan = planOf(c.player), free = (room: number) => !c.boarding.capture.player[room].captured;
+  const guns = [...plan.stations.cannons].sort((a, b) => roomDistance(a, plan.rail, plan) - roomDistance(b, plan.rail, plan) || a - b);
+  const manned = guns.filter(room => occupants(c, 'player', room).some(p => p.faction === 'player' && conscious(p)));
+  const [first = plan.helm!, next = plan.helm!] = [...new Set([...manned, ...guns])].filter(free);
+  return [first, free(plan.helm!) ? plan.helm! : next];
+}
+/** Who goes over now, and what each of them is after. The whole party has its orders at once and shares one line (#76). */
+export function raidParty(c: Combat): { pirate: Pirate; goal: number }[] {
+  if (c.rival!.tactic !== 'board' || invaded(c) || c.boarding.hooks.enemy.cooldown > 0 || !inBoardingRange(c) || railBroken(c) || c.enemy.crew.some(p => p.transit)) return [];
+  const plan = planOf(c.enemy), stations = stationsOf(c), goals = raidTargets(c), short = Math.max(0, partySize(c) - raidersAway(c).length);
+  return hands(c).filter(p => !abroad(p) && p.health >= CAPTAIN.fit && stations.get(p) === plan.rail && (p.job?.kind ?? 'post') === 'post')
+    .sort((a, b) => roomDistance(a.room, plan.rail, plan) - roomDistance(b.room, plan.rail, plan)).slice(0, short).map((pirate, i) => ({ pirate, goal: goals[i % 2] }));
 }

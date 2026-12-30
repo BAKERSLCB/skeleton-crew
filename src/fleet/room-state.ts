@@ -17,12 +17,12 @@ export function roomStates(c: Combat, id: ShipId, recoil: Recoil = () => null): 
   }
   const ward = ship.ward / (id === 'enemy' ? ENEMY_WARD : c.modifiers.wardCapacity || 1);
   return ship.rooms.map((r, space) => {
-    const here = jobs.get(space), system = SYSTEMS.find(s => stations[s].includes(space)), gun = ship.guns?.find(g => g.space === space);
+    const here = jobs.get(space), system = SYSTEMS.find(s => stations[s].includes(space)), gun = ship.guns?.find(g => g.space === space), iron = ship.harpoons?.find(h => h.space === space);
     return bayState({
       health: r.health, fire: r.fire, water: r.water, breach: r.breach,
       captured: c.boarding.capture[id][space].captured, staffed: !!here?.has('work'),
       powered: !system || ship.power[system] > 0,
-      charge: gun?.charge, recoil: gun ? recoil(id, space) : null, ward,
+      charge: (gun ?? iron)?.charge, recoil: gun ? recoil(id, space) : null, ward,
       healing: !!here?.has('heal'), mending: !!here && ['repair', 'breach'].some(job => here.has(job)),
     });
   });

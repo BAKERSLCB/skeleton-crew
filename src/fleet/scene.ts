@@ -9,7 +9,7 @@ import { drawBays } from '../explore/bays';
 import { drawFlags, drawHull, drawSwell } from '../explore/hull';
 import { lookKey, type Look } from '../explore/look';
 import { drawOars } from '../explore/oars';
-import { H, W, type Bay, type Vessel } from '../explore/ships';
+import { H, W, type Bay, type Kind, type Vessel } from '../explore/ships';
 import type { Camera, Side } from '../horizon/camera';
 import { bounds, sides } from '../horizon/scene';
 import type { Threat } from '../threats';
@@ -18,7 +18,8 @@ import { person } from './figures';
 import type { Pose } from './people';
 import { roomStates } from './room-state';
 import { shipLook } from './ship-look';
-import { spaceName } from '../plans';
+import { oarReport } from '../oars';
+import { kindAt, spaceName } from '../plans';
 
 type Brush = CanvasRenderingContext2D;
 export const SHIP: Record<Side, ShipId> = { 0: 'player', 1: 'enemy' };
@@ -119,11 +120,12 @@ export class Sea {
       if (cam.canOrder) machinery(c, inView);
       else c.drawImage(this.distant(side, ship, scale, v, c => machinery(c, ship.rooms)), -235, -ship.rise, span, height);
       drawFlags(c, ship, time);
-      const stroke = (bay: number) => states[bay].staffed && !v.quiet ? time * .4 % 1 : 'still';
+      const rowing = new Set(oarReport(v.c, id)?.banks.filter(b => b.pulling).map(b => b.bay));
+      const stroke = (bay: number) => rowing.has(bay) && !v.quiet ? time * .4 % 1 : 'still';
       drawOars(c, ship, look, stroke);
       for (const t of v.trails) if (t.ship === id) trail(c, t.points, t.color, time);
       const here = v.poses.filter(q => q.ship === id && q.action !== 'cross');
-      for (const q of [...here.filter(q => q.action === 'down'), ...here.filter(q => q.action !== 'down' && !v.picked.has(q.id)), ...here.filter(q => v.picked.has(q.id))]) person(c, q, time, v, undefined, ship.rooms[q.room]?.kind, stroke(q.room));
+      for (const q of [...here.filter(q => q.action === 'down'), ...here.filter(q => q.action !== 'down' && !v.picked.has(q.id)), ...here.filter(q => v.picked.has(q.id))]) person(c, q, time, v, undefined, kindAt(v.c[id], q.room) as Kind, stroke(q.room));
       for (const b of inView) drawFront(c, ship, b, states[b.id], time, v.quiet);
       if (sunk) { c.restore(); if (sunk < 1) foam(c, ship, v.quiet ? 0 : v.ending); drawSwell(c, ship, time); }
       c.restore();
@@ -183,7 +185,7 @@ export class Sea {
       };
       let line = 0;
       if (r.health < 99) bar(r.health / 100, r.health < 50 ? '#ff7a60' : '#79e4cf', line++);
-      const gun = v.c[id].guns?.find(g => g.space === b.id);
+      const gun = v.c[id].guns?.find(g => g.space === b.id) ?? v.c[id].harpoons?.find(h => h.space === b.id);
       if (gun && side === 0) bar(gun.charge, '#ffbd58', line++);
     }
     c.restore();

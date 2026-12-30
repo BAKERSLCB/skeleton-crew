@@ -30,7 +30,7 @@ for (const bay of ship.rooms) drawFront(c, ship, bay, state(bay), time, quiet);
 | `captured` | yes or no | no | The captor’s flag, on the ceiling beam with bunting below deck, or on a pole on the open deck. A black fin on your ship, your anchor on theirs. The machinery stops. |
 | `staffed` | yes or no | no | The wheel, bell, harpoon, winch, rammer, oars and Ward sparks move |
 | `powered` | yes or no | yes | Pumps stroke and lines pull. Without it the beam lies level, the dial goes dark and the tackle hangs slack. |
-| `charge` | 0 to 1 | 1 | Guns only. Rammed below 0.62, run out from there to 0.95, then a lit match beside the breech |
+| `charge` | 0 to 1 | 1 | Guns: rammed below 0.62, run out from there to 0.95, then a lit match beside the breech. Harpoons: no iron on the mount below 1 |
 | `recoil` | seconds, or `null` | `null` | Guns only. Set it to 0 on the shot. The gun jumps back until its ropes stop it, then stays inboard. Drop `charge` to 0 on the same frame. The rammer comes out 0.87 s later. |
 | `ward` | 0 to 1 | 1 | Ward rooms only. The light climbs the crystal. At 0 it splits and glass lies on the floor. |
 | `healing` | yes or no | no | The cross glows, only in the bay that can heal |

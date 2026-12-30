@@ -5,15 +5,19 @@ import { createCombat, makeShip, postOf, seeded, step, systemOutput, type Combat
 import { cuesSince } from './cues';
 import { operator } from './duty';
 import { jobOf } from './enemy-crew';
+import older from './fixtures/battle-v2.json';
 import { createFleetCombat, makeFleetShip, OPENING_GAP } from './fleet-battle';
 import { makeExpandedShip } from './roster';
 import { warnings } from './fleet/alerts';
-import { incomingShots, sailTarget } from './gunnery';
-import { BOARD_RANGE, FULL_SPEED, helmsman, helmStatus, inBoardingRange, motion, orderOf, sailCondition, setHelm, thrustOf } from './helm';
+import { incomingShots } from './gunnery';
+import { BOARD_RANGE, cutLine, FULL_SPEED, helmsman, helmStatus, inBoardingRange, motion, orderOf, sailCondition, setHelm, thrustOf } from './helm';
 import { Camera } from './horizon/camera';
 import { roomDistance } from './movement';
 import { HULL_IDS, planOf, type HullId } from './plans';
 import { CAPTAIN, emptyStations, herChoice, partySize, patience, planPower, raidersAway, raidersReady, rivalIntent, stationsOf, TACTICS, type Opening } from './rival';
+import { harpoonLines, HARPOON } from './harpoon';
+import { CANVAS } from './canvas';
+import { sailTarget, sailTargets } from './sails';
 import { playerThreats } from './threats';
 
 const RIVALS = ['brigantine', 'frigate'] as const, OPENINGS = ['guns', 'board'] as const;
@@ -26,6 +30,8 @@ const until = (c: Combat, done: () => boolean, seconds = 120, each: () => void =
 const state = (c: Combat) => JSON.stringify({ ...c, rng: c.rng.state!() });
 const foe = (c: Combat, i: number) => c.enemy.crew.find(p => p.id === `enemy-${i}`)!;
 const sailsOf = (c: Combat, side: 'player' | 'enemy') => planOf(c[side]).stations.sails;
+/** Cuts whatever she has put across, as soon as somebody can. */
+const cutHers = (c: Combat) => { if (helmStatus(c, 'player')!.cuts === 'theirs') cutLine(c, 'player'); };
 const wreck = (c: Combat, side: 'player' | 'enemy') => { for (const id of sailsOf(c, side)) c[side].rooms[id].health = 0; };
 const landings = (c: Combat) => cuesSince(c, 0).filter(q => q.kind === 'land').length;
 const every = RIVALS.flatMap(enemy => HULL_IDS.flatMap(hull => OPENINGS.map(opening => [enemy, hull, opening] as const)));
@@ -98,7 +104,7 @@ describe.each(every)('a Black Fin %s against a %s, opening with %s (#80)', (enem
 describe('what the opening shows', () => {
   it.each(RIVALS)('a raid: she closes, her people gather, and only then a hook (%s)', enemy => {
     const c = fight('brigantine', { enemy, opening: 'board' }), seen: string[] = [];
-    let hooked = Infinity, closing = 0, mustered = Infinity;
+    let hooked = Infinity, closing = 0, mustered = Infinity, bitten = 0;
     // Before the clock has even run.
     expect(rivalIntent(c)).toMatchObject({ tactic: 'board', state: 'moving', title: 'Closing to board' });
     expect(motion(c).net).toBeLessThan(0);
@@ -106,11 +112,13 @@ describe('what the opening shows', () => {
       const now = rivalIntent(c)!;
       if (seen.at(-1) !== now.title) seen.push(now.title);
       if (now.title === 'Closing to board') closing = c.elapsed;
+      if (harpoonLines(c, 'enemy').length) bitten ||= c.helm!.gap;
       if (raidersReady(c).length > 1) mustered = Math.min(mustered, c.elapsed);
       if (c.enemy.crew.some(p => p.transit?.phase === 'attachment')) hooked = Math.min(hooked, c.elapsed);
     });
-    expect(seen).toEqual(['Closing to board', 'Ready to board', 'Boarding you']);
-    expect(closing).toBeGreaterThan(20);
+    // The raiders load the harpoon at her rail while they wait, and it shortens the way (#75).
+    expect(seen).toEqual(['Closing to board', 'Winding you in', 'Ready to board', 'Boarding you']);
+    expect(closing).toBeGreaterThan(HARPOON.reload); expect(bitten).toBeGreaterThan(BOARD_RANGE);
     expect(mustered).toBeLessThan(hooked - 15);
   });
   it.each(RIVALS)('a stand-off: she keeps out of reach and every shot is called (%s)', enemy => {
@@ -144,29 +152,45 @@ describe('what the opening shows', () => {
     const c = fight('brigantine', { opening: 'board' });
     until(c, () => playerThreats(c).some(t => t.kind === 'hook'));
     foe(c, 1).room = foe(c, 1).destination = 0;
-    const threats = playerThreats(c), up = rivalIntent(c)!;
+    // Who is on their way to brace a room is another matter.
+    const calls = () => playerThreats(c).map(({ bracer: _, runner: __, ...t }) => t), threats = calls(), up = rivalIntent(c)!;
     expect(up.empty.length).toBeGreaterThan(0);
     for (const id of sailsOf(c, 'player')) for (const p of c.player.crew) if (p.room === id) moveCrewById(c, p.id, 'player', planOf(c.player).sickBay);
     expect(rivalIntent(c)).toMatchObject({ empty: [], title: up.title, detail: up.detail });
-    expect(playerThreats(c)).toEqual(threats);
+    expect(calls()).toEqual(threats);
   });
 });
 
 describe('ways to stop a raid', () => {
   const raid = (hull: HullId = 'brigantine') => fight(hull, { opening: 'board' });
-  it('hold range with sails to match hers: she never gets a hook across and falls back on her guns', () => {
-    const c = raid(); c.player.power = { cannons: 2, ward: 1, sails: 2, pumps: 1 };
+  it('hold range with more sail than hers: she never gets a hook across and falls back on her guns', () => {
+    const c = raid(); c.player.power = { cannons: 1, ward: 1, sails: 3, pumps: 1 };
     expect(rivalIntent(c)).toMatchObject({ state: 'stopped', detail: 'You are holding her off' });
     until(c, () => c.rival!.tactic === 'guns', patience({ ...c.rival!, turns: 0 }) + 3);
     expect(landings(c)).toBe(0);
     expect(c.enemy.power).toEqual(planPower(c.enemy, 'guns'));
     expect(c.events.join(' ')).toContain('stands off to use her guns');
   });
+  it('cut her harpoon: with sails to match hers, that keeps her off for minutes instead of one', () => {
+    const boarded = (cut: boolean) => {
+      const c = fight('brigantine', { opening: 'board', seed: 2 }); c.player.power = { cannons: 0, ward: 1, sails: 2, pumps: 3 };
+      expect(rivalIntent(c)).toMatchObject({ state: 'stopped', detail: 'You are holding her off' });
+      let bitten = false;
+      run(c, 150, () => {
+        if (landings(c)) return;
+        if (harpoonLines(c, 'enemy').length) { bitten = true; if (!inBoardingRange(c)) expect(rivalIntent(c)).toMatchObject({ state: 'acting', detail: 'Cut the harpoon line' }); }
+        if (cut) cutHers(c);
+      });
+      expect(bitten).toBe(true);
+      return landings(c) > 0;
+    };
+    expect([boarded(true), boarded(false)]).toEqual([false, true]);
+  });
   it('shoot her sails: she slows by exactly what the canvas has lost', () => {
     const slow = raid(), sound = raid();
     for (const c of [slow, sound]) c.player.power.cannons = 0;
     slow.enemy.rooms[sailTarget(slow)!].health = 50;
-    expect(thrustOf(slow, 'enemy')).toBeCloseTo(FULL_SPEED * 2 / 3 * .75);
+    expect(thrustOf(slow, 'enemy')).toBeCloseTo(FULL_SPEED * 2 / 3 * .5);
     run(slow, 10); run(sound, 10);
     expect(OPENING_GAP - sound.helm!.gap).toBeGreaterThan((OPENING_GAP - slow.helm!.gap) * 1.8);
     wreck(slow, 'enemy'); const { gap } = slow.helm!;
@@ -257,6 +281,8 @@ describe('the usual fight, a Brigantine against her Frigate', () => {
       if (p.shipId === 'player') send(p.destination, 2, true); else if (p.transit?.phase === 'attachment' || p.transit?.phase === 'crossing') send(plan.rail, 2, true);
     }
     c.player.rooms.forEach((r, id) => { if (r.fire > .15 || r.breach > .15 || (r.health < 45 && plan.machinery.has(id))) send(id, 1); });
+    // Whoever is nearest relieves a helmsman who is down or busy.
+    if (!free.some(p => postOf(p) === plan.helm && !sent.has(p))) send(plan.helm!, 1, true);
     for (const p of free) { const room = sent.get(p) ?? postOf(p); if (p.destination !== room) moveCrewById(c, p.id, 'player', room); }
   };
   it.each(OPENINGS)('is lost by sitting still, and usually won by closing on her guns and tending the ship (%s)', opening => {
@@ -308,10 +334,13 @@ describe('repairs and empty posts', () => {
   it('puts sails to rights by hand, and moves off again only as they mend', () => {
     const c = fight('brigantine', { enemy: 'frigate', opening: 'board' }); c.player.power.cannons = 0; run(c, 4);
     for (const id of sailsOf(c, 'enemy')) c.enemy.rooms[id].health = 10;
-    let last = sailCondition(c, 'enemy'); const { gap } = c.helm!;
-    until(c, () => sailCondition(c, 'enemy') > .85, 60, () => { const now = sailCondition(c, 'enemy'); expect(now - last).toBeLessThan(.0031 * sailsOf(c, 'enemy').length + 1e-9); last = now; });
+    const canvas = sailTargets(c, 'enemy')[0].space, { gap } = c.helm!; let last = c.enemy.rooms[canvas].health;
+    expect(sailCondition(c, 'enemy')).toBe(0);
+    // Three points a second for one pair of hands, and torn canvas stops where ours does (#74).
+    until(c, () => c.enemy.rooms[canvas].health >= CANVAS.patch, 60, () => { const now = c.enemy.rooms[canvas].health; expect(now - last).toBeLessThan(.31); last = now; });
+    run(c, 20); expect(c.enemy.rooms[canvas].health).toBe(CANVAS.patch); expect(sailCondition(c, 'enemy')).toBeLessThanOrEqual(CANVAS.patch / 100);
     expect(c.helm!.gap).toBeLessThan(gap);
-    expect(thrustOf(c, 'enemy')).toBeLessThanOrEqual(FULL_SPEED * 2 / 3);
+    expect(thrustOf(c, 'enemy')).toBeLessThanOrEqual(FULL_SPEED * 2 / 3 * CANVAS.patch / 100 + 1e-9);
   });
   it('draws a defender for each boarder, off their stations, and meets a line at the rail', () => {
     const c = fight('frigate', { enemy: 'frigate', opening: 'guns', gap: 500 }), { rail } = planOf(c.enemy); c.player.power.cannons = c.enemy.power.cannons = 0;
@@ -369,13 +398,28 @@ describe('choosing and changing her mind', () => {
 });
 
 describe('aiming at her sails', () => {
-  it.each(RIVALS)('names real sail stations in turn, soundest first (%s)', enemy => {
-    const c = fight('brigantine', { enemy }), sails = sailsOf(c, 'enemy'), first = sailTarget(c)!;
-    expect(sails).toContain(first); expect(planOf(c.enemy).spaces[first].kind).toBe('rigging');
-    const second = sailTarget(c, first)!; expect(second).not.toBe(first); expect(sailTarget(c, second)).toBe(first);
-    c.enemy.rooms[first].health = 40; expect(sailTarget(c)).toBe(second);
-    c.enemy.rooms[second].health = 0; expect(sailTarget(c, second)).toBe(first);
-    wreck(c, 'enemy'); expect(sailTarget(c)).toBe(null);
+  it.each(HULL_IDS)('means the canvas itself, whatever pulls most first, and nothing once it is gone (%s)', enemy => {
+    const c = fight('brigantine', { enemy }), bays = sailTargets(c, 'enemy').map(t => t.space), first = sailTarget(c)!;
+    expect(bays).toContain(first); expect(planOf(c.enemy).spaces[first].kind).toBe('rigging');
+    // Only the Crownfall has two, and three masts of her four are on the forward one.
+    if (bays.length > 1) {
+      const second = sailTarget(c, first)!; expect(sailTargets(c, 'enemy').find(t => t.space === first)!.masts).toBe(3);
+      expect(second).not.toBe(first); expect(sailTarget(c, second)).toBe(first);
+      c.enemy.rooms[first].health = CANVAS.lost + 5; expect(sailTarget(c)).toBe(second);
+    } else expect(sailTarget(c, first)).toBe(first);
+    for (const id of bays) c.enemy.rooms[id].health = CANVAS.lost - 1;
+    expect(sailTarget(c)).toBe(null); expect(sailCondition(c, 'enemy')).toBe(0);
+  });
+  it('tears her canvas by the same rules as ours, sooner with chain (#74)', () => {
+    const strip = (chain: boolean) => {
+      const c = createFleetCombat(makeFleetShip('frigate'), { enemy: 'brigantine', opening: 'guns', gap: OPENING_GAP, rng: seeded(2), chain }); c.paused = false;
+      c.boarding.aiEnabled = false; c.enemy.power = { cannons: 0, ward: 0, sails: 0, pumps: 0 }; c.enemy.ward = 0; for (const p of c.enemy.crew) p.health = 0;
+      if (chain) c.player.ammo = 'chain'; c.target = sailTarget(c)!;
+      until(c, () => sailTarget(c) === null, 200);
+      return { seconds: c.elapsed, hull: c.enemy.hull };
+    };
+    const round = strip(false), chain = strip(true);
+    expect(chain.seconds).toBeLessThan(round.seconds); expect(chain.hull).toBeGreaterThan(round.hull);
   });
   it('charges one hit once: the ward stops it, and what gets through costs hull and canvas together', () => {
     const c = fight('frigate', { enemy: 'brigantine', opening: 'guns' }); c.target = sailTarget(c)!; c.enemy.power = { ...c.enemy.power, sails: 0, ward: 0, cannons: 0 };
@@ -399,10 +443,32 @@ describe('saves and the voyage', () => {
       expect(JSON.parse(state(loaded.combat))).toEqual(JSON.parse(state(c)));
     }
   });
-  it('loads a battle saved before she had a plan, and carries on with what she was doing', () => {
+  /** Written by the game itself before parties, harpoons and torn canvas (#74 to #77): two by this feature's first version, one from before it. */
+  it.each(Object.entries(older))('brings a battle of version 2 up to date: %s', (name, old) => {
+    const loaded = restoreBattle(JSON.stringify(old));
+    if (loaded.status !== 'ok') throw new Error(JSON.stringify(loaded));
+    const c = loaded.combat, before = old as any, going = (crew: any[]) => crew.filter(p => p.transit).map(p => [p.id, p.transit.phase, p.transit.destinationRoom]);
+    for (const side of ['player', 'enemy'] as const) {
+      expect(c[side].rooms).toEqual(before[side].rooms); expect(c[side].hull).toBe(before[side].hull);
+      expect(going(c[side].crew)).toEqual(going(before[side].crew));
+      expect(c[side].harpoons!.map(h => h.space)).toEqual([planOf(c[side]).rail]);
+    }
+    expect(c.helm!.gap).toBe(before.helm.gap);
+    // Her plan is kept if she had one. If not, she carries on with what she was doing.
+    if (before.rival) expect(c.rival).toEqual(before.rival); else { expect(name).toContain('no plan'); expect(c.rival!.turns).toBe(0); }
+    const raw = snapshotBattle(c)!; expect(JSON.parse(raw).version).toBe(3); expect(restoreBattle(raw).status).toBe('ok');
+    c.paused = false; run(c, 900); expect(c.result).not.toBe(null);
+  });
+  it('refuses a version 2 battle that does not add up', () => {
+    const [old] = Object.values(older) as any[], bad = (change: (v: any) => void) => { const v = structuredClone(old); change(v); return restoreBattle(JSON.stringify(v)).status; };
+    expect(bad(() => {})).toBe('ok');
+    expect(bad(v => { v.boarding.hooks.enemy.active = 'nobody'; })).toBe('invalid'); expect(bad(v => { v.player.hullClass = 'raft'; })).toBe('invalid');
+    expect(bad(v => { v.helm.gap = 900; })).toBe('invalid'); expect(bad(v => { v.boarding.hooks.enemy.active = null; })).toBe('invalid'); expect(bad(v => { v.rival.tactic = 'ram'; })).toBe('invalid');
+  });
+  it('gives a plan to a battle saved without one, from what she was doing', () => {
     const old = (change: (c: Combat) => void, opening: Opening = 'guns') => {
       const c = fight('brigantine', { opening, gap: 540 }); change(c);
-      const v = JSON.parse(snapshotBattle(c)!); expect(v.version).toBe(2); delete v.rival; v.enemy.power = { cannons: 2, ward: 2, sails: 1, pumps: 1 };
+      const v = JSON.parse(snapshotBattle(c)!); expect(v.version).toBe(3); delete v.rival;
       const loaded = restoreBattle(JSON.stringify(v));
       if (loaded.status !== 'ok') throw new Error(JSON.stringify(loaded));
       expect(loaded.combat.player).toEqual(JSON.parse(JSON.stringify(c.player)));
