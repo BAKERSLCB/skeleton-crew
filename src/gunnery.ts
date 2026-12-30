@@ -11,6 +11,7 @@ import { emitCue } from './cues';
 import { operator } from './duty';
 import { flightTime } from './helm';
 import { kindAt, planOf } from './plans';
+import { rivalTargets } from './rival';
 
 export interface Gun { space: number; charge: number;
   /** Player: a room picked for this gun alone, otherwise null to follow `Combat.target`. Enemy: the room it has committed to. */
@@ -62,6 +63,16 @@ export function aimGun(c: Combat, space: number, room: number | null): boolean {
   return true;
 }
 
+/**
+ * The enemy station that aiming at her sails means (#80): the soundest one that still works canvas, open rigging before
+ * the winch below. Asked again from there, it names the next. Null once none is left to spoil.
+ */
+export function sailTarget(c: Combat, now: number | null = null): number | null {
+  const { sails } = planOf(c.enemy).stations, left = [...sails].filter(id => c.enemy.rooms[id].health > 0);
+  left.sort((a, b) => c.enemy.rooms[b].health - c.enemy.rooms[a].health || a - b);
+  return left.length ? left[(left.indexOf(now ?? -1) + 1) % left.length] : null;
+}
+
 function fire(c: Combat, side: ShipId, gun: Gun, room: number) {
   const { damage, roomMultiplier } = side === 'player' ? c.modifiers.weapon : { damage: c.ghost ? 10 : 8, roomMultiplier: 2 };
   const flight = flightTime(c);
@@ -83,8 +94,10 @@ export function stepGuns(c: Combat, dt: number, fighting: Set<Pirate>) {
       // A stalled gun keeps both its charge and its target.
       if (rate <= 0) continue;
       gun.charge = Math.min(1, gun.charge + rate);
-      if (side === 'enemy' && gun.aim === null && gun.charge >= 1 - BROADSIDE.warning / gunReload(c, side, gun.space)) {
-        gun.aim = Math.floor(c.rng() * c.player.rooms.length);
+      // However much power she gives them, the warning is never shorter: a faster gun picks its room earlier.
+      if (side === 'enemy' && gun.aim === null && gun.charge >= 1 - BROADSIDE.warning * Math.max(1 / gunReload(c, side, gun.space), rate / dt)) {
+        const rooms = rivalTargets(c);
+        gun.aim = rooms[Math.floor(c.rng() * rooms.length)];
       }
       if (gun.charge < 1) continue;
       fire(c, side, gun, side === 'player' ? gunTarget(c, gun) : gun.aim!);

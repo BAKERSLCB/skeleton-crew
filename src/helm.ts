@@ -4,7 +4,7 @@
  *
  * Sails give thrust, the wheel gives it direction. A ship with nobody steering, or nothing to steer with, drifts:
  * she cannot close, get away or resist. Everything here is a pure read except `stepHelm`, `steer`, `cutLine` and
- * `enemyHelm`.
+ * `cutBoarders`. What the Black Fin orders is in `rival.ts`.
  */
 import { allCrew, conscious, engaged, loseLine, occupants, type OrderResult, type ShipId } from './boarding';
 import type { Combat, Pirate } from './combat';
@@ -20,8 +20,6 @@ export const START_GAP = 540, MIN_GAP = 80, BOARD_RANGE = 600, ESCAPE_GAP = 3000
 export const FULL_SPEED = 48;
 /** Multiplies the dodge that sails give. */
 export const DODGE = { evade: 2, adrift: .5, cap: .3 } as const;
-/** The Black Fin: runs below `flee` of her hull, chases past `standOff` when she has no raid to land, and comes `inside` a limit before easing off. */
-export const RIVAL = { flee: .3, standOff: 1200, inside: 60 } as const;
 
 /** Someone still on the wrong ship when one of them got away. */
 export interface LeftBehind { id: string; name: string; faction: ShipId; ship: ShipId }
@@ -172,17 +170,10 @@ function sever(c: Combat, side: ShipId, cut: Pirate[]) {
   say(c, side, 'We cut the line.', 'The enemy cut the line.');
   for (const p of cut) loseLine(c, p, side);
 }
-/** Badly holed, the Black Fin stops raiding, calls her people home and runs. */
-export const rivalFlees = (c: Combat) => !!c.helm && c.enemy.hull < c.enemy.maxHull * RIVAL.flee;
-/** The enemy's helm, on their 2 s decision (#80 will make it cleverer). `raid`: they have a boarder to send. */
-export function enemyHelm(c: Combat, raid: boolean) {
-  const h = c.helm!, limit = raid ? BOARD_RANGE : RIVAL.standOff, flee = rivalFlees(c);
-  // Easing off well inside the limit stops the order changing every time the gap crosses it.
-  const chase = h.gap > (h.orders.enemy === 'close' ? limit - RIVAL.inside : limit);
-  steer(c, 'enemy', flee ? 'disengage' : chase ? 'close' : 'maintain');
-  // She wants our people off her: anyone leaving may go, though their line holds her until they land.
-  const cut = flee && helmsman(c, 'enemy') ? severable(c, 'enemy').filter(boards) : [];
-  if (cut.length) sever(c, 'enemy', cut);
+/** Cuts only the lines putting somebody aboard, and lets anyone going home finish their crossing. It takes a hand at the wheel, as `cutLine` does. */
+export function cutBoarders(c: Combat, side: ShipId) {
+  const cut = helmsman(c, side) ? severable(c, side).filter(boards) : [];
+  if (cut.length) sever(c, side, cut);
 }
 
 // ---- what the captain reads -------------------------------------------------------

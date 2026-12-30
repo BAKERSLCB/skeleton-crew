@@ -7,14 +7,17 @@ import { BOARDING, createBoarding } from './boarding';
 import { DEFAULT_COMBAT_MODIFIERS, musterPlayer, seeded, soundRooms, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Rng, type Ship, type System } from './combat';
 import { beginCues } from './cues';
 import { mountGuns } from './gunnery';
-import { createHelm } from './helm';
+import { createHelm, START_GAP } from './helm';
 import { fleet, opponent } from './horizon/fleet';
 import { hasSystem, HULL_PLANS, planOf, type HullId } from './plans';
+import { openPlan, type Opening } from './rival';
 import { PLAYTEST_CAPACITY } from './roster';
 
 /** Equal hulls keep a comparison about layout. Class strength is a balance question for #81. */
 export const FLEET_HULL = 180;
 export const FLEET_SEED = 61;
+/** How far apart the page opens a fight (#80): out of hook range, so that whoever wants to board has to be seen coming. */
+export const OPENING_GAP = 1200;
 
 /** The sample crews from the landscape study, then spare hands for crowding tests. */
 const HANDS: [id: string, name: string, trait: Pirate['trait']][] = [
@@ -62,8 +65,10 @@ export function makeBlackFin(hull: HullId, count = HULL_PLANS[hull].vessel!.crew
   if (hasSystem(ship, 'ward')) ship.ward = 12;
   return ship;
 }
-export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; modifiers?: CombatModifiers }
-export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS }: FleetOptions = {}): Combat {
+export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; modifiers?: CombatModifiers;
+  /** The Black Fin's opening plan. Left out, she chooses for herself. */
+  opening?: Opening; gap?: number }
+export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS, opening, gap = START_GAP }: FleetOptions = {}): Combat {
   if (!player.hullClass) throw new Error('Not a fleet hull');
   const enemy = makeBlackFin(hull, enemyCrew);
   musterPlayer(player, modifiers);
@@ -71,8 +76,9 @@ export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player
   const c: Combat = {
     boarding: createBoarding(player.rooms.length, enemy.rooms.length), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy,
     paused: true, elapsed: 0, target: planOf(enemy).stations.cannons[0], ghost: false, result: null,
-    events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, shots: [], helm: createHelm(),
+    events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, shots: [], helm: { ...createHelm(), gap },
   };
+  openPlan(c, opening);
   beginCues(c);
   return c;
 }

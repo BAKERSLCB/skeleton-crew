@@ -12,7 +12,7 @@ import { HULL_IDS, planOf, type HullId } from './plans';
 
 const fight = (hull: HullId = 'brigantine', enemy?: HullId) => { const c = createFleetCombat(makeFleetShip(hull), { enemy }); c.paused = false; return c; };
 /** Nobody shoots and the enemy keeps to the orders given here. */
-const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = 0; c.player.power.cannons = 0; return c; };
+const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = 0; c.player.power.cannons = 0; steer(c, 'enemy', 'maintain'); return c; };
 const run = (c: Combat, seconds: number) => { for (let i = 0; i < Math.round(seconds * 10); i++) step(c, .1); };
 const until = (c: Combat, done: () => boolean, seconds = 120) => { for (let i = 0; i < seconds * 10 && !done(); i++) step(c, .1); expect(done()).toBe(true); };
 const who = (c: Combat, id: string) => [...c.player.crew, ...c.enemy.crew].find(p => p.id === id)!;

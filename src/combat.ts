@@ -7,6 +7,7 @@ import { taskOf, type Task } from './duty';
 import { batteryRate, incomingShots, stepGuns, type Gun, type Shot } from './gunnery';
 import { DODGE, dodgeUnderHelm, escape, helmsman, stepHelm, type HelmState } from './helm';
 import { HELM, isDeck, ROOM_NAMES } from './locations';
+import type { RivalState } from './rival';
 import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId } from './plans';
 export { ROOM_NAMES } from './locations';
 export type System = 'cannons' | 'ward' | 'sails' | 'pumps';
@@ -41,7 +42,9 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   /** Fleet battles only: cannonballs crossing the water. */
   shots?: Shot[];
   /** Fleet battles only: the water between the ships and both helms (#73). */
-  helm?: HelmState }
+  helm?: HelmState;
+  /** Fleet battles only: the Black Fin's plan and how it is going (#80). */
+  rival?: RivalState }
 export interface Effect { fromEnemy: boolean; room: number; kind: 'hit' | 'ward' | 'dodge'; life: number }
 /** The enemy commits to a room for the last `warning` seconds of a full-rate reload (#43). */
 export const BROADSIDE = { warning: 4, reload: 19, bossReload: 16.5, hazardChance: .3, braceMultiplier: .5 } as const;
