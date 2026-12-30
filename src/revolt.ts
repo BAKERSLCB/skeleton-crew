@@ -14,7 +14,7 @@ import { freeAtSea, grievance, grievancesOf, isBound, isHeld, lot, naming, readS
 import { postOf, sickBayRoom, type Combat, type Pirate } from './combat';
 import { emitCue } from './cues';
 import { harpoonLines, releaseHarpoon } from './harpoon';
-import { BOARD_RANGE, cutLine, helmsman, holds, RIVAL, steer } from './helm';
+import { BOARD_RANGE, cutLine, helmsman, holds, steer } from './helm';
 import { walkTo } from './movement';
 import { leaveLine } from './parties';
 import { kindAt, planOf, spaceName } from './plans';
@@ -75,6 +75,8 @@ export const REVOLT = {
   spark: 25, group: 2,
   /** When somebody who has had enough speaks up without a refusal first, and how long a promised rest lasts for the free crew. */
   patience: 25, spread: 30, rest: 40,
+  /** Whoever took the wheel comes this far inside boarding range before easing off, so the order does not flicker. */
+  inside: 60,
 } as const;
 
 // ---- who ---------------------------------------------------------------------------
@@ -287,7 +289,7 @@ export const oursAway = (c: Combat) => c.player.crew.some(q => conscious(q) && (
 function stepSteward(c: Combat, p: Pirate) {
   send(c, p, planOf(c.player).helm!);
   if (helmsman(c, 'player') !== p) return;
-  const { gap, orders, wheel } = c.helm!, away = oursAway(c), order = !away ? 'disengage' : gap > BOARD_RANGE - (orders.player === 'close' ? RIVAL.inside : 0) ? 'close' : 'maintain';
+  const { gap, orders, wheel } = c.helm!, away = oursAway(c), order = !away ? 'disengage' : gap > BOARD_RANGE - (orders.player === 'close' ? REVOLT.inside : 0) ? 'close' : 'maintain';
   if (orders.player !== order || wheel.player !== p.id) steer(c, 'player', order);
   if (away || !holds(c).length) return;
   for (const h of harpoonLines(c, 'player')) releaseHarpoon(c, 'player', h.space);

@@ -12,7 +12,7 @@ import { HULL_IDS, planOf, type HullId } from './plans';
 
 const fight = (hull: HullId = 'brigantine', enemy?: HullId) => { const c = createFleetCombat(makeFleetShip(hull), { enemy }); c.paused = false; return c; };
 /** Nobody shoots and the enemy keeps to the orders given here. */
-const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = 0; c.player.power.cannons = 0; return c; };
+const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = 0; c.player.power.cannons = 0; steer(c, 'enemy', 'maintain'); return c; };
 const run = (c: Combat, seconds: number) => { for (let i = 0; i < Math.round(seconds * 10); i++) step(c, .1); };
 const until = (c: Combat, done: () => boolean, seconds = 120) => { for (let i = 0; i < seconds * 10 && !done(); i++) step(c, .1); expect(done()).toBe(true); };
 const who = (c: Combat, id: string) => [...c.player.crew, ...c.enemy.crew].find(p => p.id === id)!;
@@ -504,7 +504,7 @@ describe('the Black Fin at her own helm', () => {
 describe('checkpoints and the voyage', () => {
   const saved = () => { const c = fight('galleon'); setHelm(c, 'close'); run(c, 6); return JSON.parse(snapshotBattle(c)!); };
   it.each<[string, (v: any) => void]>([
-    ['no helm', v => { delete v.helm; }], ['an older version', v => { v.version = 2; }],
+    ['no helm', v => { delete v.helm; }], ['a version too old', v => { v.version = 1; }],
     ['a gap beyond escape', v => { v.helm.gap = 4000; }], ['a gap inside the hull', v => { v.helm.gap = 0; }], ['an impossible speed', v => { v.helm.trend = 1e4; }],
     ['an unknown order', v => { v.helm.orders.player = 'ram'; }], ['a stranger at the wheel', v => { v.helm.wheel.player = 'enemy-0'; }],
     ['an order given to nobody', v => { v.helm.wheel.player = null; }], ['a battle already over', v => { v.helm.escaped = 'player'; }],

@@ -3,12 +3,13 @@ import { moveCrewById, queueBoard, queueRetreat } from '../boarding';
 import { step, type Combat } from '../combat';
 import { H, W } from '../explore/ships';
 import { createFleetCombat, makeFleetShip } from '../fleet-battle';
+import { steer } from '../helm';
 import { HULL_IDS, planOf, type HullId } from '../plans';
 import { along, between, Cast, type Pose } from './people';
 
 const setup = (hull: HullId, crew?: number) => {
   const c = createFleetCombat(makeFleetShip(hull, crew)); c.paused = false;
-  c.boarding.aiEnabled = false; c.player.power.cannons = c.enemy.power.cannons = 0;
+  c.boarding.aiEnabled = false; c.player.power.cannons = c.enemy.power.cannons = 0; steer(c, 'enemy', 'maintain');
   return { c, cast: new Cast({ player: planOf(c.player).vessel!, enemy: planOf(c.enemy).vessel! }) };
 };
 const who = (c: Combat, id: string) => c.player.crew.find(p => p.id === id)!;

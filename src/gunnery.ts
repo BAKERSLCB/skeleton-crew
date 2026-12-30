@@ -13,6 +13,7 @@ import { emitCue } from './cues';
 import { operator } from './duty';
 import { flightTime } from './helm';
 import { kindAt, planOf } from './plans';
+import { rivalTargets } from './rival';
 import { canvasState } from './sails';
 
 export interface Gun { space: number; charge: number;
@@ -92,8 +93,12 @@ export function stepGuns(c: Combat, dt: number, fighting: Set<Pirate>) {
       // A stalled gun keeps both its charge and its target.
       if (rate <= 0) continue;
       gun.charge = Math.min(1, gun.charge + rate);
-      if (side === 'enemy' && gun.aim === null && gun.charge >= 1 - BROADSIDE.warning / gunReload(c, side, gun.space)) {
-        gun.aim = Math.floor(c.rng() * c.player.rooms.length);
+      // However much power the Black Fin gives them, the warning is never shorter: a faster gun picks its room earlier.
+      // The voyage opponent keeps its own rule and its own draw exactly.
+      const lead = c.rival ? Math.max(1 / gunReload(c, side, gun.space), rate / dt) : 1 / gunReload(c, side, gun.space);
+      if (side === 'enemy' && gun.aim === null && gun.charge >= 1 - BROADSIDE.warning * lead) {
+        if (c.rival) { const rooms = rivalTargets(c); gun.aim = rooms[Math.floor(c.rng() * rooms.length)]; }
+        else gun.aim = Math.floor(c.rng() * c.player.rooms.length);
       }
       if (gun.charge < 1) continue;
       fire(c, side, gun, side === 'player' ? gunTarget(c, gun) : gun.aim!);

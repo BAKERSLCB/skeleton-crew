@@ -4,8 +4,8 @@
  */
 import { conscious, occupants } from '../boarding';
 import { isBound } from '../captives';
-import { postOf, type Combat, type Pirate } from '../combat';
-import { setHelm } from '../helm';
+import { allocate, postOf, type Combat, type Pirate } from '../combat';
+import { cutLine, helmStatus, setHelm } from '../helm';
 import { HULL_PLANS, planDistance, planOf, type HullId } from '../plans';
 import { buyFitting, createCruise, hire, repair, rest, setSail, takeSalvage, type Cruise } from './cruise';
 import { advance, settle, STEP, toBattle } from './cruise-battle';
@@ -53,7 +53,11 @@ function fitGuns(cruise: Cruise) {
 }
 
 const REACT = 10;
-/** A steady captain: hold the wheel and the battery, send the nearest spare hands to trouble, chase her when she runs. */
+/**
+ * A steady captain: hold the wheel and the battery, send the nearest spare hands to trouble and answer her plan (#80).
+ * That is to hold range against a ship that wants to board, cut her lines, and close in on any other, with as much power
+ * in the sails as she has.
+ */
 function react(c: Combat) {
   const plan = planOf(c.player), battery = HULL_PLANS[c.player.hullClass!].vessel!.watches![1][0];
   const crew = c.player.crew.filter(p => conscious(p) && p.shipId === 'player' && !p.transit), vital = (p: Pirate) => postOf(p) === plan.helm || postOf(p) === battery;
@@ -71,7 +75,10 @@ function react(c: Combat) {
     }
   }
   for (const p of crew) if (p.destination !== postOf(p) && !trouble.includes(p.destination)) move(p, postOf(p));
-  if (c.helm!.orders.enemy === 'disengage' && c.helm!.orders.player !== 'close') setHelm(c, 'close');
+  if (c.player.power.sails < 2 && c.player.power.ward > 1) { allocate(c.player, 'ward', -1); allocate(c.player, 'sails', 1); }
+  const order = c.rival!.tactic === 'board' ? 'maintain' : 'close';
+  if (c.helm!.orders.player !== order) setHelm(c, order);
+  if (helmStatus(c, 'player')!.cuts === 'theirs') cutLine(c, 'player');
 }
 export const FIGHT_LIMIT = 900;
 /** Plays a battle to its end. One that will not finish in `FIGHT_LIMIT` seconds is broken off as a ship getting away. */
