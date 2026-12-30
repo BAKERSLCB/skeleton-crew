@@ -188,7 +188,7 @@ describe('single rules', () => {
     const c = calm(fight('brigantine')), helm = planOf(c.player).helm!, to: Order = { kind: 'move', space: helm };
     applyOrder(c, ['rook', 'kit'], { kind: 'board', space: 6 });
     expect(applyOrder(c, ['nell', 'kit'], to).map(o => o.note)).toEqual([expect.stringMatching(/^Nell goes to Helm/),
-      'Kit keeps their orders to board enemy Armoury: Nell is on the way to the wheel, and only one can hold it. Use Retreat to call off the boarding.']);
+      'Kit keeps their orders to board enemy Armoury: Nell is on the way to the wheel, and only one can hold it. Use Call off to stop the boarding.']);
     run(c, 6);
     const plan = previewOrder(c, ['kit'], { kind: 'retreat' });
     expect(plan.people).toMatchObject([{ ok: true, note: 'Kit calls off the boarding and stays in Helm, taking the wheel from Nell, who is then free for other work.' }]);
@@ -268,7 +268,7 @@ describe('single rules', () => {
     expect(applyOrder(c, ['rook'], { kind: 'board', space: 1 })[0].note).toBe('Rook cannot set off: the hook is ready in 12s.');
     expect(applyOrder(c, ['nell', 'rook'], { kind: 'move', space: rail - 1, ship: 'enemy' }).map(o => o.note)).toEqual([
       'Nell goes to enemy Deck gun (1.2s).', 'Rook is still aboard your ship. Use Board to send them over.']);
-    expect(applyOrder(c, ['nell'], { kind: 'recall' })[0].note).toBe('Nell is away on the enemy ship. Use Retreat to bring them home.');
+    expect(applyOrder(c, ['nell'], { kind: 'recall' })[0].note).toBe('Nell is away on the enemy ship. Use Come home to bring them back.');
     expect(applyOrder(c, ['nell', 'rook'], { kind: 'retreat' }).map(o => o.note)).toEqual(['Nell comes home over the enemy rail.', 'Rook is already aboard your ship.']);
     expect(applyOrder(c, ['nell'], { kind: 'retreat' })[0]).toMatchObject({ ok: true, note: 'Nell is already on the way home.' });
     run(c, 20);
