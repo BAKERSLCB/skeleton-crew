@@ -62,6 +62,8 @@ export interface AudioController {
   setActive(active: boolean): void;
   /** Whether an event key has already been consumed. */
   heard(key: string): boolean;
+  /** Consumes event keys without a sound: what a restored voyage warned about before the reload. */
+  markHeard(keys: string[]): void;
   dispose(): void;
 }
 
@@ -166,6 +168,7 @@ export function createAudio(options: AudioOptions = {}): AudioController {
     get status(): AudioStatus { return unavailable ? 'unavailable' : !ctx ? 'locked' : ctx.state === 'running' ? 'running' : 'suspended'; },
     unlock, play, setMuted, toggleMuted() { setMuted(!muted); return muted; }, setLoop, setActive,
     heard: key => heardKeys.has(key),
+    markHeard(keys) { for (const key of keys) if (!heardKeys.has(key)) remember(key); },
     dispose() { stopLoops(); disposed = true; if (ctx) safe(() => quietly(ctx!.close()), undefined); ctx = null; master = null; },
   };
 }

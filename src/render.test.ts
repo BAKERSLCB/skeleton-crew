@@ -272,6 +272,17 @@ describe('incoming broadside marker (#43)', () => {
       for (const other of boxes) expect(tab.y + tab.h <= other.y || tab.y >= other.y + other.h).toBe(true);
     }
   });
+  it('keeps every room and tab on the shallowest battlefield the page allows, 107px', () => {
+    const boxes = layoutRooms(667, 107).slice(0, 6);
+    for (const b of boxes) {
+      const tab = roomTab(b, 80);
+      expect(b.h).toBe(44); expect(b.y).toBeGreaterThanOrEqual(0); expect(b.y + b.h).toBeLessThanOrEqual(107);
+      expect(tab.y).toBeGreaterThanOrEqual(0); expect(tab.y + tab.h).toBeLessThanOrEqual(107);
+      if (b.index < 3) expect(tab.y + tab.h).toBeLessThanOrEqual(b.y); // the enemy's charge never covers a name
+      else expect(tab.y).toBeGreaterThan(b.y + b.h - 10); // over the floor, clear of the name and a boarding badge's words
+    }
+    expect(layoutRooms(667, 117).some(b => b.tabTop !== undefined)).toBe(false);
+  });
   it.each(FIELDS)('gives a boarded room that is also aimed at one tab, outside the room, at %ix%i', (w, h) => {
     const c = marked(2), raider = c.enemy.crew[0];
     raider.shipId = 'player'; raider.room = raider.destination = 2;

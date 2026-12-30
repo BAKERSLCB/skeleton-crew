@@ -103,7 +103,11 @@
 /* ---- bottom safe area (#18): keep 44px power targets above a 21px home-indicator inset ---- */
 .power-rail{padding-bottom:env(safe-area-inset-bottom)}
 @media(max-height:470px) and (orientation:landscape){.power-rail{height:calc(61px + env(safe-area-inset-bottom));min-height:calc(61px + env(safe-area-inset-bottom))}}
-@media(max-height:374px) and (orientation:landscape){.power-rail{height:calc(51px + env(safe-area-inset-bottom));min-height:calc(51px + env(safe-area-inset-bottom))}}
+/* Shorter still, the inset comes out of the rail's slack and the sea, so nothing scrolls and no button enters it. */
+@media(max-height:374px) and (orientation:landscape){
+  .power-rail{height:calc(var(--rail-h) + env(safe-area-inset-bottom));min-height:44px;border-top:0}
+  .battlefield{min-height:max(107px,calc(117px - env(safe-area-inset-bottom)))}
+}
 .battle-screen{--safe-b:env(safe-area-inset-bottom)}
 .coach[data-dock="power"]{bottom:max(2px,env(safe-area-inset-bottom))}
 
@@ -137,13 +141,10 @@
   .battle-screen{--rail-h:61px}
   .power-pips i{height:6px}
   .crew-card{padding:2px 6px;column-gap:5px}
-  .crew-card .crew-location{line-height:10px}
-  .command-strip #command-hint{font-size:10px;line-height:1.25}
-  .coach[data-dock="crew"]{font-size:10px;line-height:1.25;padding-block:0}
   .crew-roster .crew-card{min-width:0;flex:1 1 0}
 }
 @media(max-height:374px) and (orientation:landscape){
-  .battle-screen{--rail-h:51px}
+  .battle-screen{--rail-h:max(44px,calc(51px - env(safe-area-inset-bottom)))}
 }
 @media(max-width:600px) and (min-height:471px){
   .battle-screen{--rail-h:134px}

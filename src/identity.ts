@@ -6,7 +6,7 @@
  * Nell's circle among five crew. All art is original vector drawing: inline
  * SVG strings for the DOM and matching Canvas paths for the battlefield.
  */
-import type { NodeKind } from './chart';
+import type { ChartNode, NodeKind } from './chart';
 import type { JobKind } from './enemy-crew';
 
 export type ShipIdentityId = 'wayward' | 'black-fin' | 'salvage' | 'pale-sovereign';
@@ -15,15 +15,15 @@ export type HullShape = 'round' | 'ram' | 'boxy' | 'spire';
 export type SailCut = 'square' | 'fin' | 'patched' | 'tattered';
 export type TrimStyle = 'rope' | 'teeth' | 'rivets' | 'bone';
 export interface ShipIdentity {
-  id: ShipIdentityId; name: string; label: string; epithet: string; emblem: EmblemId; glyph: string;
+  id: ShipIdentityId; name: string; /** Fits a chart marker. */ short: string; label: string; epithet: string; emblem: EmblemId; glyph: string;
   hull: HullShape; sail: SailCut; trim: TrimStyle; masts: 1 | 2 | 3;
   palette: { hull: string; edge: string; sail: string; flag: string; label: string };
 }
 export const SHIPS: Readonly<Record<ShipIdentityId, ShipIdentity>> = {
-  wayward: { id: 'wayward', name: 'The Wayward', label: 'THE WAYWARD • YOUR SHIP', epithet: 'round-bowed sloop · rope trim · compass-anchor flag', emblem: 'compass-anchor', glyph: '✦', hull: 'round', sail: 'square', trim: 'rope', masts: 1, palette: { hull: '#302f27', edge: '#7f6a48', sail: '#394440', flag: '#c7aa76', label: '#c7aa76' } },
-  'black-fin': { id: 'black-fin', name: 'The Black Fin', label: 'THE BLACK FIN', epithet: 'ram-bowed brig · iron teeth · fin flag', emblem: 'fin', glyph: '◣', hull: 'ram', sail: 'fin', trim: 'teeth', masts: 2, palette: { hull: '#19332f', edge: '#497665', sail: '#244b45', flag: '#6db69c', label: '#8fd0b4' } },
-  salvage: { id: 'salvage', name: 'The Black Fin salvage rig', label: 'BLACK FIN · SALVAGE RIG', epithet: 'patched box hull · rivets · crossed-hooks flag', emblem: 'crossed-hooks', glyph: '⚒', hull: 'boxy', sail: 'patched', trim: 'rivets', masts: 1, palette: { hull: '#2d2a22', edge: '#8a7a56', sail: '#3f3b2c', flag: '#d0b36b', label: '#d8c58f' } },
-  'pale-sovereign': { id: 'pale-sovereign', name: 'The Pale Sovereign', label: 'THE PALE SOVEREIGN', epithet: 'spired ghost galleon · bone ribs · bone-crown flag', emblem: 'bone-crown', glyph: '♛', hull: 'spire', sail: 'tattered', trim: 'bone', masts: 3, palette: { hull: '#1d2b33', edge: '#9fb9c4', sail: '#2b3e48', flag: '#dfe9ea', label: '#d6e6ea' } },
+  wayward: { id: 'wayward', name: 'The Wayward', short: 'Wayward', label: 'THE WAYWARD • YOUR SHIP', epithet: 'round-bowed sloop · rope trim · compass-anchor flag', emblem: 'compass-anchor', glyph: '✦', hull: 'round', sail: 'square', trim: 'rope', masts: 1, palette: { hull: '#302f27', edge: '#7f6a48', sail: '#394440', flag: '#c7aa76', label: '#c7aa76' } },
+  'black-fin': { id: 'black-fin', name: 'The Black Fin', short: 'Black Fin', label: 'THE BLACK FIN', epithet: 'ram-bowed brig · iron teeth · fin flag', emblem: 'fin', glyph: '◣', hull: 'ram', sail: 'fin', trim: 'teeth', masts: 2, palette: { hull: '#19332f', edge: '#497665', sail: '#244b45', flag: '#6db69c', label: '#8fd0b4' } },
+  salvage: { id: 'salvage', name: 'The Black Fin salvage rig', short: 'Salvage rig', label: 'BLACK FIN · SALVAGE RIG', epithet: 'patched box hull · rivets · crossed-hooks flag', emblem: 'crossed-hooks', glyph: '⚒', hull: 'boxy', sail: 'patched', trim: 'rivets', masts: 1, palette: { hull: '#2d2a22', edge: '#8a7a56', sail: '#3f3b2c', flag: '#d0b36b', label: '#d8c58f' } },
+  'pale-sovereign': { id: 'pale-sovereign', name: 'The Pale Sovereign', short: 'Sovereign', label: 'THE PALE SOVEREIGN', epithet: 'spired ghost galleon · bone ribs · bone-crown flag', emblem: 'bone-crown', glyph: '♛', hull: 'spire', sail: 'tattered', trim: 'bone', masts: 3, palette: { hull: '#1d2b33', edge: '#9fb9c4', sail: '#2b3e48', flag: '#dfe9ea', label: '#d6e6ea' } },
 };
 /** Enemy identity is presentation only: chart data (and therefore saves) is unchanged. */
 export function enemyIdentity(kind: NodeKind, depth: number): ShipIdentityId | null {
@@ -31,6 +31,13 @@ export function enemyIdentity(kind: NodeKind, depth: number): ShipIdentityId | n
   if (kind !== 'battle') return null;
   return depth >= 4 ? 'salvage' : 'black-fin';
 }
+/** What a stop is called wherever the captain reads it. Saved charts call every raider the Black Fin. */
+export function nodeName(n: ChartNode, short = false): string {
+  const id = enemyIdentity(n.kind, n.depth);
+  return id ? SHIPS[id][short ? 'short' : 'name'] : short ? n.shortName : n.name;
+}
+/** "Sink the Black Fin": the name inside a sentence. */
+export const shipInText = (id: ShipIdentityId) => SHIPS[id].name.replace(/^The /, 'the ');
 
 // ---- emblems ---------------------------------------------------------------
 /** Emblem paths on a 24×24 grid, shared by SVG and Canvas. */

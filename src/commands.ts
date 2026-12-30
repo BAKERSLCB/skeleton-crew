@@ -3,8 +3,8 @@
  * forwards taps here; orders themselves still go through `routeRoomOrder` and
  * the boarding API, so the benchmark, tests and UI share the same rules.
  *
- * Prompt priority: an answer just asked for while paused (a system explanation, #44, or who All hands left
- * behind, #45), then Quarters for a badly hurt pirate just selected (#50), then boarding danger, then order feedback, then a broadside about to land (#43),
+ * Prompt priority: an answer just asked for while paused (a system explanation, #44, who All hands left
+ * behind, #45, or why an order was refused), then Quarters for a badly hurt pirate just selected (#50), then boarding danger, then order feedback, then a broadside about to land (#43),
  * then the selected pirate's real location and active order, then general
  * guidance. Feedback stays until the next deliberate action or a new urgent alert.
  */
@@ -23,12 +23,14 @@ export type Tone = 'danger' | 'error' | 'info' | 'ok' | 'guide';
 export interface Feedback { text: string; tone: Exclude<Tone, 'danger' | 'guide'>; alertKey: string; stateKey: string;
   /** Shown ahead of a boarding alert until Resume: phones have one line, and the captain just asked. */
   leads?: boolean }
-export interface CommandUI { selectedId: string | null; mode: CommandMode; feedback: Feedback | null }
+export interface CommandUI { selectedId: string | null; mode: CommandMode; feedback: Feedback | null;
+  /** The enemy ship as the chart names it. Without one, the opening line names the ship by its rules alone. */
+  enemy?: string }
 export type OutcomeKind = 'paused' | 'aimed' | 'selected' | 'deselected' | 'ordered' | 'info' | 'rejected' | 'mode';
 export interface Outcome { ok: boolean; kind: OutcomeKind; message: string }
 export interface Prompt { primary: { text: string; tone: Tone }; secondary: string }
 
-export function createCommandUI(): CommandUI { return { selectedId: null, mode: 'inspect', feedback: null }; }
+export function createCommandUI(enemy?: string): CommandUI { return { selectedId: null, mode: 'inspect', feedback: null, enemy }; }
 
 const room = (index: number) => LOCATION_NAMES[index];
 const findOwned = (c: Combat, id: string | null) => (id ? c.player.crew.find(p => p.id === id) : undefined);
@@ -46,6 +48,8 @@ function feedback(c: Combat, ui: CommandUI, text: string, tone: Feedback['tone']
 }
 function outcome(c: Combat, ui: CommandUI, ok: boolean, kind: OutcomeKind, message = '', tone?: Feedback['tone']): Outcome {
   if (message && tone) feedback(c, ui, message, tone); else ui.feedback = null;
+  // A tap that did nothing has to say why, even while a boarding alert holds a phone's one line.
+  if (!ok && ui.feedback) ui.feedback.leads = true;
   return { ok, kind, message };
 }
 
@@ -119,7 +123,7 @@ export function tapRoom(c: Combat, ui: CommandUI, ship: ShipId, index: number, f
     return outcome(c, ui, false, 'rejected', reason, 'error');
   }
   if (ui.mode === 'aim') {
-    if (ship !== 'enemy') return outcome(c, ui, false, 'info', `${roomInfo(c, ship, index)} Aim at an enemy room.`, 'info');
+    if (ship !== 'enemy') return outcome(c, ui, false, 'info', `Aim at an enemy room. ${roomInfo(c, ship, index)}`, 'info');
     const result = routeRoomOrder(c, 'aim', null, 'enemy', index, features);
     if (!result.ok) return outcome(c, ui, false, 'rejected', readableReason(c, result.reason), 'error');
     ui.mode = 'inspect';
@@ -136,7 +140,7 @@ export function tapRoom(c: Combat, ui: CommandUI, ship: ShipId, index: number, f
   if (crossing(p)) return outcome(c, ui, false, 'rejected', readableReason(c, 'Already crossing', p), 'error');
   if (home(p)) {
     if (ship === 'enemy') {
-      if (ui.mode !== 'board') return outcome(c, ui, false, 'info', `${roomInfo(c, 'enemy', index)} ${p.name} must Board first (Crew orders).`, 'info');
+      if (ui.mode !== 'board') return outcome(c, ui, false, 'info', `${p.name} must Board first (Crew orders). ${roomInfo(c, 'enemy', index)}`, 'info');
       const result = routeRoomOrder(c, 'board', p.id, 'enemy', index, features);
       if (!result.ok) return outcome(c, ui, false, 'rejected', `Can't board: ${readableReason(c, result.reason, p)}`, 'error');
       ui.mode = 'move';
@@ -314,7 +318,7 @@ export function guidance(c: Combat, ui: CommandUI): string {
   if (c.result) return c.result === 'escaped' ? escapeText(c) : c.result === 'win' ? 'Victory! The enemy is sinking.' : 'The Wayward is sinking.';
   if (ui.mode === 'aim') return `Aim: ${c.paused ? 'tap' : 'pause, then tap'} an enemy room. Cannons fire there on every charge (now enemy ${room(c.target)}).`;
   // The initial pause always states the objective and the repeating target.
-  if (c.paused && c.elapsed === 0) return `Sink the ${c.ghost ? 'Pale Sovereign' : 'Black Fin'}: cannons repeat at enemy ${room(c.target)}. Aim with ✹ Cannons, then Resume ▶.`;
+  if (c.paused && c.elapsed === 0) return `Sink ${ui.enemy ?? (c.ghost ? 'the Pale Sovereign' : 'the Black Fin')}: cannons repeat at enemy ${room(c.target)}. Aim with ✹ Cannons, then Resume ▶.`;
   return c.paused ? `Paused · target enemy ${room(c.target)}. Select a pirate, or Resume ▶.` : `Firing at enemy ${room(c.target)} · tap the battlefield to pause.`;
 }
 

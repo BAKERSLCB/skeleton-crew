@@ -27,6 +27,8 @@ export interface DrawOptions {
 interface CrewTarget { id: string; x: number; y: number }
 export interface Box {
   x: number; y: number; w: number; h: number; enemy: boolean; index: number; crewTargets: CrewTarget[];
+  /** Set where the sea below the deck is too shallow for a tab, which then overlaps the room's floor. */
+  tabTop?: number;
   /** Optional cutaway anchors. Ladder is a fraction of the bay from the bow, including the 3px beam. */
   ladder?: number;
   feetY?: number;
@@ -48,12 +50,14 @@ export function layoutRooms(w: number, h: number): Box[] {
   // Crew scale with deck height. Limit it by room width in tall, narrow windows.
   const roomH = clamp(Math.min((h - 82) / 2, roomW * .78), 44, 76);
   const space = h - roomH * 2;
-  const top = space - (h < 145 ? LOWER_MARGIN : clamp(Math.round(space / 3), 32, 100));
+  // When both margins cannot hold a tab, the upper one does: the enemy's charge is always there.
+  const top = h < 145 ? Math.max(space - LOWER_MARGIN, Math.min(space - 3, TAB.h + TAB.gap)) : space - clamp(Math.round(space / 3), 32, 100);
+  const tabTop = h - TAB.h, shallow = top + roomH * 2 + 3 + TAB.gap > tabTop;
   return [false, true].flatMap(enemy => {
     const left = (enemy ? w - shipW - w * .025 : w * .025) + 10;
     return ROOM_NAMES.map((_, index) => ({
       x: left + (index % 3) * (roomW + 3), y: top + Math.floor(index / 3) * (roomH + 3),
-      w: roomW, h: roomH, enemy, index, crewTargets: [],
+      w: roomW, h: roomH, enemy, index, crewTargets: [], ...(shallow && index > 2 ? { tabTop } : {}),
     }));
   });
 }
@@ -446,7 +450,7 @@ function threatTabs(ctx: Context, boarding: Map<number, Threat>, aimed: Threat |
 
 /** Above an upper room, below a lower one. */
 export function roomTab(b: Box, width: number) {
-  return { x: b.x + (b.w - width) / 2, y: b.index < 3 ? Math.max(0, b.y - TAB.gap - TAB.h) : b.y + b.h + TAB.gap, w: width, h: TAB.h };
+  return { x: b.x + (b.w - width) / 2, y: b.index < 3 ? Math.max(0, b.y - TAB.gap - TAB.h) : b.tabTop ?? b.y + b.h + TAB.gap, w: width, h: TAB.h };
 }
 const chargeTabWidth = (b: Box) => Math.min(b.w, 92);
 function reticle(ctx: Context, x: number, y: number, r: number, color: string) {
@@ -490,11 +494,11 @@ function drawThreatTab(ctx: Context, tab: ThreatTab) {
   ctx.restore();
 }
 
-/** "✚ HEALING" under Quarters while anyone heals there (#50). A threat to Quarters needs that tab, so then a cross follows the room's name, unless an arrival time is there. */
+/** "✚ HEALING" under Quarters while anyone heals there (#50). A threat to Quarters needs that tab, and a tab over the floor would cover the crew, so then a cross follows the room's name, unless an arrival time is there. */
 function drawHealing(ctx: Context, c: Combat, b: Box, threatened: boolean, selected: Pirate | undefined, compact: boolean) {
   const count = c.player.crew.filter(p => healingRate(c, p) > 0).length;
   if (!count) return;
-  if (threatened) {
+  if (threatened || b.tabTop !== undefined) {
     if (selected && walking(selected) && selected.shipId === 'player' && selected.destination === b.index) return;
     ctx.save(); ctx.font = `bold ${compact ? 10 : 11}px ui-monospace, monospace`;
     const x = b.x + 5 + ctx.measureText(ROOM_NAMES[b.index]).width + 8; ctx.restore();
