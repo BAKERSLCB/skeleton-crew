@@ -111,13 +111,22 @@ function follow() {
   if (pose.action === 'cross') camera.crossing(!quiet);
   else camera.near(sideOf(p), { x: pose.x, y: pose.y - 80 }, !quiet);
 }
+/** Brings someone into view without moving anything that is already in reach. */
+function show(p: Pirate) {
+  const pose = cast.poses.find(q => q.id === p.id), side = sideOf(p);
+  if (!pose) return;
+  if (pose.action === 'cross') return camera.crossing(!quiet);
+  const at = camera.screen(side, { x: pose.x, y: pose.y - 60 });
+  if (camera.canOrder && at.x > 30 && at.x < camera.w - 30 && at.y > 40 && at.y < camera.h - 20) return;
+  camera.around(side, { x: pose.x, y: pose.y - 80 }, !quiet);
+}
 function select(ids: string[], move = true) {
   cancel(); detach();
   picked = ids; mode = 'inspect';
   const [first] = mates();
   if (!first) return;
   portrait(el('locate').querySelector('canvas')!.getContext('2d')!, lookOf(first, c.player.crew.indexOf(first)));
-  if (move) follow();
+  if (move) show(first);
   info(`Tap where ${names(mates())} should go`);
 }
 function order(p: Pirate, run: () => OrderResult): string | null { const r = run(); return r.ok ? null : `${p.name}: ${r.reason.toLowerCase()}`; }
@@ -192,6 +201,14 @@ function powerMenu() {
     return `<div><span><strong>${SYSTEM_NAME[s]}</strong><small class="${r.cause ? 'bad' : ''}">${r.value} ${r.unit}${r.cause ? ' · ' + r.cause.word.toLowerCase() : ''}</small></span><b role="img" aria-label="${n} of 3">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</b>` +
       `<button data-power="${s}" data-change="-1" aria-label="Less ${SYSTEM_NAME[s]} power" ${n ? '' : 'disabled'}>−</button><button data-power="${s}" data-change="1" aria-label="More ${SYSTEM_NAME[s]} power" ${n < 3 && free ? '' : 'disabled'}>+</button></div>`;
   }).join('') + '</div><p>Six points run the ship. Take one away to use it somewhere else.</p>');
+}
+/** Go back to their post, or keep the space they stand in as the new one. */
+function postMenu() {
+  const chosen = mates(), home = chosen.filter(p => p.shipId === 'player' && !p.transit && p.health > 0), spots = [...new Set(home.map(p => p.destination))];
+  const lines = chosen.map(p => `<li><strong>${p.name}</strong> ${spaceName(c.player, p.post ?? homeStation(p))}</li>`).join('');
+  modal('Posts', `<ul id="duties">${lines}</ul><div id="tools"><button id="recall" class="primary" ${home.length ? '' : 'disabled'}>Go to ${chosen.length > 1 ? 'their posts' : spaceName(c.player, chosen[0].post ?? homeStation(chosen[0]))}</button>` +
+    `<button id="keep" ${home.some(p => p.destination !== (p.post ?? homeStation(p))) ? '' : 'disabled'}>${spots.length === 1 ? `Make ${spaceName(c.player, spots[0])} the post` : 'Keep where they are'}</button></div>` +
+    '<p>A post is where someone goes when you call all hands back.</p>');
 }
 function guide() {
   modal('Captain’s guide',
@@ -268,7 +285,7 @@ function controls(threats: Threat[]) {
     put(el('duty'), chosen.length > 1 ? chosen.map(q => q.name).join(', ') : duty(p));
     toggle(el('locate'), following);
     const away = chosen.some(q => q.shipId === 'enemy'), going = chosen.some(q => q.transit && q.transit.phase !== 'crossing');
-    caption('post', art.anchor, 'To post');
+    caption('post', art.anchor, 'Post');
     caption('board', art.board, mode === 'board' ? 'Cancel' : going ? 'Call off' : away ? 'Come home' : 'Board');
     toggle(el('board'), mode === 'board');
   }
@@ -321,7 +338,14 @@ document.addEventListener('click', e => {
       for (const p of away) moveCrewById(c, p.id, 'player', p.post ?? homeStation(p));
       info(away.length ? `${names(away)} returning to posts` : 'Everyone aboard is at their post'); break;
     }
-    case 'post': {
+    case 'post': postMenu(); break;
+    case 'keep': {
+      const home = mates().filter(p => p.shipId === 'player' && !p.transit && p.health > 0);
+      for (const p of home) p.post = p.destination;
+      dialog.close(); info(home.length > 1 ? `New posts for ${names(home)}` : `${names(home)} keeps ${spaceName(c.player, home[0].destination)}`); break;
+    }
+    case 'recall': {
+      dialog.close();
       const home = mates().filter(p => p.shipId === 'player');
       for (const p of home) moveCrewById(c, p.id, 'player', p.post ?? homeStation(p));
       info(home.length ? `${names(home)} to post` : 'Bring them home first'); break;

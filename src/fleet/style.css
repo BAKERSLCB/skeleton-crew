@@ -35,3 +35,5 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #roster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #roster button > span { min-width:0; flex:1 }
 @container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px } }
+
+#duties { list-style:none; margin:10px 0; padding:0; display:flex; flex-wrap:wrap; gap:6px 18px } #duties strong { margin-right:4px }

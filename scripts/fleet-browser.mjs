@@ -71,15 +71,18 @@ async function play(browser, name, [id, cols, rows, crew]) {
   // The whole crew is listed. One of them can be found, followed and sent, then recalled.
   await tap('#wide'); await tap('#crew');
   assert.equal(await page.locator('[data-mate]').count(), crew);
-  await tap('[data-mate="kit"]'); await check(); await selected('#locate'); await snap('chosen');
+  await tap('[data-mate="kit"]'); await check(); await snap('chosen'); await tap('#locate'); await selected('#locate');
   await tap(`[data-deck="${rows - 1}"]`);
   const visible = await page.evaluate(() => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)));
   const goal = visible.filter(n => n >= cols * (rows - 1)).at(0);
   await touch(bay(0, goal));
   assert.match(await text('#duty'), /→ .+ \d+s/);
   assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, goal);
-  await tap('#post'); assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, 0);
-  await tap('#clear');
+  await tap('#post'); await tap('#recall'); assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, 0);
+  // A space can become someone's own post, and all hands go back to it.
+  await touch(bay(0, goal)); await tap('#post'); await tap('#keep');
+  assert.equal((await state()).player.crew.find(p => p.id === 'kit').post, goal);
+  await tap('#clear'); await tap('#posts'); assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, goal);
 
   // A drag that starts and ends over rooms never aims. A tap does, once.
   await tap('#aim'); await selected('#enemy');

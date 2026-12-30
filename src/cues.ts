@@ -8,6 +8,7 @@
  * The log lives beside the combat object in a WeakMap: the `Combat` shape,
  * its snapshots and the deterministic simulation are unchanged.
  */
+import { planOf } from './plans';
 import type { Combat } from './combat';
 import type { ShipId } from './boarding';
 
@@ -85,7 +86,8 @@ export function sweepCues(c: Combat) {
     if (p.health <= 0 && !b.down.has(p.id)) emitCue(c, { kind: 'down', ship: p.shipId, room: p.room, who: p.name, faction: p.faction });
     if (p.health <= 0) b.down.add(p.id); else b.down.delete(p.id);
     const t = p.transit, biting = !!t && !t.retreat && (t.phase === 'attachment' || t.phase === 'crossing');
-    if (biting && !b.hooked.has(p.id)) emitCue(c, { kind: 'hook', ship: t!.destinationShip, room: t!.destinationRoom, who: p.name, faction: p.faction });
+    // On a fleet hull the hook bites at the rail, wherever the boarder means to go from there.
+    if (biting && !b.hooked.has(p.id)) emitCue(c, { kind: 'hook', ship: t!.destinationShip, room: c[t!.destinationShip].hullClass ? planOf(c[t!.destinationShip]).rail : t!.destinationRoom, who: p.name, faction: p.faction });
     if (!biting && b.hooked.has(p.id) && p.health > 0 && p.shipId !== p.faction) emitCue(c, { kind: 'land', ship: p.shipId, room: p.room, who: p.name, faction: p.faction });
     if (biting) b.hooked.add(p.id); else b.hooked.delete(p.id);
   }

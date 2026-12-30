@@ -142,6 +142,10 @@ export class Camera {
   near(side: Side, point: Point, ease = true) {
     this.go({ ...this.world(side, point), scale: this.close }, ease);
   }
+  /** The whole deck around a point: close enough to order, wide enough to see where to send someone. */
+  around(side: Side, point: Point, ease = true) {
+    this.go({ ...this.world(side, point), scale: this.deck(side) }, ease);
+  }
   room(side: Side, bay: Bay, ease = true) {
     this.near(side, { x: (bay.col + .5) * W, y: (bay.row - .5) * H }, ease);
   }
