@@ -78,6 +78,14 @@ async function play(browser, name, hull, ending) {
     await decide(true); await snap('won'); await reload();
     assert(await page.isVisible('#port')); const after = await cruise(); assert.equal(after.leg, 2); assert(after.gold > hired.gold); await snap('second');
     await reload(); assert.deepEqual(await cruise(), after);
+    // Somebody off the beaten ship: every choice is on one card. Held, they are on the crew list, and one tap lets them go for nothing (#78).
+    const row = page.locator('[data-captive]:enabled').first(), whose = await row.getAttribute('data-captive');
+    for (const [w, h] of [[667, 320], [844, 390]]) { await size(w, h); await row.tap(); await check(); await snap(`survivor-${w}`); await tap('#done'); }
+    await row.tap(); await page.locator('[data-choice="hold"]').dblclick(); await settled();
+    const kept = await cruise(), them = kept.ship.crew.at(-1); assert.equal(kept.settled[whose], 'held'); assert.deepEqual(them.story, [{ kind: 'taken', leg: 2 }]); assert.equal(kept.gold, after.gold);
+    await reload(); assert.deepEqual(await cruise(), kept); await tap('#port-crew'); await check(); await snap('held');
+    await page.locator(`[data-free="${them.id}"]`).dblclick(); await settled(); await tap('#done');
+    const free = await cruise(); assert.equal(free.gold, after.gold); assert(!free.ship.crew.some(p => p.story?.at(-1).kind === 'taken')); assert.equal(free.ship.crew.length + free.ashore.length, kept.ship.crew.length);
     while ((await cruise()).phase !== 'over') { await tap('#port-sail'); await decide(true); await tap('#onward'); }
     assert.equal(await page.textContent('#port-name'), 'The Black Fin is beaten'); await snap('beaten');
   }

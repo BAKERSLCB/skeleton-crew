@@ -58,5 +58,5 @@ The second sails a voyage to a win and another to a loss. Leave out `--engines` 
 
 ## Not here yet
 
-- Taking prisoners (#78), revolt (#79) and a smarter Black Fin (#80). Costs and strengths are not balanced yet (#81).
+- Revolt (#79) and a smarter Black Fin (#80). Costs and strengths are not balanced yet (#81).
 - Real phone speed, touch and safe areas have not been measured. See #65.

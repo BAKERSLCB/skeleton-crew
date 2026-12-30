@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createCruise, hire, takeSalvage } from './cruise';
-import { harbourAt } from './cruise-chart';
+import type { HullId } from '../plans';
+import { BERTHS, createCruise, hire, takeSalvage } from './cruise';
+import { hold } from './cruise-captives';
+import { dealerAt, harbourAt, LEGS } from './cruise-chart';
 import { harbourView } from './cruise-view';
-import { companyMarkup, fittingsMarkup, offerMarkup, offersMarkup, routeMarkup } from './port-markup';
+import { captiveMarkup, companyMarkup, fittingsMarkup, offerMarkup, offersMarkup, routeMarkup } from './port-markup';
 
 const offers = (c: ReturnType<typeof createCruise>) => harbourView(c)!.stops.flatMap(s => s.offers);
 describe('a harbour on the page', () => {
@@ -39,4 +41,34 @@ describe('a harbour on the page', () => {
     expect(companyMarkup(cruise)).not.toContain('<img');
   });
   it('marks the way travelled', () => expect(routeMarkup(3, 6).match(/past/g)).toHaveLength(2));
+});
+describe('people who are held, on the page (#78)', () => {
+  const seed = 4, leg = Array.from({ length: LEGS }, (_, i) => i + 1).find(l => dealerAt(seed, l).length)!;
+  /** Moored where the dealer is, with two of the last ship's hands waiting for a word. */
+  const moored = (hull: HullId = 'brigantine') => { const cruise = createCruise(seed, hull); cruise.leg = leg; cruise.survivors = [0, 1].map(i => ({ id: `fin-${leg - 1}-${i}`, health: 20 + i * 60, water: i === 0 })); return cruise; };
+  it('gives everybody one row, and nothing is done until a choice is made on their own card', () => {
+    const cruise = moored(), v = harbourView(cruise)!, html = offersMarkup(v), all = [...v.captives.dealer, ...v.captives.survivors];
+    expect(all.length).toBeGreaterThan(2);
+    for (const p of all) { expect(html.split(`data-captive="${p.id}"`).length, p.id).toBe(2); expect(html).toContain(p.person.name); }
+    expect(html).not.toContain('data-choice'); expect(html).toContain('Put all 2 ashore');
+    expect(captiveMarkup(v.captives.survivors[0])).toMatch(/badly hurt/i);
+  });
+  it('puts letting them go first, and says what holding them is', () => {
+    const v = harbourView(moored())!;
+    for (const p of [...v.captives.dealer, ...v.captives.survivors]) {
+      const html = captiveMarkup(p), order = [...html.matchAll(/data-choice="(\w+)"/g)].map(m => m[1]);
+      expect(['ransom', 'putAshore']).toContain(order[0]); expect(order.at(-1)).toBe('hold'); expect(html).toContain('They never agreed to it.');
+    }
+  });
+  it('says why a choice cannot be made, and leaves the way out open', () => {
+    const cruise = moored('sloop'); while (cruise.player.crew.length < BERTHS.sloop) cruise.player.crew.push({ ...cruise.player.crew[0], id: `x${cruise.player.crew.length}` });
+    const [p] = harbourView(cruise)!.captives.survivors, html = captiveMarkup(p);
+    expect(html).toMatch(/data-choice="hold"[^>]*disabled/); expect(html).toContain('No berth free'); expect(html).not.toMatch(/data-choice="putAshore"[^>]*disabled/);
+  });
+  it('shows who is held, why the ship is uneasy, and a way to let them go', () => {
+    const cruise = moored(), [p] = harbourView(cruise)!.captives.survivors; expect(companyMarkup(cruise)).not.toMatch(/Unrest|data-free/);
+    expect(hold(cruise, p.id).ok).toBe(true);
+    const html = companyMarkup(cruise); expect(html).toMatch(/Unrest \d+ of 100/); expect(html).toContain(`data-free="${cruise.player.crew.at(-1)!.id}"`); expect(html).toContain('data-status="held"');
+    expect(offersMarkup(harbourView(cruise)!)).toMatch(new RegExp(`data-captive="${p.id}" disabled>.*?Held`));
+  });
 });

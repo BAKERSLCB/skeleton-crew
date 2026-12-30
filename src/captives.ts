@@ -79,7 +79,7 @@ export function tell(p: Pirate, kind: DeedKind, more: Omit<Deed, 'kind'>): boole
 }
 const times = (n: number) => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
 const CAUSES: Partial<Record<DeedKind, (n: number) => string>> = {
-  bought: () => 'was bought from a dealer and kept', taken: () => 'was pulled from the water and kept', sailed: n => `was taken to sea ${times(n)} against their will`,
+  bought: () => 'was bought from a dealer and kept', taken: () => 'was taken off a beaten ship and kept', sailed: n => `was taken to sea ${times(n)} against their will`,
   worked: n => `was put to work ${times(n)}`, refused: n => `refused ${times(n)} and is still held`, hurt: n => `was hurt here ${times(n)}`, mourned: () => 'saw somebody else who was held here die',
 };
 export interface Grievance { cause: DeedKind; count: number; weight: number; text: string }
@@ -189,9 +189,9 @@ export function freeAtSea(c: Combat, id: string): OrderResult {
 /** How much a free hand minds that people are held aboard, and what is behind it. Nobody aboard thinks well of it. */
 export function minding(p: Pirate, crew: readonly Pirate[], memory?: CrewMemory): { deep: boolean; text: string } | null {
   if (isBound(p) || !crew.some(isHeld)) return null;
-  const met = memory?.crew.find(r => r.id === p.id)?.memories.filter(m => m.kind === 'side-by-side') ?? [], mate = crew.find(q => isHeld(q) && met.some(m => m.with === q.id));
+  const met = memory?.crew.find(r => r.id === p.id)?.memories.filter(m => m.kind === 'old-shipmates') ?? [], mate = crew.find(q => isHeld(q) && met.some(m => m.with === q.id));
   if (p.captivity) return { deep: true, text: 'knows what it is to be held' };
-  if (mate) return { deep: true, text: `fought beside ${mate.name} and wants them free` };
+  if (mate) return { deep: true, text: `sailed with ${mate.name} and wants them free` };
   if (p.trait === 'Mender') return { deep: true, text: 'has seen what it does to people' };
   if (p.trait === 'Witch-touched') return { deep: true, text: 'hears them at night' };
   return { deep: false, text: 'did not sign on for this' };

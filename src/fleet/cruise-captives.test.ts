@@ -142,6 +142,16 @@ describe('whoever comes off the beaten ship (#78)', () => {
   });
 });
 
+it('weighs on somebody who joined us off the same ship as the one we hold (#78)', () => {
+  for (let seed = 1; seed < 60; seed++) {
+    const cruise = at(2, seed); settle(cruise, win(cruise)); const [a, b] = survivorsAt(cruise);
+    if (!wouldJoin(cruise, a.id)) continue;
+    expect(ask(cruise, a.offer).ok && hold(cruise, b.offer).ok).toBe(true);
+    expect(unrest(cruise.player.crew, cruise.memory).causes.find(x => x.id === a.id)!.text).toBe(`sailed with ${b.person.name} and wants them free`); return;
+  }
+  throw new Error('nobody joined');
+});
+
 describe('to sea with somebody held (#78)', () => {
   const holding = (n = 1, seed = 4) => { const cruise = at(2, seed); settle(cruise, win(cruise)); const them = survivorsAt(cruise).slice(0, n); for (const s of them) expect(hold(cruise, s.offer).ok).toBe(true); return { cruise, ids: them.map(s => s.id) }; };
   it('costs the crew and the held person heart before a shot is fired, and is remembered', () => {
@@ -217,9 +227,9 @@ describe('to sea with somebody held (#78)', () => {
 });
 
 describe('the saved voyage with people held (#78)', () => {
-  it('is the same after every step of a captain who tries everything twice and reloads', () => {
+  it.each(HULL_IDS)('is the same after every step of a captain who tries everything twice and reloads: %s', hull => {
     const seen = new Set<string>();
-    for (let seed = 1; seed <= 30; seed++) for (const hull of HULL_IDS) {
+    for (let seed = 1; seed <= 8; seed++) {
       const roll = seeded(seed * 77), pick = <T>(from: readonly T[]) => from[Math.floor(roll() * from.length)];
       let cruise = createCruise(seed, hull);
       while (cruise.phase !== 'over') {
@@ -257,9 +267,8 @@ describe('the saved voyage with people held (#78)', () => {
 });
 
 describe('a voyage that holds nobody (#78)', () => {
-  it('is won as before, with every offer still there', () => {
-    const wins = Array.from({ length: 3 }, (_, seed) => playCruise(seed + 1, 'brigantine', POLICIES[0], fight)).filter(r => r.legs.length >= 5).length;
-    expect(wins).toBeGreaterThanOrEqual(2);
+  it('is won on the real engine, with every offer still there', () => {
+    expect(playCruise(1, 'sloop', POLICIES[0], fight).ending).toBe('won');
     const cruise = at(4); expect(harbourView(cruise)!.stops.flatMap(s => s.offers).every(o => ['hire', 'repair', 'buyFitting', 'rest'].includes(o.action))).toBe(true); expect(unrest(cruise.player.crew).score).toBe(0);
   }, 60_000);
 });

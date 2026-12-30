@@ -18,6 +18,7 @@ export const icons = {
   chain: glyph('<circle cx="6" cy="6" r="3.5"/><circle cx="18" cy="18" r="3.5"/><path d="m9 9 2 2m2 2 2 2"/>'),
   rest: glyph('<path d="M20 14A8.5 8.5 0 1 1 10 4a7 7 0 0 0 10 10z"/>'),
   done: glyph('<path d="m5 12 5 5L19 7"/>'),
+  ashore: glyph('<path d="M3 20c3-3 6-3 9-3s6 0 9 3M12 4v9m-4-4 4 4 4-4"/>'),
   book: glyph('<path d="M4 4h6a2 2 0 0 1 2 2v14a3 3 0 0 0-3-2H4zM20 4h-6a2 2 0 0 0-2 2v14a3 3 0 0 1 3-2h5z"/>'),
 };
 const SETTLED = { joined: 'Aboard', declined: 'Sent on', salvage: 'Salvaged', bought: 'Bought', rested: 'Rested', won: '', escaped: '', lost: '', freed: 'Free', held: 'Held' } as const;
@@ -46,7 +47,7 @@ function captiveRow(p: CaptiveView): string {
 }
 function captivesMarkup({ dealer, survivors }: HarbourView['captives']): string {
   const waiting = survivors.filter(p => !p.settled);
-  return (survivors.length ? `<h2>Off the Black Fin</h2>${waiting.length > 1 ? `<button class="offer" id="port-ashore"><i>${icons.done}</i><span><strong>Put all ${waiting.length} ashore</strong><small>They go free. So does anybody you do not choose for</small></span><span class="free">Free</span></button>` : ''}${survivors.map(captiveRow).join('')}` : '') +
+  return (survivors.length ? `<h2>Off the Black Fin</h2>${waiting.length > 1 ? `<button class="offer" id="port-ashore"><i>${icons.ashore}</i><span><strong>Put all ${waiting.length} ashore</strong><small>They go free, as do any left when we sail</small></span><span class="free">Free</span></button>` : ''}${survivors.map(captiveRow).join('')}` : '') +
     (dealer.length ? `<h2>A dealer who holds people</h2>${dealer.map(captiveRow).join('')}` : '');
 }
 /** One person and every choice, each with what comes of it. Letting them go comes first. */

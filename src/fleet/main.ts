@@ -65,8 +65,8 @@ const ask = (key: string, text: string, ms: number) => { info(text, ms); asked =
 function caption(id: string, icon: string, text: string) { const b = button(id); if (b.textContent !== text) b.innerHTML = icon + '<span>' + text + '</span>'; }
 
 const mates = () => picked.map(id => c.player.crew.find(p => p.id === id)!).filter(Boolean);
-/** Those who can take an order now. */
-const able = () => mates().filter(p => p.health > 0 && p.transit?.phase !== 'crossing');
+/** Those who can take an order now. Somebody freed takes none. */
+const able = () => mates().filter(p => p.health > 0 && p.transit?.phase !== 'crossing' && p.captivity?.state !== 'freed');
 /** Everyone chosen is held aboard, so what they can be told is where to go, or that they are free (#78). */
 const captive = () => picked.length > 0 && mates().every(isHeld);
 /** Everything those held have said in this battle, in order. */
@@ -186,7 +186,7 @@ function select(ids: string[], move = true) {
   const [first] = mates();
   if (!first) return;
   if (move) show(first);
-  info(able().length ? `Tap where ${names(able())} should go` : mates().every(p => p.health <= 0) ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} down and cannot take orders` : `${names(mates())} cannot take orders while crossing`);
+  info(able().length ? `Tap where ${names(able())} should go` : mates().every(p => p.health <= 0) ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} down and cannot take orders` : mates().some(p => p.captivity?.state === 'freed') ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} free and waiting for the next harbour` : `${names(mates())} cannot take orders while crossing`);
 }
 /** Losing the wheel or the whole ship's company is worth a second tap. Everything else is only reported. */
 const GRAVE = /^Leaves nobody (at the helm|to work the ship)/;
@@ -401,7 +401,7 @@ function controls(threats: Threat[]) {
   el('actions').hidden = !!chosen.length || special; el('helm').hidden = !steering; el('guns').hidden = !aiming;
   if (chosen.length) {
     const [p] = chosen;
-    put(el('chosen'), chosen.length > 1 ? `${chosen.length} crew` : p.name);
+    put(el('chosen'), chosen.length > 1 ? `${chosen.length} crew` : isHeld(p) ? `${p.name} · Held` : p.captivity?.state === 'freed' ? `${p.name} · Free` : p.name);
     put(el('duty'), chosen.length > 1 ? chosen.map(q => q.name).join(', ') : duty(c, p.id));
     if (faced !== p.id) { faced = p.id; portrait(el('locate').querySelector('canvas')!.getContext('2d')!, lookOf(p, c.player.crew.indexOf(p))); }
     toggle(el('locate'), following); button('post').disabled = chosen.every(q => q.health <= 0);

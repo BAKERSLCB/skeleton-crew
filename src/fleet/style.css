@@ -125,6 +125,7 @@ main { position:relative }
 #unrest { margin:0 0 9px; padding:8px 10px; border-radius:7px; background:var(--panel) }
 #unrest[data-level=rising] strong,#unrest[data-level=high] strong { color:var(--gold) } #unrest[data-level=high] strong { color:var(--red) }
 #unrest ul { list-style:none; margin:4px 0 0; padding:0; display:grid; gap:2px; font-size:13px }
+#roster > div:has([data-free]) { grid-column:span 2 }
 #roster [data-free] { flex:none; padding-inline:10px; background:var(--edge); color:var(--mint) }
 #choices-made { list-style:none; margin:0; padding:0; display:grid; gap:9px }
 #choices-made li { display:grid; grid-template-columns:minmax(150px,auto) minmax(0,1fr); gap:12px; align-items:center }

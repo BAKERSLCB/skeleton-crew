@@ -17,7 +17,7 @@ export const HOLDING = {
   join: .3,
   /** How likely somebody we held is to stay once free, before what they have against us comes off it. It is never certain. */
   stay: .5,
-  /** Morale. What each leg held costs them, and what it costs a free hand to sail with somebody held. */
+  /** Morale. What each leg held costs them, and what it costs a free hand to sail with one person held. Every further one costs it again. */
   held: 6, deep: 6, some: 3,
   /** What a survivor who was pulled out of the water has left. */
   water: 20,
@@ -137,7 +137,7 @@ export function hold(cruise: Cruise, id: string): Done {
 /** How likely this person is to stay of their own accord, 0 to `HOLDING.stay`. Only how they were treated counts. */
 export const stayChance = (story: readonly Deed[]) => Math.max(0, HOLDING.stay - grievance(story) / 100);
 const LEAVES: Partial<Record<DeedKind, string>> = {
-  bought: '“You paid for me. You do not get to be thanked for it.”', taken: '“You pulled me out and then you kept me. I am going.”', sailed: '“You took me out there again. I am going.”',
+  bought: '“You paid for me. You do not get to be thanked for it.”', taken: '“You beat her. That never made me yours. I am going.”', sailed: '“You took me out there again. I am going.”',
   worked: '“I did your work. Do it yourself now.”', refused: '“I told you no. You heard me and kept me. I am going.”', hurt: '“I bled for this ship and it was never mine. I am going.”', mourned: '“One of us did not get to walk off. I will.”',
 };
 const STAYS = ['“I am not staying for you. I like some of them. I will sign.”', '“Nobody ordered me to say this. I will stay a while.”', '“I would rather choose this deck than somebody else’s. I will stay.”'] as const;
@@ -175,7 +175,7 @@ export function castOff(cruise: Cruise) {
   const all = cruise.player.crew;
   for (const p of crewOf(cruise)) {
     const { deep } = minding(p, all, cruise.memory)!;
-    p.morale = clamp(p.morale - (deep ? HOLDING.deep : HOLDING.some), 0, 100);
+    p.morale = clamp(p.morale - (deep ? HOLDING.deep : HOLDING.some) * held.length, 0, 100);
     if (!remembers(cruise, p.id, 'saw-held')) remember(recorder(cruise), p.id, 'saw-held', held[0].id);
   }
   for (const p of held) { tell(p, 'sailed', { leg: cruise.leg }); p.morale = clamp(p.morale - HOLDING.held, 0, 100); }
