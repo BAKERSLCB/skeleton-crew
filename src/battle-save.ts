@@ -248,15 +248,16 @@ export function restoreBattle(raw: string | null): BattleLoad {
     };
     checkLines(combat);
     need(!SIDES.some(side => combat[side].harpoons!.some(h => h.shot || h.line !== null)) || combat.helm!.gap <= REACH, 'a line across open water');
-    if (v.minds !== undefined) { combat.minds = readMinds(v.minds, player.crew.map(p => p.id)) ?? undefined; need(combat.minds, 'bad crew'); }
     if (v.revolt !== undefined) { combat.revolt = readRevolt(combat, v.revolt) ?? undefined; need(combat.revolt, 'bad revolt'); }
+    const sailed = [...player.crew, ...combat.revolt?.gone ?? []].map(p => p.id);
+    if (v.minds !== undefined) { combat.minds = readMinds(v.minds, sailed) ?? undefined; need(combat.minds, 'bad crew'); }
     // They are bound for the wheel or the armoury only when they mean to take the ship, or fell on the way past.
     const inIt = [...combat.revolt?.members ?? [], ...combat.revolt?.spent ?? []];
     need(player.crew.every(p => !isBound(p) || !BARRED[planOf(player).spaces[p.destination].kind] || inIt.includes(p.id) || p.health <= 0), 'bad captive');
     // A battle in a cruise says which one it is, and carries its ledger with it (#71).
     need((v.battleId === undefined) === (v.ledger === undefined), 'bad battle id');
     if (v.battleId !== undefined) {
-      const ledger = readLedger(v.ledger, [...player.crew, ...combat.revolt?.gone ?? []].map(p => p.id), player.maxHull);
+      const ledger = readLedger(v.ledger, sailed, player.maxHull);
       need(typeof v.battleId === 'string' && /^[\w:.-]{1,64}$/.test(v.battleId) && ledger, 'bad battle id');
       combat.battleId = v.battleId; combat.ledger = ledger;
     }

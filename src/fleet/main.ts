@@ -38,6 +38,8 @@ import { between, Cast, type Pose } from './people';
 import { lookOf, portrait } from './figures';
 import { Sea, SHIP, SINKING } from './scene';
 import { soundFor } from '../sound';
+import { aftermath, choose as answer, demandsMarkup, standingMarkup, warning, type Choice } from './demands';
+import { defiance } from '../revolt';
 import { ashore, cutLabel, cutWarning, names, orderCut } from './words';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -198,7 +200,8 @@ function select(ids: string[], move = true) {
   const [first] = mates();
   if (!first) return;
   if (move) show(first);
-  info(able().length ? `Tap where ${names(able())} should go` : mates().every(p => p.health <= 0) ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} down and cannot take orders` : mates().some(p => p.captivity?.state === 'freed') ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} free and waiting for the next harbour` : `${names(mates())} cannot take orders while crossing`);
+  const no = mates().map(p => p.health > 0 && defiance(c, p));
+  info(no.every(Boolean) ? mates().length > 1 ? `${names(mates())} take no orders` : `${first.name} takes no orders: ${no[0]}` : able().length ? `Tap where ${names(able())} should go` : mates().every(p => p.health <= 0) ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} down and cannot take orders` : mates().some(p => p.captivity?.state === 'freed') ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} free and waiting for the next harbour` : `${names(mates())} cannot take orders while crossing`);
 }
 /** Losing the wheel or the whole ship's company is worth a second tap. Everything else is only reported. */
 const GRAVE = /^Leaves nobody (at the helm|to work the ship)/;
@@ -325,13 +328,30 @@ function shipsMenu() {
 }
 function roster(keep = false) {
   const at = dialog.scrollTop, focus = document.activeElement?.id;
-  modal(vessels[0].name + ' · Crew', crewMarkup(c, picked, several, search, touring ? cruise?.memory : undefined));
+  modal(vessels[0].name + ' · Crew', standingMarkup(c) + crewMarkup(c, picked, several, search, touring ? cruise?.memory : undefined));
   const rows = found(c, search);
   dialog.querySelectorAll('canvas').forEach((node, i) => { const k = c.player.crew.findIndex(p => p.id === rows[i].id); portrait(node.getContext('2d')!, lookOf(c.player.crew[k], k)); });
   if (!keep) return;
   dialog.scrollTop = at;
   const again = focus && document.getElementById(focus);
   if (again) { again.focus(); if (again instanceof HTMLInputElement) again.setSelectionRange(again.value.length, again.value.length); }
+}
+/** What people who stand up to the captain want, and what can be said to it (#79). The clock waits while it is open. */
+function demands() { const d = demandsMarkup(c); if (d) modal(d.title, d.body); else dialog.close(); }
+function reply(b: HTMLButtonElement) {
+  if (b.dataset.answer === 'wheel' && !b.dataset.sure) { b.dataset.sure = 'yes'; put(b, 'Tap again to give it'); return; }
+  const told = answer(c, b.dataset.answer as Choice['id']);
+  dialog.close(); heard.skip(c); heardOut = spokenUp().length; info(told.note, 5200);
+  if (c.paused) store.save();
+}
+/** Above both ships, whichever is on the screen. */
+function uneasy() {
+  const w = warning(c), b = button('uneasy');
+  b.hidden = !w;
+  if (!w) return '';
+  b.dataset.stand = w.who ?? 'all';
+  put(b.querySelector('strong')!, w.title); put(b.querySelector('small')!, w.detail + (w.seconds === null ? '' : ` · ${Math.ceil(w.seconds)}s`));
+  return w.spoken;
 }
 function powerMenu() {
   const free = 6 - SYSTEMS.reduce((n, s) => n + c.player.power[s], 0);
@@ -395,7 +415,7 @@ function alerts(threats: Threat[]) {
     const name = spaceName(c.player, t.room), left = t.harpoon ? t.harpoon.cut ?? 0 : t.seconds, seconds = left > 0 && Number.isFinite(left) ? ` ${Math.ceil(left)}s` : '';
     put(b.querySelector('strong')!, alertTitle(t) + seconds); put(b.querySelector('small')!, name + (t.bracer ? ` · ${t.bracer} bracing` : ''));
   });
-  const say = shown.map(t => `${alertTitle(t)}, ${spaceName(c.player, t.room)}`).join('. ');
+  const say = [uneasy(), ...shown.map(t => `${alertTitle(t)}, ${spaceName(c.player, t.room)}`)].filter(Boolean).join('. ');
   if (say !== spoken) { spoken = say; put(el('spoken'), say); }
 }
 
@@ -470,7 +490,7 @@ function controls(threats: Threat[]) {
   }
   el('result').hidden = !over; el('onward').hidden = !touring; put(el('onward'), cruise?.phase === 'over' ? 'Captain’s log' : 'Into harbour'); el('again').hidden = el('swap').hidden = touring;
   if (over) put(el('result').querySelector('h2')!, c.result === 'win' ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost');
-  if (over) { const fate = ashore(c); put(el('ashore'), fate); el('ashore').hidden = !fate; }
+  if (over) { const fate = [ashore(c), aftermath(c)].filter(Boolean).join('\n'); put(el('ashore'), fate); el('ashore').hidden = !fate; }
   for (const b of document.querySelectorAll<HTMLButtonElement>('#pause,#crew,#decks button,#actions button')) b.disabled = over;
   alerts(over ? [] : threats);
   const tip = over ? '' : message || (aiming ? `Tap an enemy room for ${gun === null ? 'all guns' : spaceName(c.player, gun)}` : steering ? helm.text : mode === 'board' ? [`Tap where ${names(chosen)} should board`, boardingProblem(c, 'player')].filter(Boolean).join(' · ') : c.paused && camera.whole && !threats.some(live) ? 'Paused' : '');
@@ -493,7 +513,7 @@ document.addEventListener('click', e => {
   if (audio.status !== 'running') audio.unlock();
   if (!b || b.disabled) return;
   audio.play('tap');
-  const { ship, deck, mate, side, bay, alert, power, change } = b.dataset;
+  const { ship, deck, mate, side, bay, alert, power, change, stand } = b.dataset;
   dirty = true;
   if (port.press(b)) return;
   if (ship) { if (b.dataset.sure) { dialog.close(); setOut(ship as HullId); } else if (ship === going(offered === 'cruise')?.hull) resume(); else askNew(ship as HullId); }
@@ -501,6 +521,8 @@ document.addEventListener('click', e => {
     if (several) { picked = pickMany(picked, mate); roster(true); }
     else { dialog.close(); select([mate]); }
   } else if (power) { allocate(c.player, power as System, Number(change)); powerMenu(); }
+  else if (b.dataset.answer) reply(b);
+  else if (stand) { if (stand === 'all') demands(); else { several = false; select([stand]); } }
   else if (alert !== undefined) { cancel(); detach(); camera.room(0, vessels[0].rooms[Number(alert)], !quiet); if (b.dataset.line) mode = 'helm'; }
   else if (b.dataset.helm) helmOrder(b.dataset.helm as HelmOrder);
   else if (b.dataset.iron) harpoon(Number(b.dataset.iron));
@@ -621,9 +643,10 @@ function frame(now: number) {
     lag += dt;
     while (lag >= TICK && !c.result) { lag -= TICK; before = cast.poses; wasGap = c.helm!.gap; step(c, TICK); cast.update(c, TICK); shows.update(c); }
     // Somebody held says it before they stop, and when they do.
-    const lines = spokenUp(), fresh = lines.slice(heardOut);
-    if (fresh.length) { heardOut = lines.length; info(fresh.join('\n'), 4200); }
-    for (const cue of heard.read(c)) { const sfx = soundFor(cue); if (sfx) audio.play(sfx, `${battle}:${cue.seq}`); }
+    const lines = spokenUp(), cues = heard.read(c), news = cues.flatMap(q => q.text ?? []), fresh = news.length ? news : lines.slice(heardOut);
+    heardOut = lines.length;
+    if (fresh.length) info(fresh.join('\n'), 5200);
+    for (const cue of cues) { if (cue.kind === 'revolt' && c.revolt?.stage === 'over') continue; const sfx = soundFor(cue); if (sfx) audio.play(sfx, `${battle}:${cue.seq}`); }
     if (c.result) { ended = now; finished(); select([]); goto(); if (document.activeElement !== document.body) pressed = button(touring ? 'onward' : 'again'); }
   } else if (dirty) before = cast.update(c, 0);
   audio.setLoop('fire', running && c.player.rooms.some(r => r.fire > .1));

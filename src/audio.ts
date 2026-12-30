@@ -33,7 +33,7 @@ export const VISIBLE_EQUIVALENT: Readonly<Record<Sfx, string>> = {
   clash: 'Crossed-swords sparks and a CLASH pop-up in the contested room',
   heal: 'FIRE OUT / SEALED pop-up, room health bar refills; port shows the repair',
   coins: 'Port purchase message and the gold counter change',
-  mutiny: 'Mutiny risk banner on the chart and the mutiny decision dialog',
+  mutiny: 'Mutiny risk banner on the chart and the mutiny decision dialog; in a fleet battle, the warning above the ships',
   tap: 'The pressed button’s own state change',
   victory: 'Victory prompt, plunder in the ship’s log, or the victory screen',
   defeat: 'Defeat screen with the reason',

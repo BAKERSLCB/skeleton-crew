@@ -12,6 +12,7 @@
 import { conscious, occupants, stationary, type OrderResult } from './boarding';
 import { freeAtSea, grievance, grievancesOf, isBound, isHeld, lot, naming, readStory, refuseWork, stateOf, tell, unrest, type Deed, type Unrest, type Why } from './captives';
 import { postOf, sickBayRoom, type Combat, type Pirate } from './combat';
+import { emitCue } from './cues';
 import { harpoonLines, releaseHarpoon } from './harpoon';
 import { cutLine, helmsman, holds, steer } from './helm';
 import { walkTo } from './movement';
@@ -118,16 +119,20 @@ export const unrestIn = (c: Combat): Unrest => unrest(c.player.crew, undefined, 
 
 const names = (people: readonly { name: string }[]) => naming(people.map(p => p.name));
 const verb = (people: readonly unknown[], one: string, many: string) => people.length > 1 ? many : one;
-/** Who would stand up now, whoever has most against us first. Held people do it once one of them has stopped alone, or without that when unrest is high; nobody follows a complaint of one. */
+/**
+ * Who would stand up now, whoever has most against us first. Held people do it once one of them has stopped alone, or
+ * without that when unrest is high, and never one by themselves. Free crew who were treated badly do it on their own account.
+ */
 function stirring(c: Combat): Pirate[] {
-  const held = c.player.crew.filter(p => isHeld(p) && aboard(p)), minds = (test: (m: Mind) => boolean) => (c.minds ?? []).filter(test).flatMap(m => { const p = byId(c, m.id); return aboard(p) && !isBound(p) ? [p] : []; });
+  const minds = (test: (m: Mind) => boolean) => (c.minds ?? []).filter(test).flatMap(m => { const p = byId(c, m.id); return aboard(p) && !isBound(p) ? [p] : []; });
   const fedUp = (p: Pirate) => c.elapsed >= REVOLT.patience + REVOLT.spread * lot(`${c.battleId ?? 'fight'}:${p.id}:up`);
-  if (!held.length) return minds(m => m.ill).filter(fedUp);
-  const { level } = unrestIn(c);
-  if (level === 'none' || level === 'low' || !held.some(p => p.captivity!.refusing || (level === 'high' && fedUp(p)))) return [];
+  const held = c.player.crew.filter(p => isHeld(p) && aboard(p));
+  if (!held.length && !c.minds) return [];
+  const own = minds(m => m.ill).filter(fedUp), { level } = unrestIn(c);
+  if (level === 'none' || level === 'low' || !held.some(p => p.captivity!.refusing || (level === 'high' && fedUp(p)))) return own;
   const angry = held.filter(p => p.captivity!.refusing || grievance(p.captivity!.story) >= REVOLT.spark).sort((a, b) => Number(!!b.captivity!.refusing) - Number(!!a.captivity!.refusing) || grievance(b.captivity!.story) - grievance(a.captivity!.story));
   const all = [...angry, ...minds(m => m.sides || m.ill)];
-  return all.length >= REVOLT.group ? all : [];
+  return all.length >= REVOLT.group ? all : own;
 }
 function demandOf(them: Pirate[]): Demand {
   const held = them.filter(isHeld);
@@ -147,16 +152,18 @@ export function placesOf(c: Combat): number[] {
   const plan = planOf(c.player), [benches] = plan.banks.filter(id => kindAt(c.player, id) === 'oars'), [pumps] = plan.stations.pumps, first = [benches, pumps].filter(id => id !== undefined);
   return [...(first.length ? first : [plan.haven]), c.revolt?.demand === 'home' ? plan.rail : plan.helm!];
 }
-/** The place they go for next, or null when there is none. */
+/** Those of them who are aboard and well enough to take a place. */
+const able = (c: Combat) => membersOf(c).filter(p => aboard(p) && fit(p));
+/** The place they go for next, or null when there is none or too few of them to take it. */
 export function nextPlace(c: Combat): number | null {
   const r = c.revolt;
-  if (!r || r.members.length < REVOLT.group || (r.stage !== 'stopped' && r.stage !== 'rising')) return null;
+  if (!r || able(c).length < REVOLT.group || (r.stage !== 'stopped' && r.stage !== 'rising')) return null;
   const places = placesOf(c);
   return r.place === null ? places[0] : places[places.indexOf(r.place) + 1] ?? null;
 }
 /** Who goes where: one stays behind at each place already taken while two are left to go on. Everybody goes to the boat. */
 function posts(c: Combat, place: number): Map<Pirate, number> {
-  const team = membersOf(c).filter(p => aboard(p) && fit(p)), places = placesOf(c), behind = place === planOf(c.player).rail ? [] : places.slice(0, places.indexOf(place)), n = Math.max(0, Math.min(behind.length, team.length - REVOLT.group));
+  const team = able(c), places = placesOf(c), behind = place === planOf(c.player).rail ? [] : places.slice(0, places.indexOf(place)), n = Math.max(0, Math.min(behind.length, team.length - REVOLT.group));
   return new Map(team.map((p, i) => [p, i < team.length - n ? place : behind[behind.length - (team.length - i)]]));
 }
 /** How many come for a place, and who of ours is there or on the way to keep it. As many as they are is enough. */
@@ -166,17 +173,21 @@ export function standoff(c: Combat, place: number): { coming: number; wardens: P
 const send = (c: Combat, p: Pirate, to: number) => { if (p.destination !== to) walkTo(c.player.rooms, p, to, planOf(c.player)); };
 
 // ---- what happens ------------------------------------------------------------------
+/** Writes it in the log and tells whoever is watching the page. */
+function say(c: Combat, text: string) { c.events.push(text); emitCue(c, { kind: 'revolt', ship: 'player', room: c.revolt?.place ?? planOf(c.player).haven, text }); }
 const set = (c: Combat, change: Partial<Revolt>) => { c.revolt = { ...c.revolt!, ...change }; };
 const legOf = (p: Pirate) => p.captivity!.story.at(-1)!.leg;
 const now = (c: Combat) => Math.floor(c.elapsed);
 /** A place as people speak of it here: it is the wheel they want, and the boat that hangs at the rail. */
-export const place = (c: Combat, id: number) => id === planOf(c.player).helm ? 'the wheel' : id === planOf(c.player).rail && c.revolt?.demand === 'home' ? 'the boat' : spaceName(c.player, id);
-const sentence = (text: string) => text[0].toUpperCase() + text.slice(1);
+export function place(c: Combat, id: number): string {
+  const { helm, rail, haven, stations } = planOf(c.player);
+  return id === helm ? 'the wheel' : id === rail && c.revolt?.demand === 'home' ? 'the boat' : kindAt(c.player, id) === 'oars' ? 'the oars' : id === stations.pumps[0] ? 'the pumps' : id === haven ? 'the hold' : spaceName(c.player, id);
+}
 /** It is over, one way. Whoever is free and was promised nothing goes back to work. */
 function close(c: Combat, outcome: Outcome, said: string, more: Partial<Revolt> = {}) {
   const back = membersOf(c).filter(p => aboard(p) && !isBound(p) && p.id !== more.steward && more.answer !== 'rest');
   set(c, { stage: 'over', outcome, clock: null, place: null, ...more });
-  c.events.push(said);
+  say(c, said);
   for (const p of back) send(c, p, postOf(p));
 }
 function contested(c: Combat, said: string) {
@@ -212,20 +223,20 @@ function setOut(c: Combat, to: number) {
     const who = `${names(wardens)} ${verb(wardens, 'stands', 'stand')} between them and ${place(c, to)}`;
     if (balked + 1 >= REVOLT.tries) return contested(c, `${who}, and they give it up.`);
     set(c, { balked: balked + 1, clock: REVOLT.again });
-    c.events.push(`${who}, and they hold back.`);
+    say(c, `${who}, and they hold back.`);
     return;
   }
   for (const p of membersOf(c)) if (isHeld(p)) tell(p, 'rose', { leg: legOf(p), at: now(c) });
   set(c, { stage: 'rising', place: to, clock: null, balked: 0 });
-  const them = membersOf(c).filter(p => aboard(p) && fit(p));
-  c.events.push(`${names(them)} ${verb(them, 'goes', 'go')} for ${place(c, to)}.`);
+  const them = able(c);
+  say(c, `${names(them)} ${verb(them, 'goes', 'go')} for ${place(c, to)}.`);
 }
 /** Whether it has settled itself: everybody held was set free, or too few are left to go on. */
 export function reconsider(c: Combat) {
   const r = c.revolt;
   if (!r || r.stage === 'over') return;
   const all = membersOf(c), live = all.filter(p => aboard(p) && p.captivity?.state !== 'freed'), held = live.some(isHeld), freed = all.some(p => p.captivity?.state === 'freed');
-  if (!held && freed) return close(c, 'peaceful', 'Everybody who was held is free, and the rest go back to work.', { answer: 'freed' });
+  if (!held && freed) return close(c, 'peaceful', c.player.crew.some(isHeld) ? 'Those who stood up are free, and it ends there.' : 'Nobody is held here any longer, and it ends there.', { answer: 'freed' });
   if (!live.length || (!held && all.some(isHeld))) return close(c, 'contested', 'Nobody is left on their feet to go on with it.');
   if (live.length !== r.members.length) set(c, { members: live.map(p => p.id), spent: [...r.spent, ...r.members.filter(id => !live.some(p => p.id === id))] });
   if (r.stage === 'rising' && live.filter(fit).length < REVOLT.group) contested(c, 'Too few of them are left to go on, and they give it up.');
@@ -240,7 +251,7 @@ function stepRising(c: Combat, dt: number) {
   const next = nextPlace(c), who = `${names(there)} ${verb(there, 'has', 'have')} ${place(c, to)}`;
   if (r.clock === null) {
     set(c, { clock: boat ? REVOLT.boat : next === null ? REVOLT.wheel : REVOLT.next });
-    c.events.push(boat ? `${names(there)} ${verb(there, 'is', 'are')} lowering the boat.` : next === null ? `${who} and will not give it back.` : `${who}. ${sentence(place(c, next))} is next.`);
+    say(c, boat ? `${names(there)} ${verb(there, 'is', 'are')} lowering the boat.` : next === null ? `${who} and will not give it back.` : `${who}. Next: ${place(c, next)}.`);
     return;
   }
   if (there.some(p => struggling(c, p))) return;
@@ -272,7 +283,7 @@ export function stepRevolt(c: Combat, dt: number) {
     if (!them.length) return;
     const demand = demandOf(them);
     c.revolt = { stage: 'warned', demand, members: them.map(p => p.id), spent: [], clock: REVOLT.warned, place: null, balked: 0, blows: [], gone: [] };
-    c.events.push(`${names(them)} ${verb(them, 'wants', 'want')} ${WANTS[demand]}: ${them[0].name} ${complaint(c, them[0])}. ${verb(them, 'They stop', 'They all stop')} work in ${REVOLT.warned}s.`);
+    say(c, `${names(them)} ${verb(them, 'wants', 'want')} ${WANTS[demand]}: ${them[0].name} ${complaint(c, them[0])}. ${verb(them, 'They stop', 'They all stop')} work in ${REVOLT.warned}s.`);
     return;
   }
   reconsider(c);
@@ -286,22 +297,36 @@ export function stepRevolt(c: Combat, dt: number) {
     return;
   }
   if (r.stage === 'rising') return stepRising(c, dt);
-  if (r.clock === null) return;
+  // Nobody follows a complaint of one, or of people too hurt to stand, until there are more of them.
+  if (r.clock === null) {
+    const more = joining(c);
+    if (more.length || nextPlace(c) !== null) stop(c, more);
+    return;
+  }
   const clock = r.clock - dt;
   set(c, { clock: Math.max(0, clock) });
   if (clock > 1e-8) return;
-  // Anybody who has come to feel the same since joins them.
-  const more = stirring(c).filter(p => !r.members.includes(p.id)), all = [...r.members, ...more.map(p => p.id)];
-  if (r.stage === 'stopped') {
-    set(c, { members: all });
-    for (const p of more) if (isHeld(p)) refuseWork(c, p, 'held');
-    const first = nextPlace(c);
-    return first === null ? set(c, { clock: null }) : setOut(c, first);
-  }
-  set(c, { stage: 'stopped', members: all, clock: all.length < REVOLT.group ? null : REVOLT.stopped });
+  if (r.stage === 'warned') return stop(c, joining(c));
+  const more = joining(c), first = (join(c, more), nextPlace(c));
+  if (first === null) set(c, { clock: null }); else setOut(c, first);
+}
+/** Anybody who has come to feel the same since. Whoever has stepped back from it stays out of it. */
+const joining = (c: Combat) => stirring(c).filter(p => ![...c.revolt!.members, ...c.revolt!.spent].includes(p.id));
+function join(c: Combat, more: Pirate[]) {
+  const r = c.revolt!, them = membersOf(c), all = [...them, ...more];
+  set(c, { members: all.map(p => p.id), demand: them.some(isHeld) || !more.some(isHeld) ? r.demand : demandOf(all) });
+  if (c.revolt!.stage !== 'warned') for (const p of more) downWithTools(c, p);
+}
+function downWithTools(c: Combat, p: Pirate) { if (isHeld(p)) refuseWork(c, p, 'held'); send(c, p, planOf(c.player).haven); }
+/** They stop, together if there are enough of them, and say which place is next. */
+function stop(c: Combat, more: Pirate[]) {
+  const before = c.revolt!.stage;
+  join(c, more);
+  set(c, { stage: 'stopped', clock: null });
   const them = membersOf(c), first = nextPlace(c);
-  for (const p of them) { if (isHeld(p)) refuseWork(c, p, 'held'); send(c, p, planOf(c.player).haven); }
-  c.events.push(`${names(them)} ${verb(them, 'stops', 'stop')} work and ${verb(them, 'goes', 'go')} below.${first === null ? '' : ` In ${REVOLT.stopped}s they take ${place(c, first)}.`}`);
+  if (first !== null) set(c, { clock: REVOLT.stopped });
+  if (before === 'warned') for (const p of them) downWithTools(c, p);
+  say(c, `${names(them)} ${before === 'warned' ? `${verb(them, 'stops', 'stop')} work and ${verb(them, 'goes', 'go')} below` : `${verb(them, 'stands', 'stand')} together now`}.${first === null ? '' : ` In ${REVOLT.stopped}s they take ${place(c, first)}.`}`);
 }
 /** Blows between shipmates. Nobody is taken below `REVOLT.hurt`: whoever gets there has had enough. */
 export function comeToBlows(c: Combat, blows: readonly { by: Pirate; on: Pirate; amount: number }[]) {
@@ -310,7 +335,7 @@ export function comeToBlows(c: Combat, blows: readonly { by: Pirate; on: Pirate;
   for (const { on, amount } of blows) if (fit(on)) on.health = Math.max(REVOLT.hurt, on.health - amount);
   for (const p of new Set(blows.map(b => b.on))) if (!fit(p)) {
     const { members, spent } = c.revolt!;
-    c.events.push(`${p.name} is hurt and steps back.`);
+    say(c, `${p.name} is hurt and steps back.`);
     if (members.includes(p.id)) set(c, { members: members.filter(id => id !== p.id), spent: [...spent, p.id] });
     send(c, p, sickBayRoom(c.player));
   }

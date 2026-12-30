@@ -13,7 +13,7 @@ import { sailThrust } from '../helm';
 import { arrivalSeconds, AVOID } from '../movement';
 import { boardingProblem, heldAtRail, waiting } from '../parties';
 import { hasSystem, kindAt, planOf, spaceName, validLocation, type SpaceKind } from '../plans';
-import { defiance, downTools, excused, isRebel, nextPlace, reconsider } from '../revolt';
+import { defiance, downTools, excused, isRebel, nextPlace, reconsider, wants } from '../revolt';
 import { labelOf, placeName } from './roster';
 
 export type Order =
@@ -160,6 +160,8 @@ function unwilling(c: Combat, p: Pirate, order: Order): string | null {
   const who = labelOf(c, p), stays = `${who} ${goesOn(c, p)}`, defies = conscious(p) && order.kind !== 'free' ? defiance(c, p) : null;
   // Whoever stands up to the captain with others takes no order at all (#79). Whoever was promised rest will still go and rest.
   if (defies && !(excused(c, p) && order.kind === 'move' && order.ship !== 'enemy' && REFUGE.has(kindAt(c.player, order.space)!))) return `${who} takes no orders: ${defies}.`;
+  // Nor do they go looking for a fight for a captain they have just told they are about to stop.
+  if (order.kind === 'board' && c.revolt?.stage === 'warned' && c.revolt.members.includes(p.id)) return `${who} will not board: they want ${wants(c.revolt.demand)} first.`;
   if (!isBound(p)) return null;
   if (order.kind === 'free') return isHeld(p) ? null : `${who} is free already.`;
   if (!isHeld(p)) return `${who} is free and waits for the next harbour. Orders are for the crew.`;

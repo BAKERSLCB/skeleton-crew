@@ -3,10 +3,11 @@
  * one list: the dialog shows it and `choose` goes by it, so nothing offered is refused and nothing refused is offered.
  * The rules are in `../revolt.ts`.
  */
-import { engaged } from '../boarding';
-import { isBound, isHeld, naming } from '../captives';
+import { conscious, engaged } from '../boarding';
+import { isBound, isHeld, naming, warningOf, type Why } from '../captives';
 import type { Combat, Pirate } from '../combat';
 import { helmsman } from '../helm';
+import { awayNow } from '../parties';
 import { planDistance, planOf } from '../plans';
 import { complaint, concede, defiance, loyalTo, membersOf, nextPlace, place, refusal, REVOLT, standoff, stewardOf, wants, type Answer, type Outcome } from '../revolt';
 import { safe } from './crew-list';
@@ -38,13 +39,13 @@ export function choices(c: Combat): Choice[] {
   const say = (id: Answer, label: string, text: string) => list.push({ id, label, text, reason: refusal(c, id) });
   if (held.length) say('freed', all.length > 1 ? 'Set them all free' : `Set ${labelOf(c, all[0])} free`, 'It ends here. They work no more, and at the next harbour they go, or stay if they want to.');
   if (r.demand === 'rest') say('rest', 'Promise rest', held.length ? 'It ends here. Whoever is held does no more work in this fight, and is still held.' : `It ends here. ${labels(c, them)} ${them.length > 1 ? 'rest' : 'rests'} for ${REVOLT.rest}s and then ${them.length > 1 ? 'go' : 'goes'} back to work.`);
-  if (held.length && r.demand === 'home') say('boat', 'Give them the boat', 'They are free and row for home now. The crew will think better of you for it.');
+  if (held.length && r.demand === 'home') say('boat', 'Give them the boat', 'They are free and row for home now, all of them together.');
   if (space !== null) {
     const { need, send } = holders(c, space), name = place(c, space);
-    list.push({ id: 'hold', label: `Hold ${name}`, text: send.length ? `${labels(c, send)} ${send.length > 1 ? 'go' : 'goes'} there. ${send.length < need ? 'They are fewer than those who come, so it can end in blows.' : 'If as many stand there as come, they hold back.'} Nobody who is held forgets it.` : 'As many of us as of them, and they hold back.',
+    list.push({ id: 'hold', label: `Hold ${name}`, text: send.length ? `${labels(c, send)} ${send.length > 1 ? 'go' : 'goes'} there. ${send.length < need ? 'They are fewer than those who come, so it can end in blows.' : 'If as many stand there as come, they hold back.'} They will not forget it.` : 'As many of us as of them, and they hold back.',
       reason: !need ? 'Enough of us are there already' : send.length ? null : 'Nobody can be spared' });
   }
-  if (them.length >= REVOLT.group) say('wheel', 'Give them the wheel', 'Nobody is hurt. Whoever is held goes free, and they take us out of this fight.');
+  if (r.stage !== 'warned' && them.length >= REVOLT.group) say('wheel', 'Give them the wheel', 'Nobody is hurt. Whoever is held goes free, and they take us out of this fight.');
   return list;
 }
 /** Answers them. The clock and the choice of people stay as they are. */
@@ -61,21 +62,30 @@ export function choose(c: Combat, id: Choice['id']): { ok: boolean; note: string
 }
 
 // ---- words -------------------------------------------------------------------------
+const SHORT: Record<Why, string> = { danger: 'Fire or water where they work', hurt: 'Hurt', worn: 'Worn out', grief: 'Somebody held here has died', held: 'Never agreed to be here' };
 export interface Warning { title: string; detail: string;
   /** Where to look. Null when it is about people and not a place. */
   room: number | null;
   /** Seconds to the next step, when one is coming. */
   seconds: number | null;
   /** What is read out when it changes. It has no numbers in it. */
-  spoken: string }
-/** The one line for the top of the screen, whichever ship the captain is looking at. Null while nobody stands up. */
+  spoken: string;
+  /** Somebody who speaks for themselves only: there is nothing to answer yet, and they can be seen to. */
+  who?: string }
+/** The one line for the top of the screen, whichever ship the captain is looking at. Null while nobody is about to stop. */
 export function warning(c: Combat): Warning | null {
   const r = c.revolt, steward = stewardOf(c);
-  if (!r || c.result) return null;
+  if (c.result) return null;
+  if (!r) {
+    const p = c.player.crew.find(p => conscious(p) && warningOf(p));
+    if (!p) return null;
+    const title = `${labelOf(c, p)} is about to stop work`, detail = SHORT[warningOf(p)!];
+    return { title, detail, room: p.room, seconds: null, spoken: `${title}. ${detail}`, who: p.id };
+  }
   const line = (title: string, detail: string, room: number | null = null, seconds: number | null = null): Warning => ({ title, detail, room, seconds, spoken: `${title}. ${detail}` });
-  if (steward) return line(`${labelOf(c, steward)} has the wheel`, 'Leaving the fight', planOf(c.player).helm);
+  if (steward) return line(`${labelOf(c, steward)} has the wheel`, awayNow(c).some(p => p.faction === 'player') ? 'Waiting for our people over there' : 'Leaving this fight', planOf(c.player).helm);
   if (r.stage === 'over') return null;
-  const them = membersOf(c), who = them.length > 2 ? `${labelOf(c, them[0])} and ${them.length - 1} others` : labels(c, them), many = them.length > 1, next = nextPlace(c), first = (text: string) => text[0].toUpperCase() + text.slice(1), soon = next === null ? '' : `${first(place(c, next))} is next`;
+  const them = membersOf(c), who = them.length > 2 ? `${labelOf(c, them[0])} and ${them.length - 1} others` : labels(c, them), many = them.length > 1, next = nextPlace(c), soon = next === null ? '' : `Next: ${place(c, next)}`;
   if (r.stage === 'warned') return line(`${who} ${many ? 'want' : 'wants'} ${wants(r.demand)}`, `${many ? 'They stop' : 'Stops'} work next`, null, r.clock);
   if (r.stage === 'stopped') return line(`${who} ${many ? 'have' : 'has'} stopped work`, next === null ? 'Waiting for an answer' : soon, next, next === null ? null : r.clock);
   const at = r.place!, boat = r.demand === 'home' && at === planOf(c.player).rail;
@@ -86,18 +96,24 @@ export function warning(c: Combat): Warning | null {
 /** The dialog: who, what they want, why, what comes next and every answer. */
 export function demandsMarkup(c: Combat): { title: string; body: string } | null {
   const w = warning(c), r = c.revolt;
-  if (!w || !r) return null;
+  if (!w || !r || w.who) return null;
   const them = membersOf(c), steward = stewardOf(c), list = steward ? [steward] : them, all = choices(c);
   const people = list.map(p => `<li><b>${safe(labelOf(c, p))}</b> ${safe(steward ? defiance(c, p)! : complaint(c, p))}${isBound(p) || steward ? '' : ' <small>Crew</small>'}</li>`).join('');
   return { title: safe(w.title), body: `<p>${safe(w.detail)}${w.seconds === null ? '' : ` · ${Math.ceil(w.seconds)}s`}</p><ul id="grievances">${people}</ul><ul id="answers">${all.map((x, i) =>
     `<li><button data-answer="${x.id}" ${x.reason ? 'disabled' : ''} ${i ? '' : 'class="primary"'}>${safe(x.label)}</button><small>${x.reason ? `<b class="no">${safe(x.reason)}.</b> ` : ''}${safe(x.text)}</small></li>`).join('')}</ul>` };
 }
 
+/** The same above the crew list, with a way to answer. */
+export function standingMarkup(c: Combat): string {
+  const w = warning(c);
+  return !w || w.who ? '' : `<div id="standing"><span><strong>${safe(w.title)}</strong><small>${safe(w.detail)}</small></span><button data-stand="all">${stewardOf(c) ? 'Why' : 'Answer them'}</button></div>`;
+}
+
 /** How it stood when it was over: how it was settled, or `ashore` when the guns stopped while they were taking the ship, or `open` when nobody had answered them. */
 export type Ending = Outcome | 'ashore' | 'open';
 export const endingOf = (c: Combat): Ending | null => !c.revolt ? null : c.revolt.outcome ?? (c.revolt.stage === 'rising' ? 'ashore' : 'open');
 const SETTLED: Record<Answer, (who: string) => string> = {
-  freed: who => `You set everybody we held free, and ${who} let it rest.`, rest: who => `You promised ${who} rest and kept your word.`,
+  freed: who => `You listened to ${who}, and the people held here went free.`, rest: who => `You promised ${who} rest and kept your word.`,
   boat: who => `You gave ${who} the boat, and they rowed for home.`, wheel: who => `You gave ${who} the wheel, and nobody was hurt.`,
 };
 /** What came of it, for the last page of the battle and the captain's log. Null when nothing happened. */

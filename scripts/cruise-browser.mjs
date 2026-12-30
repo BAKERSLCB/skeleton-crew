@@ -203,6 +203,29 @@ const slips = {
       assert.equal(await t.page.locator(row + ' small').evaluate(n => n.scrollWidth > n.clientWidth + 1), false, 'The text is cut');
     }
   },
+  // Two people held aboard have both stopped. They say what they want over the enemy ship too, one answer ends it, and it is told once (#79).
+  'People who stand up to the captain are heard and answered once': async t => {
+    const rise = async (w, h) => {
+      await t.later({ hull: 'frigate' }); await t.put(CRUISE, { ...await t.saved(CRUISE), survivors: [0, 1].map(i => ({ id: `fin-4-${i}`, health: 70, water: false })) }); await t.reload(); await t.size(w, h);
+      for (const i of [0, 1]) { await t.tap(`[data-captive="5:fin:${i}"]`); await t.page.waitForTimeout(450); await t.tap('[data-choice="hold"]'); await t.page.waitForTimeout(450); }
+      await t.tap('#port-sail'); await t.leave(); const s = await t.saved(LEG), held = s.player.crew.filter(p => p.captivity); assert.equal(held.length, 2);
+      for (const p of held) { p.captivity.story.push({ kind: 'refused', leg: 5, at: 0, why: 'held' }); p.captivity.refusing = 'held'; }
+      await t.put(LEG, s); await t.reload(); await t.tap('#enemy'); await t.run(700); await t.tap('#pause'); return held.map(p => p.name);
+    };
+    for (const [w, h] of [[568, 320], [667, 320], [844, 390]]) {
+      const [a, b] = await rise(w, h); assert.match(await t.text('#uneasy'), /want to be free.*They stop work next · \d+s/); assert.match(await t.text('#spoken'), new RegExp(`${a} and ${b}|${b} and ${a}`));
+      const box = await t.page.locator('#uneasy').boundingBox(); assert(box.height >= 44 && box.x >= 0 && box.x + box.width <= w);
+      await t.tap('#crew'); await t.check(); assert.match(await t.text('#standing'), /want to be free/); await t.page.waitForTimeout(450); await t.tap('#standing button'); await t.check(); assert.match(await t.text('#grievances'), new RegExp(a)); if (process.env.CAPTURES) await t.page.screenshot({ path: `${process.env.CAPTURES}/demands-${w}.png` });
+      assert.equal(await t.page.locator('#answers button').first().getAttribute('data-answer'), 'freed'); await t.page.waitForTimeout(450); await t.tap('[data-answer="freed"]'); assert(!await t.page.isVisible('dialog')); assert(!await t.page.isVisible('#uneasy'));
+    }
+    // What was said is kept, and the end of the fight and the log tell it once.
+    await t.reload(); assert(!await t.page.isVisible('#uneasy')); await t.decide(LEG, true); assert.match(await t.text('#ashore'), /You listened to/); if (process.env.CAPTURES) await t.page.screenshot({ path: `${process.env.CAPTURES}/demands-end.png` });
+    const after = await t.saved(CRUISE); assert.equal(after.revolts.length, 1); assert.equal(after.log.filter(l => /You listened to/.test(l.text)).length, 1); await t.reload(); assert.deepEqual(await t.saved(CRUISE), after);
+    // Unanswered, they stop and then take the pumps by walking there. The wheel is given only on a second tap.
+    await rise(667, 320); await t.leave(); const s = await t.saved(LEG); s.revolt.clock = .2; await t.put(LEG, s); await t.reload(); await t.run(700); await t.tap('#pause'); assert.match(await t.text('#uneasy'), /have stopped work.*Next: the/);
+    await t.tap('#uneasy'); await t.check(); await t.page.locator('[data-answer="wheel"]').scrollIntoViewIfNeeded(); await t.page.waitForTimeout(450); await t.tap('[data-answer="wheel"]'); assert(await t.page.isVisible('dialog')); await t.tap('[data-answer="wheel"]'); assert.match(await t.text('#uneasy'), /has the wheel/);
+    await t.tap('#wheel'); const order = t.page.locator('[data-helm="close"]'); if (await order.isEnabled()) { await order.tap(); await t.settled(); assert.match(await t.text('#notice'), /takes no orders/); }
+  },
 };
 async function slip(browser, name, title, run) {
   const errors = [], context = await browser.newContext({ hasTouch: true, isMobile: true, reducedMotion: 'reduce', viewport: { width: 844, height: 390 } }), page = await context.newPage();
