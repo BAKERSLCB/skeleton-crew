@@ -410,9 +410,10 @@ function controls(threats: Threat[]) {
     const guns = c.player.guns!, irons = c.player.harpoons ?? [], { ammo } = c.player, key = [guns.map(g => gunTarget(c, g)), gun, irons.map(h => h.space), ammo].join(), at = el('guns').contains(document.activeElement) ? document.activeElement : null;
     if (el('guns').dataset.key !== key) {
       el('guns').dataset.key = key;
-      el('guns').innerHTML = `<button id="cancel">Cancel</button><button data-gun="all" aria-pressed="${gun === null}">All guns</button>` + guns.map(g => `<button data-gun="${g.space}" aria-pressed="${gun === g.space}"><span>${spaceName(c.player, g.space)}<small>${spaceName(c.enemy, gunTarget(c, g))}</small></span></button>`).join('') +
+      el('guns').innerHTML = `<button id="cancel">Cancel</button><button data-gun="all" aria-pressed="${gun === null}">All guns</button>` +
         irons.map(h => `<button data-iron="${h.space}">${art.hook}<span>${spaceName(c.player, h.space)}<small></small></span></button>`).join('') +
-        (ammo ? `<button id="load"><span>${LOADS[ammo].name}<small>${ammo === 'round' ? 'Use chain' : 'Use round'}</small></span></button>` : '');
+        (ammo ? `<button id="load"><span>${LOADS[ammo].name}<small>${ammo === 'round' ? 'Use chain' : 'Use round'}</small></span></button>` : '') +
+        guns.map(g => `<button data-gun="${g.space}" aria-pressed="${gun === g.space}"><span>${spaceName(c.player, g.space)}<small>${spaceName(c.enemy, gunTarget(c, g))}</small></span></button>`).join('');
       if (at) refocus(el('guns'), at);
     }
     for (const b of el('guns').querySelectorAll<HTMLElement>('[data-iron]')) {

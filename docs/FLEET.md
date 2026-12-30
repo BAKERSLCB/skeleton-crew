@@ -15,10 +15,11 @@ In harbour the ship lies on the left with her damage, fittings and crew as they 
 1. The fight opens paused in **Sea**, with both ships in view. Tap a ship or a deck to go there. Drag to pan, pinch to zoom. Looking never gives an order.
 2. Tap a pirate, then a space. They walk room by room and do what the space needs. **Crew** lists everyone. **Choose several** gives one order to a group. If only some can go, the notice names the others and why. An order that would leave the helm empty or strand the ship asks for a second tap.
 3. **Post** sends someone back to their post, or makes the space they are in their new one. **All to posts** calls everyone aboard back.
-4. **Aim** points every gun at one enemy room. Pick a single gun first to give it a target of its own.
-5. **Board** sends the chosen crew over the rail to a room on the Black Fin. **Come home** brings them back.
-6. **Helm** sets the range: close in, hold, evade or pull away. It needs somebody at the wheel. **Sea** shows the distance and whether it is opening. Boarders cross only at close range. **Cut line** frees the ship from a hook. Pull far enough away and the fight ends in an escape.
-7. **Power** shares six points between the guns, ward, sails and pumps. Kestrel has guns only.
+4. **Aim** points every gun at one enemy room. Pick a single gun first to give it a target of its own. The harpoon and the kind of shot are in the same row.
+5. **Harpoon** needs a pirate to load it. Fired, it holds the ships together and winds them closer until it is cut, let go or worn through. **Round shot** breaks hull and rooms. **Chain shot** tears sails and does half the damage to the hull. A single fight carries both; a voyage starts with round shot.
+6. **Board** sends the chosen crew over the rail to a room on the Black Fin. **Come home** brings them back.
+7. **Helm** sets the range: close in, hold, evade or pull away. It needs somebody at the wheel. **Sea** shows the distance and whether it is opening. Boarders cross only at close range. **Cut line** frees the ship from a hook at once, and from a harpoon after four seconds at the wheel. Two pirates at the oars keep a ship moving without sails, and get tired. Pull far enough away and the fight ends in an escape.
+8. **Power** shares six points between the guns, ward, sails and pumps. Kestrel has guns only.
 
 Red warnings at the top left name the room in danger and count down. Tap one to go there.
 
@@ -30,7 +31,7 @@ Fire, water, holes, broken machinery and captured colours are drawn in the room 
 
 ## What the ships show
 
-Torn and lost canvas follows the health of the rigging that works it. A struck pirate shows a star for a moment. When a battle ends the beaten ship goes down behind the waves; with reduced motion she is gone at once.
+Torn and lost canvas follows the health of the rigging that works it. Oars move only while somebody rows and the helm has a use for them. A struck pirate shows a star for a moment. When a battle ends the beaten ship goes down behind the waves; with reduced motion she is gone at once.
 
 ## Save
 
@@ -57,5 +58,5 @@ The second sails a voyage to a win and another to a loss. Leave out `--engines` 
 
 ## Not here yet
 
-- Aiming at sails on purpose, chain shot and fitting out the deck come with #74 and #75.
+- Taking prisoners (#78), revolt (#79) and a smarter Black Fin (#80). Costs and strengths are not balanced yet (#81).
 - Real phone speed, touch and safe areas have not been measured. See #65.

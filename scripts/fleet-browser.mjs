@@ -122,7 +122,7 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await touch(bay(1, other));
   assert.equal((await state()).target, other); assert(!await page.isVisible('#guns'));
   if (await page.evaluate(() => JSON.parse(localStorage.getItem('skeleton-crew.fleet-battle')).player.guns.length) > 1) {
-    await tap('#aim'); await tap('#guns button:nth-child(3)'); await touch(bay(1, aimed));
+    await tap('#aim'); await tap('#guns [data-gun]:not([data-gun="all"])'); await touch(bay(1, aimed));
     const s = await state();
     assert.equal(s.player.guns[0].aim, aimed); assert.equal(s.target, other);
     assert(s.player.guns.slice(1).every(g => g.aim === null), 'More than one gun moved');
@@ -198,7 +198,15 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await page.waitForFunction(([key, hull]) => JSON.parse(localStorage.getItem(key))?.player.hullClass === hull, [KEY, other2], { polling: 50 });
   assert.equal((await state()).player.hullClass, other2, 'An old tab wrote over a newer battle'); await tab.close();
   await tap('#help'); await tap('#reset'); await tap('#confirm'); await selected('#wide');
-  assert.equal((await state()).elapsed, 0);
+  const fresh = await state(); assert.equal(fresh.elapsed, 0);
+  // A loaded harpoon: change the shot, fire, hold the other ship and let her go.
+  fresh.player.harpoons[0].charge = 1;
+  await page.evaluate(([key, save]) => { addEventListener('pagehide', e => e.stopImmediatePropagation(), { capture: true }); localStorage.setItem(key, save); }, [KEY, JSON.stringify(fresh)]);
+  await page.reload(); await page.waitForSelector('#fleet svg'); await settled();
+  await tap('#aim'); await tap('#load'); assert.equal((await state()).player.ammo, 'chain'); assert.match(await text('[data-iron]'), /Ready/);
+  await tap('[data-iron]'); assert((await state()).player.harpoons[0].shot, 'The harpoon stayed aboard'); await tap('#cancel'); await tap('#pause');
+  await page.waitForFunction(key => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem(key)).player.harpoons[0].line !== null; }, KEY); await tap('#pause');
+  await tap('#wide'); await snap('harpoon'); await tap('#wheel'); await check(); await tap('#let-go'); assert.equal((await state()).player.harpoons[0].line, null); await tap('#back');
   assert.equal(await page.evaluate(() => localStorage.getItem('skeleton-crew.voyage')), 'preserve');
   assert.deepEqual(errors, []);
   await context.close();
@@ -208,6 +216,6 @@ for (const name of engines) {
   const browser = await playwright[name].launch();
   try {
     await Promise.all(ships.map(ship => play(browser, name, ship)));
-    console.log(name, 'passed on all four ships: every space, orders, aiming, power, boarding, rotation, reload and seven screen sizes');
+    console.log(name, 'passed on all four ships: every space, orders, aiming, power, boarding, harpoons, rotation, reload and seven screen sizes');
   } finally { await browser.close(); }
 }

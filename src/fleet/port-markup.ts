@@ -51,7 +51,7 @@ export function offerMarkup(o: OfferView): string {
   const take = p ? o.salvage ? 'Take them aboard' : `Take them on ${gold(o.cost)}` : `Buy ${gold(o.cost)}`;
   return `<div id="offer">${p ? `<canvas width="168" height="168" data-face="${safe(p.id)}"></canvas>` : ''}<div>${p ? `<p class="line">“${safe(o.text)}”</p><p>${safe(cap(p.skill))}. ${safe(cap(p.condition))}.</p>` : `<p>${safe(o.text)}</p>`}${rules}${o.available ? '' : `<p class="no">${safe(o.reason)}</p>`}</div></div>` +
     `<div id="tools"><button class="primary" data-take="${safe(o.id)}" ${o.available ? '' : 'disabled'}>${take}</button>` +
-    (o.salvage ? `<button data-salvage="${safe(o.id)}">Work the wreck ${gold(o.salvage)}</button>` : '') + (p ? `<button data-decline="${safe(o.id)}">Send them on</button>` : '') + '</div>';
+    (o.salvage ? `<button data-salvage="${safe(o.id)}" ${o.canSalvage?.available ? '' : 'disabled'}>Work the wreck ${gold(o.salvage)}</button>` : '') + (p ? `<button data-decline="${safe(o.id)}">Send them on</button>` : '') + '</div>';
 }
 const NAMES: Record<Item | Ammunition | 'none', string> = { deckgun: 'Deck gun', harpoon: 'Harpoon', oars: 'Benches', round: 'Round shot', chain: 'Chain shot', none: 'Bare' };
 export function fittingsMarkup({ sockets, spares, ammunition }: HarbourView['fittings']): string {
