@@ -57,8 +57,8 @@ describe('how a voyage ended (#33)', () => {
     const run = createRun(44); toBoss(run); fight(run, 'win', hurt);
     expect(run.player.crew.map(p => p.health)).toEqual([100, 100, 100]);
     const r = recapOf(run)!; expect(r).toMatchObject({ ending: 'victory', place: 'The Pale Sovereign', depth: 6, standing: 2, crew: 3, reason: 'The Pale Sovereign is gone. Dawn belongs to your crew.' });
-    expect(r.why).toBe('The guns alone sank the Pale Sovereign in 0:00. 2 of 3 were still standing; the other was carried home.');
-    expect(r.highlight).toBe('Rook went down fighting the Pale Sovereign and was carried home.');
+    expect(r.why).toBe('The guns alone sank the Pale Sovereign in 0:00. 2 of 3 were still standing.');
+    expect(r.highlight).toBe('Rook went down fighting the Pale Sovereign.');
     expect(r.route).toHaveLength(6); expect(r.route.at(-1)).toBe('Sovereign'); expect(r.gains).toEqual(['Black Fin cutlasses']); expect(readRecap(structuredClone(r))).toEqual(r);
   });
   it('a boarded win names the boarder and the room, and credits no rescue that did not happen', () => {
@@ -66,12 +66,28 @@ describe('how a voyage ended (#33)', () => {
     const r = recapOf(run)!; expect(r.why).toMatch(/^Guns and boarders sank the Pale Sovereign in 0:15\.$/); expect(r.standing).toBe(3);
     expect(r.highlight).toBe('Vesper boarded the Pale Sovereign and captured her Cannons.');
   });
+  it('credits a rescue only to those who fell aboard the enemy', () => {
+    const end = (during: Fight) => { const run = createRun(44); toBoss(run); fight(run, 'win', during); return recapOf(run)!; };
+    const away = end((c, ledger) => { raid(c, ledger); c.player.crew.find(p => p.id === 'vesper')!.health = 0; });
+    expect(away.why).toBe('Guns and boarders sank the Pale Sovereign in 0:15. 2 of 3 were still standing; Vesper was carried home.');
+    const board: Fight = (c, ledger) => { queueBoard(c, 'vesper', 0); played(c, ledger, 7); }, fall: Fight = c => { c.player.crew.find(p => p.id === 'vesper')!.health = 0; };
+    expect(end((c, ledger) => { board(c, ledger); fall(c, ledger); }).highlight).toBe('Vesper boarded the Pale Sovereign and had to be carried home.');
+    // Back aboard before the fall: there was nobody to fetch.
+    const back = end((c, ledger) => { board(c, ledger); expect(queueRetreat(c, 'vesper').ok).toBe(true); played(c, ledger, 7); expect(c.player.crew.find(p => p.id === 'vesper')!.shipId).toBe('player'); fall(c, ledger); });
+    expect(back.why).toMatch(/ 2 of 3 were still standing\.$/); expect(back.highlight).toBe('Vesper boarded the Pale Sovereign.');
+    // One fell on each ship.
+    expect(end((c, ledger) => { board(c, ledger); fall(c, ledger); c.player.crew[0].health = 0; }).why).toMatch(/ 1 of 3 was still standing; Vesper was carried home\.$/);
+  });
+  it('a win with the whole crew down says that nobody stood', () => {
+    const run = createRun(44); toBoss(run); fight(run, 'win', c => { c.player.crew.forEach(p => { p.health = 0; }); });
+    expect(recapOf(run)!.why).toBe('The guns alone sank the Pale Sovereign in 0:00. Nobody was still standing.');
+  });
   it('keeps what an earlier battle showed, through reloads, desertion and an uneventful end', () => {
     let run = createRun(44); sail(run); answer(run); sail(run); fight(run, 'win', hurt);
-    expect(run.tale.battles).toEqual([expect.objectContaining({ won: true, before: 180, after: 180, standing: 2, crew: 3, downed: ['Rook'], weakest: { name: 'Nell', health: 12 } })]);
+    expect(run.tale.battles).toEqual([expect.objectContaining({ won: true, before: 180, after: 180, standing: 2, crew: 3, downed: ['Rook'], carried: [], weakest: { name: 'Nell', health: 12 } })]);
     const tale = structuredClone(run.tale); run = reload(run); expect(run.tale).toEqual(tale);
     run.player.crew.shift(); toBoss(run); run = reload(run); fight(run, 'win');
-    expect(recapOf(run)!.highlight).toBe('Rook went down fighting the Black Fin and was carried home.'); expect(recapOf(run)).toMatchObject({ standing: 2, crew: 2 });
+    expect(recapOf(run)!.highlight).toBe('Rook went down fighting the Black Fin.'); expect(recapOf(run)).toMatchObject({ standing: 2, crew: 2 });
   });
   it('says so when somebody only just stood, when nobody fell, and nothing at all when it does not know', () => {
     const close = createRun(44); toBoss(close); fight(close, 'win', c => { c.player.crew[1].health = 11.4; });
@@ -90,7 +106,7 @@ describe('how a voyage ended (#33)', () => {
   });
   it('a price too high, a first contact with no hull left and the second contact each say which it was', () => {
     const reef = createRun(1); sail(reef); nodeAt(reef.chart, reef.currentNode)!.encounterId = 'widows-passage'; reef.player.hull = 18; answer(reef, 1);
-    expect(recapOf(reef)).toMatchObject({ ending: 'choice', reason: 'The haunted reef claimed the Wayward', why: 'It cost more hull than the Wayward had left.', depth: 1, standing: 3 });
+    expect(recapOf(reef)).toMatchObject({ ending: 'choice', reason: 'The haunted reef claimed the Wayward', why: 'It cost all the hull the Wayward had left.', depth: 1, standing: 3 });
     const fog = createRun(2); fog.player.hull = 30; fog.fogFront = 0; sail(fog);
     expect(recapOf(fog)).toMatchObject({ ending: 'fog', reason: 'The ghost armada sank the Wayward', why: 'The fog’s touch costs 30 hull, and the Wayward had no more than that.' });
     let caught = createRun(2); caught.fogFront = 0; sail(caught); const first = nodeAt(caught.chart, caught.currentNode)!; answer(caught); caught = reload(caught);
@@ -117,7 +133,7 @@ describe('the tale in the saved voyage', () => {
     const data = JSON.parse(JSON.stringify(snapshotRun(run))) as SaveData, [battle] = data.tale!.battles, broken = (tale: unknown) => parseSave(JSON.stringify({ ...data, tale }));
     expect(broken(data.tale).status).toBe('ok');
     for (const tale of [null, [], {}, { ...data.tale, begun: -1 }, { ...data.tale, fogAt: 'nowhere' }, { ...data.tale, battles: [battle, battle] },
-      ...[{ nodeId: BOSS }, { won: false }, { seconds: 'x' }, { standing: 9 }, { downed: ['x'.repeat(25)] }, { boarded: [7] }, { held: [{ name: 'Rook', room: 9 }] }, { weakest: { name: 'Rook', health: 0 } }].map(x => ({ ...data.tale, battles: [{ ...battle, ...x }] }))]) {
+      ...[{ nodeId: BOSS }, { won: false }, { seconds: 'x' }, { standing: 9 }, { downed: ['x'.repeat(25)] }, { carried: undefined }, { carried: ['Nell'] }, { boarded: [7] }, { held: [{ name: 'Rook', room: 9 }] }, { weakest: { name: 'Rook', health: 0 } }].map(x => ({ ...data.tale, battles: [{ ...battle, ...x }] }))]) {
       expect(broken(tale)).toEqual({ status: 'invalid', reason: 'bad tale' });
     }
   });

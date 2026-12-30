@@ -28,6 +28,8 @@ export interface BattleFacts {
   standing: number; crew: number;
   /** Names, since a pirate may desert before the voyage ends. */
   boarded: string[]; held: { name: string; room: number }[]; downed: string[];
+  /** Those of the downed who lay aboard the enemy: the only ones a win carries home. */
+  carried: string[];
   /** The worst hurt of those still standing, if below half health. */
   weakest: { name: string; health: number } | null;
 }
@@ -44,12 +46,12 @@ const HURT = 50;
 /** Call once for a finished battle, before cleanup, reward and recovery. */
 export function noteBattle(run: RunState, c: Combat, ledger?: BattleLedger) {
   const crew = c.player.crew, up = crew.filter(p => p.health > 0), names = (ids: Iterable<string>) => [...ids].flatMap(id => crew.find(p => p.id === id)?.name ?? []);
-  const weakest = [...up].sort((a, b) => a.health - b.health)[0];
+  const down = crew.filter(p => p.health <= 0), weakest = [...up].sort((a, b) => a.health - b.health)[0];
   run.tale.battles.push({
     nodeId: run.currentNode, won: c.result === 'win', seconds: Math.round(c.elapsed), ...(c.result === 'lose' && c.enemy.hull <= 0 ? { together: true } : {}),
     ...(ledger ? { before: ledger.startHull } : {}), after: c.player.hull, standing: up.length, crew: crew.length,
     boarded: names(ledger?.boarded ?? []), held: [...ledger?.held ?? []].flatMap(([id, room]) => names([id]).map(name => ({ name, room }))),
-    downed: crew.filter(p => p.health <= 0).map(p => p.name), weakest: weakest && weakest.health < HURT ? { name: weakest.name, health: Math.ceil(weakest.health) } : null,
+    downed: down.map(p => p.name), carried: down.filter(p => c.result === 'win' && ledger?.away.has(p.id)).map(p => p.name), weakest: weakest && weakest.health < HURT ? { name: weakest.name, health: Math.ceil(weakest.health) } : null,
   });
 }
 
@@ -73,8 +75,8 @@ function highlightOf(run: RunState, whole: boolean): string | null {
   const battles = [...run.tale.battles].reverse(), enemy = (b: BattleFacts) => called(nodeAt(run.chart, b.nodeId)!);
   const tell: ((b: BattleFacts) => string | false | null | undefined)[] = [
     b => { const h = b.held[0]; return h && `${h.name} boarded ${enemy(b)} and captured her ${ROOM_NAMES[h.room]}.`; },
-    b => { const name = b.boarded[0]; return name && `${name} boarded ${enemy(b)}${b.won && b.downed.includes(name) ? ' and had to be carried home' : ''}.`; },
-    b => b.won && b.downed.length > 0 && `${list(b.downed)} went down fighting ${enemy(b)} and ${b.downed.length > 1 ? 'were' : 'was'} carried home.`,
+    b => { const name = b.boarded[0]; return name && `${name} boarded ${enemy(b)}${b.won && b.carried.includes(name) ? ' and had to be carried home' : ''}.`; },
+    b => b.won && b.downed.length > 0 && `${list(b.downed)} went down fighting ${enemy(b)}.`,
     b => b.won && b.weakest && `${b.weakest.name} came through the fight with ${enemy(b)} on ${b.weakest.health} health.`,
   ];
   for (const words of tell) for (const b of battles) { const text = words(b); if (text) return text; }
@@ -88,10 +90,10 @@ function whyOf(run: RunState, ending: Ending, last: BattleFacts | undefined, who
     if (!last) return '';
     const enemy = called(nodeAt(run.chart, last.nodeId)!);
     if (ending === 'sunk') return `${last.before === undefined ? 'She' : `She went in with ${hullText(last.before, run.player.maxHull)} of ${run.player.maxHull} hull and`} held out for ${clock(last.seconds)}.${last.together ? ` ${upper(enemy)} went down with her.` : ''}`;
-    const rest = last.crew - last.standing;
-    return `${last.boarded.length ? 'Guns and boarders' : 'The guns alone'} sank ${enemy} in ${clock(last.seconds)}.${rest ? ` ${last.standing} of ${last.crew} were still standing; the ${rest > 1 ? 'others were' : 'other was'} carried home.` : ''}`;
+    const { carried } = last, stood = last.standing ? `${last.standing} of ${last.crew} ${last.standing > 1 ? 'were' : 'was'}` : 'Nobody was';
+    return `${last.boarded.length ? 'Guns and boarders' : 'The guns alone'} sank ${enemy} in ${clock(last.seconds)}.${last.standing < last.crew ? ` ${stood} still standing${carried.length ? `; ${list(carried)} ${carried.length > 1 ? 'were' : 'was'} carried home` : ''}.` : ''}`;
   }
-  if (ending === 'choice') return `It cost more hull than the Wayward had left.${battles}`;
+  if (ending === 'choice') return `It cost all the hull the Wayward had left.${battles}`;
   if (ending === 'fog') return `The fog’s touch costs 30 hull, and the Wayward had no more than that.${battles}`;
   const route = [...run.clearedNodeIds, run.currentNode], rough = route.slice(1).filter((to, i) => run.chart.edges.some(e => e.from === route[i] && e.to === to && e.jumpCost === 2)).length;
   const at = run.tale.fogAt && nodeAt(run.chart, run.tale.fogAt), here = called(nodeAt(run.chart, run.currentNode)!);
@@ -133,12 +135,12 @@ export function readTale(value: unknown, won: string[], places: ReadonlySet<stri
     // A lost battle ends the voyage, so none is ever saved.
     if (!isObject(b) || typeof b.nodeId !== 'string' || !won.includes(b.nodeId) || battles.some(x => x.nodeId === b.nodeId) || b.won !== true || !isInt(b.seconds, 0, RECAP.seconds)
       || !(b.before === undefined || isNum(b.before, 0, RECAP.number)) || !isNum(b.after, 0, RECAP.number) || !isInt(b.crew, 1, RECAP.crew) || !isInt(b.standing, 0, b.crew)
-      || !isTexts(b.boarded, RECAP.crew, RECAP.name) || !isTexts(b.downed, RECAP.crew, RECAP.name)
+      || !isTexts(b.boarded, RECAP.crew, RECAP.name) || !isTexts(b.downed, RECAP.crew, RECAP.name) || !isTexts(b.carried, RECAP.crew, RECAP.name) || !b.carried.every(name => (b.downed as string[]).includes(name))
       || !Array.isArray(b.held) || b.held.length > RECAP.crew || !b.held.every(h => isObject(h) && isText(h.name, RECAP.name) && isInt(h.room, 0, 5))
       || !(b.weakest === null || (isObject(b.weakest) && isText(b.weakest.name, RECAP.name) && isInt(b.weakest.health, 1, 100)))) return null;
     battles.push({
       nodeId: b.nodeId, won: true, seconds: b.seconds, ...(b.before === undefined ? {} : { before: b.before }), after: b.after, standing: b.standing, crew: b.crew, boarded: [...b.boarded],
-      held: b.held.map(h => ({ name: h.name, room: h.room })), downed: [...b.downed], weakest: b.weakest && { name: b.weakest.name as string, health: b.weakest.health as number },
+      held: b.held.map(h => ({ name: h.name, room: h.room })), downed: [...b.downed], carried: [...b.carried], weakest: b.weakest && { name: b.weakest.name as string, health: b.weakest.health as number },
     });
   }
   return { begun: value.begun, fogAt: value.fogAt, battles };

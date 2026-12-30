@@ -116,13 +116,16 @@ export function recordLowMorale(run: RunState) { for (const p of run.player.crew
 /** What one battle did to each pirate; built from live observation (`observeBattle`). */
 export interface BattleLedger { startHull: number; burn: Map<string, number>; downed: Set<string>; boarded: Set<string>; together: Map<string, number>;
   /** The last enemy room each boarder stood in while it was captured. */
-  held: Map<string, number> }
+  held: Map<string, number>;
+  /** Aboard the enemy just before the battle was decided, up or down: the winning step itself brings everyone home. */
+  away: Set<string> }
 export const LEDGER = { burnSeconds: 3, togetherSeconds: 2, beatenShare: .4 } as const;
-export function createLedger(c: Combat): BattleLedger { return { startHull: c.player.hull, burn: new Map(), downed: new Set(), boarded: new Set(), together: new Map(), held: new Map() }; }
+export function createLedger(c: Combat): BattleLedger { return { startHull: c.player.hull, burn: new Map(), downed: new Set(), boarded: new Set(), together: new Map(), held: new Map(), away: new Set() }; }
 /** Call after each simulation step. Pure bookkeeping: never changes the battle. */
 export function observeBattle(ledger: BattleLedger, c: Combat, dt: number) {
   const fighting = new Map<string, string[]>();
   for (const p of c.player.crew) {
+    if (!c.result) { if (p.shipId === 'enemy') ledger.away.add(p.id); else ledger.away.delete(p.id); }
     if (p.health <= 0) { ledger.downed.add(p.id); continue; }
     if (p.transit?.phase === 'crossing') continue;
     if (p.shipId === 'enemy') { ledger.boarded.add(p.id); if (c.boarding.capture.enemy[p.room]?.captured) ledger.held.set(p.id, p.room); }
