@@ -25,8 +25,8 @@ export const CAPTAIN = {
   gain: 40,
   /** One hand in three may be sent to the rail, or be away mending, at once. The rest keep the ship working. */
   share: 3, party: 3,
-  /** A raider worse hurt than this stays home. */
-  fit: 50,
+  /** A raider worse hurt than this stays home, and with no more than this share of her whole company fit she sends nobody else. */
+  fit: 50, spent: .6,
 } as const;
 
 const byId = (a: Pirate, b: Pirate) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -35,7 +35,8 @@ export const abroad = (p: Pirate) => p.shipId === 'player' || p.transit?.phase =
 export const raidersAway = (c: Combat) => hands(c).filter(abroad);
 /** How many she can spare from working the ship: for the rail, or for repairs. */
 export const spareHands = (count: number) => Math.floor(count / CAPTAIN.share);
-export const partySize = (c: Combat) => Math.min(CAPTAIN.party, spareHands(hands(c).length));
+export const partySize = (c: Combat) => c.enemy.crew.filter(p => p.health >= CAPTAIN.fit).length > c.enemy.crew.length * CAPTAIN.spent
+  ? Math.min(CAPTAIN.party, spareHands(hands(c).length)) : 0;
 /** The spaces this plan needs somebody at, most important first. A space listed twice needs two. */
 export function needed(c: Combat, tactic: Tactic): number[] {
   const { helm, rail, stations, spaces } = planOf(c.enemy);
