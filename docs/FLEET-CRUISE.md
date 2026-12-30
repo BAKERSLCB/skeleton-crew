@@ -34,7 +34,8 @@ Each has two or three stops. There are always people, and always something for t
 | Quiet cove | Once, for nothing: 20 hull, 25 condition in every room, 30 health and 10 morale for everyone |
 
 - Every offer has an id and is settled once, ever. A second tap, a reload or a later harbour cannot charge again or bring a second copy of anyone. Each lot of timber has its own id.
-- A settled offer keeps its row, and a second lot of timber goes to the end of the list, so buying one thing never moves another. A room that a night in a cove made whole does leave the list.
+- A settled offer keeps its row, and a second lot of timber goes to the end of the list, so buying one thing never moves another. The row for mending every room stays too. The keyboard stays on the row it paid for. The page also ignores the second half of a double tap when the first half opened or closed something. A room that a night in a cove made whole does leave the list.
+- Mounts and benches are called by what is really on them, as in the battle.
 - A wreck's cargo needs no berth. The view says separately whether the survivor and the salvage can be had.
 - Somebody turned down is gone. Nobody met on a cruise shares a name with anyone else on it.
 - A newcomer gets a post: the wheel or main battery if nobody has it, then a free station that suits them, a gun nobody works, or the next watch. They take single and group orders like anyone else.

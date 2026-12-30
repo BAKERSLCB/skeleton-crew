@@ -140,7 +140,7 @@ describe('what the captain reads (#50)', () => {
     expect(prompt().primary.text).toBe('Rook is badly hurt (20 health) → tap Quarters to heal them, +3/s. That leaves Cannons undefended.'); expect(prompt().secondary).toMatch(/^⚠ Brine is fighting/);
     put(vesper, CANNONS); expect(prompt().primary.text).not.toMatch(/undefended/); c.paused = false; expect(prompt().primary.text).toMatch(/^⚠ Brine is fighting/);
     // An answer to a tap, and choosing a room to board, are not talked over.
-    c.paused = true; tapRoom(c, ui, 'enemy', CANNONS, features); expect(prompt().primary.text).toMatch(/^⚠ Brine/); ui.feedback = null; ui.mode = 'board'; expect(prompt().primary.text).toMatch(/^⚠ Brine/);
+    c.paused = true; tapRoom(c, ui, 'enemy', CANNONS, features); expect(prompt().primary.text).toMatch(/^Rook must Board first/); expect(prompt().secondary).toMatch(/^⚠ Brine/); ui.feedback = null; ui.mode = 'board'; expect(prompt().primary.text).toMatch(/^⚠ Brine/);
   });
   it('does not send them to a room that cannot heal, and leaves the alert in front', () => {
     const { c, rook, quarters, brine, ui, prompt } = paused(20); put(rook, CANNONS); quarters.fire = .5; ui.selectedId = 'rook'; ui.mode = 'move';
@@ -164,8 +164,8 @@ describe('what the captain sees (#50)', () => {
     const boxes = drawBattle({ getBoundingClientRect: () => ({ width: w, height: h }), getContext: () => proxy } as unknown as HTMLCanvasElement, c, selected, false, c.elapsed, { reducedMotion: true, marks: new Map([['rook', 'triangle']]) });
     return { drawn, labels, room: boxes[QUARTERS], h };
   }
-  // Battlefield sizes measured in the browser for 844x390, 667x375 and 667x320 viewports.
-  const SIZES = [[844, 160], [667, 145], [667, 117]] as const;
+  // The phone battlefields, measured in the browser for 844x390, 667x375 and 667x320 viewports, then the least that has to fit.
+  const SIZES = [[844, 190], [667, 175], [667, 137], [667, 117]] as const;
   it.each(SIZES)('a cross on the pirate and a labelled tab under the room, inside the battlefield, at %ix%i', (w, h) => {
     const { c, nell } = resting(), { drawn, labels, room } = picture(c, w, h), tab = roomTab(room, 60);
     expect(labels.filter(l => l.text.startsWith('HEALING')).map(l => l.text)).toEqual(['HEALING']); expect(drawn).toHaveLength(2); expect(tab.y + tab.h).toBeLessThanOrEqual(h);
@@ -176,6 +176,11 @@ describe('what the captain sees (#50)', () => {
     const { c, vesper } = resting(); c.incoming = QUARTERS; c.enemy.power.cannons = 2; c.enemy.charge = .9; const { drawn, labels, room } = picture(c, w, h);
     expect(labels.some(l => /^BRACED/.test(l.text))).toBe(true); expect(labels.some(l => /^HEALING/.test(l.text))).toBe(false); expect(drawn).toHaveLength(2); for (const d of drawn) expect(d.y + d.size).toBeLessThan(room.y + room.h);
     moveCrewById(c, vesper.id, 'player', QUARTERS); expect(picture(c, w, h, 'vesper').drawn).toHaveLength(1); // Vesper's arrival time has the space; Rook still shows it.
+  });
+  it('leaves the floor clear for the crew where the sea is too shallow for the tab, at 667x107', () => {
+    const { c } = resting(), { drawn, labels, room } = picture(c, 667, 107);
+    expect(labels.some(l => /^HEALING/.test(l.text))).toBe(false); expect(drawn).toHaveLength(2);
+    for (const d of drawn) { expect(d.y).toBeGreaterThanOrEqual(room.y); expect(d.y + d.size).toBeLessThan(room.y + room.h); }
   });
   it('shows nothing once healing stops, for any reason', () => {
     const none = (change: (x: ReturnType<typeof resting>) => void) => { const x = resting(); change(x); const { drawn, labels } = picture(x.c, 667, 117); expect(drawn).toEqual([]); expect(labels.some(l => /HEALING ?×?\d?$/.test(l.text))).toBe(false); };

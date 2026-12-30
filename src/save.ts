@@ -15,16 +15,18 @@
  * Custom crew posts (#45) work the same way: absent means the default station.
  */
 import { generateChart, nodeAt, START, type Chart } from './chart';
+import { nodeName } from './identity';
 import { legalPower, makeShip, postOf, SYSTEMS, type Pirate, type System, type Trait } from './combat';
 import type { RunState, Screen, TutorialState } from './contracts';
 import { CHARMS, WEAPONS, type CharmId, type WeaponId } from './equipment';
 import { createPortStock, isPortStock, type ItemId } from './port';
-import { createRun, visitSeed } from './run';
+import { createRun, FOG, visitSeed } from './run';
 import { CAPTAIN, completeRecords, createMutinyState, ensureRecords, MEMORY_KINDS, memoryLimit, type CrewMemory, type MemoryKind, type MutinyState } from './crew-memory';
 import { crewCapacity, VOYAGE_CAPACITY } from './roster';
 import { isDeck } from './locations';
 import { validLocation } from './plans';
 import { pirateMark, MARK_SHAPES, type MarkShape } from './identity';
+import { hullText } from './text';
 
 export const SAVE_KEY = 'skeleton-crew.voyage';
 /** Opt-in store only. No implicit migration or fallback to the public voyage. */
@@ -194,7 +196,9 @@ function validateMutiny(value: unknown, crewIds: string[], seed: number, arrival
 export function hydrateRun(data: SaveData): RunState {
   const run = createRun(data.seed);
   run.currentNode = data.currentNode; run.clearedNodeIds = [...data.clearedNodeIds]; run.arrival = data.arrival; run.screen = data.screen;
-  run.gold = data.gold; run.fogFront = data.fogFront; run.fogContacts = data.fogContacts; run.journal = [...data.journal];
+  run.gold = data.gold; run.fogContacts = data.fogContacts; run.journal = [...data.journal];
+  // Before #20 a first contact left the fog on top of the ship and every next jump fatal. Such a voyage slips clear on loading.
+  run.fogFront = data.fogContacts ? Math.min(data.fogFront, nodeAt(run.chart, data.currentNode)!.depth - FOG.escape) : data.fogFront;
   run.equipment = { weapon: data.equipment.weapon, charms: [...data.equipment.charms] };
   run.tutorial = { ...data.tutorial };
   const ship = makeShip(data.ship.maxHull, false);
@@ -297,8 +301,8 @@ export function describeSave(data: SaveData): { where: string; detail: string; b
   const node = nodeAt(data.chart, data.currentNode)!;
   const crew = data.ship.crew.length;
   return {
-    where: `${data.mutiny?.pending ? 'Facing a mutiny' : SCREEN_LABEL[data.screen]} · ${node.name}`,
-    detail: `Depth ${node.depth} of 6 · Hull ${Math.ceil(data.ship.hull)}/${data.ship.maxHull} · ${data.gold} gold · ${crew} crew`,
+    where: `${data.mutiny?.pending ? 'Facing a mutiny' : SCREEN_LABEL[data.screen]} · ${nodeName(node)}`,
+    detail: `Depth ${node.depth} of 6 · Hull ${hullText(data.ship.hull, data.ship.maxHull)}/${data.ship.maxHull} · ${data.gold} gold · ${crew} crew`,
     battle: data.screen === 'battle',
   };
 }

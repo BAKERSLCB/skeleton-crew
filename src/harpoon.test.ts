@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { restoreBattle, snapshotBattle } from './battle-save';
-import { queueBoard, type ShipId } from './boarding';
+import { moveCrewById, queueBoard, type ShipId } from './boarding';
 import { seeded, stationWorker, step, type Combat } from './combat';
 import { cuesSince } from './cues';
 import { operator } from './duty';
@@ -301,6 +301,70 @@ describe('lines together', () => {
     cutLine(c, 'player');
     expect(threatText(playerThreats(c)[0])).toContain('Cutting the line: 4s.');
     expect(playerThreats(caught('player').c)).toEqual([]);
+  });
+});
+
+describe('Cut line while people are out on our own line', () => {
+  /** An enemy iron in our side, and three of ours boarding: `phase` is what the first of them is doing. */
+  const both = (phase: 'attachment' | 'crossing') => {
+    const all = caught('enemy'), { c } = all, crew = c.player.crew.filter(p => p !== operator(c, 'player', planOf(c.player).helm!)).slice(0, 3);
+    c.helm!.gap = 300; for (const p of crew) { Object.assign(p, { room: planOf(c.player).rail, destination: planOf(c.player).rail, travel: 0 }); queueBoard(c, p.id, planOf(c.enemy).helm!); }
+    until(c, () => crew.some(p => p.transit?.phase === phase), 6);
+    return { ...all, crew };
+  };
+  it('starts on the harpoon and leaves our party alone', () => {
+    for (const phase of ['attachment', 'crossing'] as const) {
+      const { c, h, crew } = both(phase), ours = JSON.stringify([c.boarding.hooks.player, crew]);
+      expect(helmStatus(c, 'player')).toMatchObject({ canCut: true, cuts: 'theirs' });
+      expect(cutLine(c, 'player')).toEqual({ ok: true });
+      expect([h.cut, JSON.stringify([c.boarding.hooks.player, crew])]).toEqual([0, ours]);
+      // Nothing left for a second tap to do, so it cannot call them off either.
+      expect(helmStatus(c, 'player')).toMatchObject({ canCut: false, cuts: null, cutting: HARPOON.cut });
+      expect(cutLine(c, 'player')).toEqual({ ok: false, reason: 'Already cutting the line' });
+      until(c, () => h.line === null, HARPOON.cut + .1);
+      until(c, () => crew.every(p => p.shipId === 'enemy'), 10);
+    }
+  });
+  it('cuts our own line once nothing of theirs holds us, and says so beforehand', () => {
+    const { c, h, crew } = both('attachment');
+    c.boarding.hooks.player.line!.age = 0; h.line = null;
+    expect(helmStatus(c, 'player')).toMatchObject({ canCut: true, cuts: 'ours' });
+    setHelm(c, 'disengage'); expect(helmStatus(c, 'player')!.text).toContain('Our boarding line holds the ships together: cut it');
+    expect(cutLine(c, 'player')).toEqual({ ok: true });
+    expect([c.boarding.hooks.player.line, ...crew.map(p => p.transit)]).toEqual([undefined, null, null, null]);
+    expect(said(c)).toContain('We cut our own line.');
+  });
+  it('cuts a raid’s hook at once, even with the harpoon half cut, and still leaves ours', () => {
+    const { c, h, crew } = both('crossing'), raider = c.enemy.crew.at(-1)!, rail = planOf(c.enemy).rail;
+    for (const p of c.enemy.crew) if (p !== raider && p !== c.enemy.crew[0]) p.health = 0;
+    cutLine(c, 'player'); Object.assign(raider, { room: rail, destination: rail, travel: 0 }); queueBoard(c, raider.id, planOf(c.player).helm!);
+    until(c, () => !!c.boarding.hooks.enemy.line, 3);
+    const at = h.cut;
+    expect(helmStatus(c, 'player')).toMatchObject({ canCut: true, cuts: 'theirs' });
+    expect(cutLine(c, 'player')).toEqual({ ok: true });
+    expect([c.boarding.hooks.enemy.line, h.cut, !!c.boarding.hooks.player.line, crew.some(p => p.transit?.turned)]).toEqual([undefined, at, true, false]);
+  });
+});
+describe('Cut line after a change of hands', () => {
+  /** Two at the wheel and an iron in our side. The one steering is sent off while the clock stands still. */
+  const relieved = () => {
+    const { c, h } = caught('enemy'), helm = planOf(c.player).helm!, first = operator(c, 'player', helm)!, next = c.player.crew.find(p => p !== first)!;
+    Object.assign(next, { room: helm, destination: helm, travel: 0 }); step(c, .1);
+    return { c, h, first, next, away: () => { c.paused = true; expect(moveCrewById(c, first.id, 'player', 1).ok).toBe(true); c.paused = false; } };
+  };
+  it('counts for whoever has the wheel now', () => {
+    const { c, h, next, away } = relieved(); away();
+    expect(cutLine(c, 'player')).toEqual({ ok: true });
+    expect(c.helm!.wheel.player).toBe(next.id);
+    run(c, 1); expect(h.cut).toBeCloseTo(1);
+    run(c, HARPOON.cut - 1); expect(h.line).toBe(null);
+  });
+  it('does not show the last one’s work as going on, so it can be started again at once', () => {
+    const { c, h, away } = relieved(); cutLine(c, 'player'); run(c, 2); away();
+    expect(helmStatus(c, 'player')).toMatchObject({ canCut: true, cutting: null });
+    expect(playerThreats(c)[0].harpoon).toEqual({ cut: null });
+    expect(cutLine(c, 'player')).toEqual({ ok: true });
+    expect(h.cut).toBe(0); run(c, 1); expect(h.cut).toBeCloseTo(1);
   });
 });
 

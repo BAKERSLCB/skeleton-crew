@@ -2,6 +2,7 @@ import type { RunState, CommandResult } from './contracts';
 import { CHARMS, WEAPONS, type CharmId } from './equipment';
 import { crewCapacity } from './roster';
 import { isPortStock, quotePurchase } from './port';
+import { hullText } from './text';
 import './port.css';
 
 export function mountPort(root: HTMLElement, read: () => RunState, commands: { buy(itemId: string): CommandResult; leave(): void }) {
@@ -16,7 +17,7 @@ export function mountPort(root: HTMLElement, read: () => RunState, commands: { b
     if (disposed) return;
     const run = read(), stock = run.activeVisit?.stock;
     const active = run.activeVisit?.id === initialVisitId && run.screen === 'port' && !run.terminalOutcome;
-    find('.port-balances').textContent = `${run.gold} gold · Hull ${Math.ceil(run.player.hull)}/${run.player.maxHull} · Crew ${run.player.crew.length}/${crewCapacity(run.player)} · ${WEAPONS[run.equipment.weapon].name} · Charms ${run.equipment.charms.length}/2: ${run.equipment.charms.map(id => CHARMS[id as CharmId]?.name || id).join(', ') || 'none'}`;
+    find('.port-balances').textContent = `${run.gold} gold · Hull ${hullText(run.player.hull, run.player.maxHull)}/${run.player.maxHull} · Crew ${run.player.crew.length}/${crewCapacity(run.player)} · ${WEAPONS[run.equipment.weapon].name} · Charms ${run.equipment.charms.length}/2: ${run.equipment.charms.map(id => CHARMS[id as CharmId]?.name || id).join(', ') || 'none'}`;
     if (!isPortStock(stock) || !active) { buy.disabled = true; find('.port-reason').textContent = 'Port visit unavailable'; return; }
     // Preserve item buttons, focus and scroll across purchases and rerenders.
     for (const item of stock.items) {

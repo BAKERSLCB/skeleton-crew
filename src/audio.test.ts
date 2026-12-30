@@ -3,7 +3,10 @@ import { createAudio, MUTE_KEY, SFX, VISIBLE_EQUIVALENT, type Sfx } from './audi
 import { createCombat, makeShip, seeded, step, type Combat } from './combat';
 import { CUE_LOG_LIMIT, CueReader, cuesSince, emitCue, lastCueSeq, type CueKind } from './cues';
 import { queueBoard } from './boarding';
-import type { StorageLike } from './save';
+import { passages } from './chart';
+import { commitJump, completeVisit, createRun } from './run';
+import { checkMutiny, warningKeys } from './crew-memory';
+import { hydrateRun, parseSave, snapshotRun, type StorageLike } from './save';
 
 /** Recording stand-in for an AudioContext: counts voices, tracks state and the master gain. */
 class FakeContext {
@@ -207,6 +210,24 @@ describe('once-per-event cues across redraws, pauses, restores and restarts (#32
     // Instance keys differ per battle, so the same sequence number in a new battle still sounds once.
     expect(audio.play('cannon', 'battle:2:1')).toBe(true);
     clock.t += 1000; expect(audio.play('cannon', 'battle:2:1')).toBe(false);
+  });
+
+  it('a voyage restored on its chart never repeats the mutiny warning or the mutiny it already gave', async () => {
+    const run = createRun(7); for (const p of run.player.crew) p.morale = 20;
+    for (const record of run.memory.crew) record.loyalty = 45;
+    const reload = () => { const saved = parseSave(JSON.stringify(snapshotRun(run))); if (saved.status !== 'ok') throw new Error(saved.status); return hydrateRun(saved.data); };
+    expect(warningKeys(run)).toEqual([expect.stringMatching(/^risk:7:0:/)]);
+    for (const restored of [reload(), reload()]) {
+      const { audio } = await unlocked(), [key] = warningKeys(restored);
+      audio.markHeard(warningKeys(restored)); expect(audio.play('mutiny', key)).toBe(false);
+      restored.arrival++; expect(audio.play('mutiny', warningKeys(restored)[0])).toBe(true); // the next arrival warns again
+    }
+    commitJump(run, passages(run.chart, run.currentNode)[0].to); expect(completeVisit(run, run.activeVisit!.id, { kind: 'encounter', choice: 1 })).toBe(true);
+    for (const p of run.player.crew) p.morale = 5;
+    expect(checkMutiny(run)).not.toBeNull();
+    const { audio } = await unlocked(), restored = reload();
+    expect(warningKeys(restored)).toEqual([`mutiny:${run.mutiny.pending!.id}`]);
+    audio.markHeard(warningKeys(restored)); expect(audio.play('mutiny', `mutiny:${run.mutiny.pending!.id}`)).toBe(false);
   });
 
   it('cue log is bounded and sequence numbers keep rising', () => {

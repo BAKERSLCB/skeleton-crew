@@ -9,7 +9,7 @@ import { hasSystem, HULL_PLANS, spaceName, type HullId } from '../plans';
 import { berths, canBuy, canHire, canRest, canSail, canSalvage, coveId, COVE, spaceLeft, yardOffers, type Cruise, type Done, type Settlement } from './cruise';
 import { canAsk, canHold, canPutAshore, canRansom, canWalkAway, survivorsAt } from './cruise-captives';
 import { dealerAt, FEE, harbourAt, herHand, LEGS, rivalAt, waters, type StopKind, type Stranger } from './cruise-chart';
-import { fittedAt, ITEM_NAMES, socketName, socketsOf, type Ammunition, type Item, type Spares } from './cruise-fittings';
+import { asFitted, fittedAt, ITEM_NAMES, socketName, socketsOf, type Ammunition, type Item, type Spares } from './cruise-fittings';
 
 export interface OfferView {
   id: string;
@@ -109,12 +109,12 @@ export function harbourView(cruise: Cruise): HarbourView | null {
   const yard = (): OfferView[] => yardOffers(cruise).map(o => {
     const shared = { ...base(o.id, canBuy(cruise, o.id)), cost: o.price };
     if (o.repair && 'hull' in o.repair) return { ...shared, action: 'repair', title: 'Timber for the hull', text: shared.settled ? 'Already nailed on.' : `Hull ${player.hull} to ${player.hull + o.repair.hull} of ${player.maxHull}.` };
-    if (o.repair) return { ...shared, action: 'repair', title: `Mend ${spaceName(player, o.repair.room)}`, text: shared.settled ? 'Already put right.' : `Condition ${o.repair.health} to 100.` };
+    if (o.repair) return { ...shared, action: 'repair', title: `Mend ${spaceName(asFitted(cruise), o.repair.room)}`, text: shared.settled ? 'Already put right.' : `Condition ${o.repair.health} to 100.` };
     return o.item === 'chain' ? { ...shared, action: 'buyFitting', title: 'Chain shot', text: 'Tears sails and rigging, and does less to the hull.' }
       : { ...shared, action: 'buyFitting', title: ITEM_NAMES[o.item!].name, text: ITEM_NAMES[o.item!].text };
   });
   const cove = (): OfferView[] => [{ ...base(coveId(leg), canRest(cruise)), action: 'rest', title: 'Rest here', cost: 0,
-    text: `Everybody mends ${COVE.health} health and cheers up. The crew puts ${COVE.hull} hull and ${COVE.room} condition back in every room.` }];
+    text: `Everyone mends ${COVE.health} and cheers up. Hull +${COVE.hull}, every room +${COVE.room}.` }];
   const stops = here.stops.map((kind): StopView => ({ kind, ...STOPS[kind], offers: kind === 'yard' ? yard() : kind === 'cove' ? cove() : people(kind) }));
 
   // What each choice costs in other choices: money spent twice, the last berth, or the other half of a wreck.
@@ -126,7 +126,7 @@ export function harbourView(cruise: Cruise): HarbourView | null {
     const rank = (q: OfferView) => (q.person ? 0 : q.action === 'repair' ? 1 : 2);
     o.competes.push(...wanted.sort((a, b) => rank(a) - rank(b) || b.cost - a.cost).slice(0, RIVALS).map(q => q.title));
   }
-  const captives = captivesOf(cruise), hurt = player.crew.filter(p => p.health < 40).map(p => p.name), damaged = player.rooms.flatMap(({ health }, room) => health < 100 ? [{ room, name: spaceName(player, room), health }] : []);
+  const captives = captivesOf(cruise), hurt = player.crew.filter(p => p.health < 40).map(p => p.name), damaged = player.rooms.flatMap(({ health }, room) => health < 100 ? [{ room, name: spaceName(asFitted(cruise), room), health }] : []);
   const guns = HULL_PLANS[hull].stations.cannons, warnings = [
     ...(player.hull < player.maxHull / 2 ? [`The hull is at ${player.hull} of ${player.maxHull}`] : []),
     ...(hurt.length ? [`Badly hurt: ${hurt.join(', ')}`] : []),

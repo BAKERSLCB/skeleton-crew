@@ -4,6 +4,7 @@ import { crewCapacity, VOYAGE_CAPACITY } from './roster';
 import { nodeAt } from './chart';
 import type { RunState, CommandResult } from './contracts';
 import { CHARMS, WEAPONS, type CharmId } from './equipment';
+import { hullGainText, hullText } from './text';
 
 export const PORT = { repairPrice: 15, repairHull: 30, recruitPrice: 40, chainshotPrice: 45, knotPrice: 25, witchglassPrice: 30, capacity: VOYAGE_CAPACITY, charmSlots: 2, recruitHealth: 100, recruitMorale: 75, recruitRoom: 5 } as const;
 export type ItemId = 'repair' | 'recruit-gunner' | 'recruit-mender' | 'chainshot' | CharmId;
@@ -36,6 +37,7 @@ export function createPortStock(seed: number, nodeId: string, expanded = false):
 export function isPortStock(value: unknown): value is PortStock {
   return !!value && typeof value === 'object' && 'items' in value && Array.isArray(value.items) && 'sold' in value && Array.isArray(value.sold) && 'seed' in value && 'nodeId' in value;
 }
+const repairText = (before: number, after: number, max: number, price: number) => `${hullGainText(before, after, max)} (${hullText(before, max)} → ${hullText(after, max)}/${max}). Fixed price: ${price} gold.`;
 export function quotePurchase(run: RunState, value: unknown, itemId: string): PurchaseQuote {
   if (!isPortStock(value) || run.screen !== 'port' || run.terminalOutcome || run.pendingTransition || !run.activeVisit || run.activeVisit.stock !== value || run.activeVisit.nodeId !== value.nodeId || run.currentNode !== value.nodeId || run.seed !== value.seed || nodeAt(run.chart, value.nodeId)?.kind !== 'port' || run.clearedNodeIds.includes(value.nodeId)) return { ok: false, reason: 'Port visit unavailable' };
   const item = value.items.find(item => item.id === itemId);
@@ -53,7 +55,7 @@ export function quotePurchase(run: RunState, value: unknown, itemId: string): Pu
     if (run.equipment.charms.length >= PORT.charmSlots) return { ok: false, reason: 'Charm slots full' };
   }
   if (run.gold < item.price) return { ok: false, reason: `Need ${item.price - run.gold} more gold` };
-  const effect = item.id === 'repair' ? `+${Math.round(hullGain * 10) / 10} hull (${Math.ceil(run.player.hull)} → ${Math.ceil(run.player.hull + hullGain)}/${run.player.maxHull}). Fixed price: ${item.price} gold.` : item.recruit ? `${item.recruit.name} joins as ${item.recruit.trait}. Crew ${run.player.crew.length} → ${run.player.crew.length + 1}/${capacity}.` : item.id === 'chainshot' ? 'Equip Chainshot in place of Roundshot.' : `Equip ${item.name}. Charm slots ${run.equipment.charms.length + 1}/2.`;
+  const effect = item.id === 'repair' ? repairText(run.player.hull, run.player.hull + hullGain, run.player.maxHull, item.price) : item.recruit ? `${item.recruit.name} joins as ${item.recruit.trait}. Crew ${run.player.crew.length} → ${run.player.crew.length + 1}/${capacity}.` : item.id === 'chainshot' ? 'Equip Chainshot in place of Roundshot.' : `Equip ${item.name}. Charm slots ${run.equipment.charms.length + 1}/2.`;
   return { ok: true, item, price: item.price, effect, hullGain };
 }
 export function purchase(run: RunState, value: unknown, itemId: string): CommandResult {

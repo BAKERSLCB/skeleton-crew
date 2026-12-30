@@ -195,25 +195,40 @@ export function setHelm(c: Combat, order: HelmOrder): OrderResult {
 const homeward = (c: Combat, side: ShipId) => riders(c, side).find(p => p.transit!.retreat);
 /** Lines this ship would cut, by whose they are. She never cuts one that is bringing her own people home. */
 const severable = (c: Combat, side: ShipId) => SIDES.filter(s => hasLine(c, s) && (s !== side || !homeward(c, s)));
+/**
+ * The boarding lines `cutLine` cuts now. What the other ship put on this one comes first: while a hook or a harpoon of hers
+ * holds, our own line and the party on it are left alone.
+ */
+function cutNow(c: Combat, side: ShipId): ShipId[] {
+  const all = severable(c, side), them = other(side);
+  return all.includes(them) || harpoonLines(c, them).length ? all.filter(owner => owner === them) : all;
+}
 /** A line putting people aboard with nobody leaving on it at the moment. */
 const boards = (c: Combat, side: ShipId) => !homeward(c, side) && (!!thrower(c, side) || [...riders(c, side), ...waiting(c, side)].some(p => !p.transit!.retreat));
 /**
- * Cuts the ships apart. A boarding line goes at once: `partLine` says what becomes of everyone, and the next hook must be made
- * ready again. A harpoon line is heavier: it takes `HARPOON.cut` seconds at the wheel without a break, one line after another.
+ * Cuts the ships apart, the other ship's lines before our own (`cutNow`). A boarding line goes at once: `partLine` says what
+ * becomes of everyone, and the next hook must be made ready again. A harpoon line is heavier: it takes `HARPOON.cut` seconds
+ * at the wheel without a break, one line after another.
  */
 export function cutLine(c: Combat, side: ShipId): OrderResult {
   if (!c.helm) return no('No line to cut');
   if (c.result) return no('Battle finished');
-  if (!helmsman(c, side)) return no(unattended(c, side).text);
-  const cut = severable(c, side), home = homeward(c, side);
+  const p = helmsman(c, side);
+  if (!p) return no(unattended(c, side).text);
+  const cut = cutNow(c, side), home = homeward(c, side), cutting = cuttingLine(c, side);
+  if (!cut.length && (cutting || !harpoonLines(c, other(side)).length)) return no(cutting ? 'Already cutting the line' : harpoonLines(c, side).length ? 'That is our own harpoon: let it go' : home ? `${home.name} is coming home on that line` : 'No line to cut');
+  // Given to whoever has the wheel now, like any other order, so the next step does not take it for their predecessor's.
+  takeWheel(c, side, p);
+  c.helm.steering[side] = true;
   if (cut.length) sever(c, side, cut);
   if (startCut(c, side)) say(c, side, `Cutting the harpoon line: ${HARPOON.cut}s.`, 'The enemy is cutting our harpoon line.');
-  else if (!cut.length) return no(cuttingLine(c, side) ? 'Already cutting the line' : harpoonLines(c, side).length ? 'That is our own harpoon: let it go' : home ? `${home.name} is coming home on that line` : 'No line to cut');
   return { ok: true };
 }
 function sever(c: Combat, side: ShipId, cut: ShipId[]) {
-  say(c, side, 'We cut the line.', 'The enemy cut the line.');
-  for (const owner of cut) partLine(c, owner, side);
+  for (const owner of cut) {
+    say(c, side, owner === side ? 'We cut our own line.' : 'We cut their line.', owner === side ? 'The enemy cut their own line.' : 'The enemy cut our line.');
+    partLine(c, owner, side);
+  }
 }
 /** Badly holed, the Black Fin stops raiding, calls her people home and runs. */
 export const rivalFlees = (c: Combat) => !!c.helm && c.enemy.hull < c.enemy.maxHull * RIVAL.flee;
@@ -247,8 +262,8 @@ export interface HelmStatus {
   thrust: number; sails: number;
   /** The part of `thrust` that comes from rowing (#77). */
   oars: number;
-  /** A line `cutLine` would cut now, or start on. */
-  canCut: boolean;
+  /** A line `cutLine` would cut now, or start on, and which ship put it there. */
+  canCut: boolean; cuts: 'theirs' | 'ours' | null;
   /** Seconds until the harpoon line being cut parts, or null while nobody cuts. */
   cutting: number | null;
   /** Why the order is not doing what it says, most basic first. */
@@ -282,7 +297,8 @@ function lineProblem(c: Combat, side: ShipId, order: HelmOrder): string | null {
   if (order === 'close' || (order !== 'disengage' && !harpoonLines(c, other(side)).length)) return null;
   if (cutting) return `Cutting the harpoon line: ${Math.max(1, Math.ceil(HARPOON.cut - cutting.cut! - 1e-6))}s`;
   if (harpoonLines(c, other(side)).length) return `${side === 'player' ? 'An enemy' : 'Our'} harpoon holds ${side === 'player' ? 'us' : 'them'}${side === 'player' ? ': cut the line' : ''}`;
-  if (severable(c, side).length) return 'A line holds the ships together: cut it';
+  const [owner] = cutNow(c, side);
+  if (owner) return `${owner === 'player' ? 'Our' : 'Their'} boarding line holds the ships together: cut it`;
   return harpoonLines(c, side).length ? `${side === 'player' ? 'Our' : 'Their'} own harpoon holds the ships together: let it go` : joined(c) ? 'Our own line holds us until they are home' : null;
 }
 /** Whether the gap closes under Maintain because this ship's own harpoon winds, and not because the other one closes harder than she can answer. */
@@ -314,12 +330,13 @@ export function helmStatus(c: Combat, side: ShipId): HelmStatus | null {
   const h = c.helm;
   if (!h) return null;
   const base = { order: orderOf(c, side), gap: h.gap, inBoardingRange: inBoardingRange(c), thrust: thrustOf(c, side), sails: sailCondition(c, side), oars: oars(c, side) };
-  if (c.result) return { ...base, operator: null, onTheWay: null, trend: 'holding', speed: 0, canCut: false, cutting: null, problems: [], text: h.escaped ? escapeText(c) : 'The battle is over.' };
+  if (c.result) return { ...base, operator: null, onTheWay: null, trend: 'holding', speed: 0, canCut: false, cuts: null, cutting: null, problems: [], text: h.escaped ? escapeText(c) : 'The battle is over.' };
   const pirate = helmsman(c, side), m = motion(c), stopped = (m.net < 0 && h.gap <= MIN_GAP) || (m.net > 0 && h.gap >= ESCAPE_GAP), speed = stopped ? 0 : m.net;
   const problems = problemsOf(c, side, m), trend = speed > 0 ? 'opening' : speed < 0 ? 'closing' : 'holding';
   const doing = pirate ? `${pirate.name} is ${DOING[base.order]}` : null, cutting = cuttingLine(c, side);
+  const [owner] = cutNow(c, side), cuts = !pirate ? null : owner ? owner === side ? 'ours' : 'theirs' : harpoonLines(c, other(side)).length && !cutting ? 'theirs' : null;
   return {
-    ...base, operator: pirate, onTheWay: walkingToHelm(c, side), trend, speed, canCut: !!pirate && (severable(c, side).length > 0 || (harpoonLines(c, other(side)).length > 0 && !cutting)), cutting: cutting ? HARPOON.cut - cutting.cut! : null, problems,
+    ...base, operator: pirate, onTheWay: walkingToHelm(c, side), trend, speed, canCut: !!cuts, cuts, cutting: cutting ? HARPOON.cut - cutting.cut! : null, problems,
     text: `${[doing, ...problems.map(p => p.text), oarNote(c, side)].filter(Boolean).join('. ')}.`,
   };
 }

@@ -81,6 +81,18 @@ describe('one command path for battlefield taps (#17)', () => {
     expect(c.target).toBe(1);
   });
 
+  it('never tells the captain to give an order with a tap that would only pause', () => {
+    const c = quiet(), ui = createCommandUI(); c.enemy.crew = []; c.paused = false;
+    const nell = c.player.crew.find(p => p.id === 'nell')!; ui.selectedId = 'nell'; ui.mode = 'move';
+    expect(prompt(c, ui)).toMatch(/^Nell in Bilge pumps · tap the battlefield to pause, then one of your rooms to move them\./);
+    nell.health = 20; expect(prompt(c, ui)).toMatch(/→ pause, then tap Quarters to heal them/);
+    nell.room = nell.destination = 5; expect(prompt(c, ui)).toMatch(/healing .* · tap the battlefield to pause, then a room to move them\./);
+    nell.health = 100; ui.mode = 'board'; expect(prompt(c, ui)).toMatch(/^Board with Nell: pause, then tap an enemy room/);
+    nell.shipId = 'enemy'; ui.mode = 'move'; expect(prompt(c, ui)).toMatch(/^Nell aboard the enemy in Quarters · tap the battlefield to pause, then an enemy room to move, or Retreat/);
+    ui.selectedId = null; ui.mode = 'aim'; expect(prompt(c, ui)).toMatch(/^Aim: pause, then tap an enemy room/);
+    c.paused = true; expect(prompt(c, ui)).toMatch(/^Aim: tap an enemy room/);
+  });
+
   it('cancelling a queued board and incapacitation clear stale prompts', () => {
     const c = quiet(), ui = createCommandUI();
     selectCrew(c, ui, 'vesper'); chooseBoard(c, ui); tapRoom(c, ui, 'enemy', 5, features);
@@ -101,6 +113,27 @@ describe('one command path for battlefield taps (#17)', () => {
     expect(tapRoom(c, ui, 'enemy', 2, features).message).toMatch(/Rook must Board first/);
     c.boarding.hooks.player.cooldown = 0; c.result = 'win';
     expect(tapRoom(c, ui, 'player', 2, features).message).toBe('The battle is over.');
+  });
+
+  it('a refused order leads over a boarding alert while paused, because phones show one line', () => {
+    const c = createCombat(makeShip(), false, seeded(11)), ui = createCommandUI();
+    c.paused = false;
+    for (let i = 0; i < 200 && !firstVisibleHook(c); i++) step(c, .1);
+    c.paused = true;
+    const first = () => commandPrompt(c, ui).primary;
+    expect(first().text).toMatch(/^⚠ Enemy hook/);
+    selectCrew(c, ui, 'nell'); expect(first().text).toMatch(/^⚠ Enemy hook/);
+    tapRoom(c, ui, 'enemy', 4, features); syncCommands(c, ui); expect(first().text).toMatch(/^Nell must Board first \(Crew orders\)\. Enemy Cargo hold/);
+    expect(commandPrompt(c, ui).secondary).toMatch(/^⚠ Enemy hook/);
+    chooseRetreat(c, ui, features); expect(first().text).toBe("Can't retreat: Nell is already home.");
+    chooseCancel(c, ui); expect(first().text).toBe('Nell has no pending boarding order.');
+    c.boarding.hooks.player.cooldown = 3; chooseBoard(c, ui); expect(first().text).toMatch(/^Can't board: Hook cooling down/);
+    selectSystem(c, ui, 'cannons'); tapRoom(c, ui, 'player', 1, features); expect(first().text).toMatch(/^Aim at an enemy room\. Your Ward-witch/);
+    // An order that worked needs no words: the danger keeps the line.
+    tapRoom(c, ui, 'enemy', 1, features); expect(first().tone).toBe('danger');
+    tapRoom(c, ui, 'enemy', 1, features); expect(first().text).toMatch(/^Enemy Ward-witch/);
+    // Resume gives the line back.
+    c.paused = false; expect(first().text).toMatch(/^⚠ Enemy hook/);
   });
 
   it('system explanations stay until the next deliberate action or a new alert', () => {
