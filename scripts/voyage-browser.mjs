@@ -179,7 +179,8 @@ class Voyage {
     assert.deepEqual([save.seed, save.arrival, save.screen, save.fogContacts, save.journal.length], [seed, 0, 'map', 0, 0]);
     assert.deepEqual([save.equipment.weapon, save.equipment.charms.length], ['roundshot', 0]);
   }
-  async sail(node, expected = /No hull damage/) {
+  /** `found`: gold in the wreckage on the way, plus any a promise pays there. */
+  async sail(node, expected = /No hull damage/, found = 0) {
     this.note(`sail ${node}`);
     await this.press(`[data-node="${node}"]`, { scrolls: true });
     await this.says('[data-detail]', expected);
@@ -189,8 +190,10 @@ class Voyage {
       return a.width < 10 || a.left < b.left || a.right > b.right || a.top < b.top || a.bottom > b.bottom || Math.abs(a.left - text.left) > 1;
     }).length);
     assert.equal(strays, 0, 'an enemy emblem is away from its name');
+    const wrapped = await this.page.evaluate(() => [...document.querySelectorAll('.sea-node small')].filter(e => e.getBoundingClientRect().height > 20).map(e => e.textContent));
+    assert.deepEqual(wrapped, [], 'a marker label takes two lines');
     await this.snap(`chart-${node}`);
-    await this.press('[data-sail]');
+    await this.press('[data-sail]'); this.gold += found;
   }
   async answer(choice, gold) {
     this.note(`answer ${choice}`);
@@ -277,6 +280,22 @@ class Voyage {
     await this.says('.port-message', /^Purchased /);
     await this.purse(-price);
   }
+  /** The last shipwright: declined, opened again, then one job, with two taps before the page can answer the first. */
+  async refit(id, hull) {
+    this.note(`shipwright ${id}`);
+    await this.press('[data-shipwright]'); await this.says('.story', new RegExp(`You have ${this.gold} gold`));
+    await this.reachable('[data-refit="mend"]'); await this.reachable('[data-refit="planks"]'); await this.snap('shipwright');
+    const before = await this.save(); await this.press('#close'); await this.purse(); assert.deepEqual(await this.save(), before);
+    await this.press('[data-shipwright]'); await this.reachable(`[data-refit="${id}"]`);
+    await this.page.evaluate(job => { const b = document.querySelector(`[data-refit="${job}"]`); b.click(); b.click(); }, id);
+    await this.charted(-30); await this.says('.status-strip', hull);
+    for (let i = 0; i < 2; i++) {
+      assert.equal(await this.$('[data-shipwright]').count(), 0, 'the one job was offered again'); await this.reachable('[data-sail]');
+      if (!i) await this.reload();
+    }
+    await this.purse(); await this.says('.status-strip', hull);
+    const after = await this.save(); assert.deepEqual([after.arrival, after.fogFront, after.refit], [before.arrival, before.fogFront, id]);
+  }
   async ended(title, reason, gold) {
     await this.$('.end-screen').waitFor();
     await this.says('.end-screen h1', title); await this.says('.intro-copy', reason);
@@ -302,7 +321,7 @@ class Voyage {
 const ROOMS = ['Cannons', 'Ward-witch', 'Sails', 'Bilge pumps', 'Cargo hold', 'Quarters'];
 
 // ---- scenarios -------------------------------------------------------------------------
-/** Seed 22: gold from the bell, a raid, two recruits at Lantern Cay, three wins and the curse broken. */
+/** Seed 22: gold from the bell, a raid, two recruits at Lantern Cay, the last shipwright, three wins and the curse broken. */
 async function victory(v, url) {
   await v.open(url); await v.newVoyage(22);
   await v.sail('sea-1-0'); await v.answer(0, 25);
@@ -321,27 +340,32 @@ async function victory(v, url) {
   await v.reload(); await v.opening();
   await v.says('#hint-primary', /^Restored from the battle/); assert.deepEqual(await v.save(), before);
   await v.aim(0); await v.resume(); await v.win(35);
-  await v.sail('sea-5-0'); await v.answer(0, 25);
+  await v.sail('sea-5-0', /Widow’s Passage.*Offers: −20 gold · up to \+20 hull · \+8 morale or \+20 gold · −18 hull · −10 morale$/); await v.answer(1, 20);
+  await v.refit('planks', /\/200 hull/);
   await v.sail('pale-sovereign'); await v.opening(); await v.snap('boss'); await v.aim(0); await v.resume();
   assert.equal(await v.play(), 'over');
   await v.ended(/last word/, /Pale Sovereign is gone/, 65);
   await v.restart(7);
 }
-/** Seed 2: two treacherous passages, one fog contact and the escape from it, then a warned and fatal second. */
+/** Seed 2: two treacherous passages and their wreckage, a promise kept, one fog contact and the escape from it, then a warned and fatal second. */
 async function fogDefeat(v, url) {
   const marked = (node, label) => v.says(`[data-node="${node}"] small`, label, true);
   await v.open(url); await v.newVoyage(2);
-  await v.sail('sea-1-2', /Treacherous passage · Fog \+2 → front 0, separation 1 · No hull damage$/); await v.answer(1, 20);
-  await v.says('.status-strip', /WAYWARD 162\/180/);
-  await marked('sea-2-2', '⚠ −30 HULL');
-  await v.sail('sea-2-2', /Treacherous.*−30 hull, then you slip clear → front 1, separation 1$/); await v.opening(); await v.says('#player-hull', /^132\/180$/);
+  await marked('sea-1-2', 'SAFE ◈+15');
+  await v.sail('sea-1-2', /Dead Man’s Table.*Wreck \+15 gold.*Treacherous passage · Fog \+2 → front 0, separation 1 · No hull damageOffers: −15 gold · two stops on: up to \+35 hull or \+28 gold · −16 hull$/, 15); await v.answer(0, -15);
+  await v.says('.status-strip', /WAYWARD 180\/180/);
+  await marked('sea-2-2', '⚠ −30 HULL ◈+15');
+  await v.sail('sea-2-2', /Treacherous.*−30 hull, then you slip clear → front 1, separation 1$/, 15); await v.opening(); await v.says('#player-hull', /^150\/180$/);
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
   await v.resume(); await v.win(35);
   await v.says('.status-strip', /Front 1 · Separation 1 · Next contact is fatal/);
   await v.reload();
   await v.purse(); await v.says('.status-strip', /Separation 1 · Next contact is fatal/); await v.snap('caught');
   await marked('sea-3-0', 'SAFE'); await marked('sea-3-1', '✖ FATAL'); await marked('sea-2-1', 'NO ROUTE'); await marked('sea-4-1', 'FARTHER ON');
-  await v.sail('sea-3-0', /^Widow’s Passage.*Normal passage · Fog \+1 → front 2, separation 1 · No hull damage$/); await v.answer(0, -20);
+  const hurt = (await v.save()).ship.hull;
+  await v.sail('sea-3-0', /^The Lamplighter.*Dead captain repays: \+.* hull.*Normal passage · Fog \+1 → front 2, separation 1 · No hull damageOffers: /);
+  await v.$('#modal').waitFor(); const paid = await v.save(); assert.equal(paid.ship.hull, Math.min(180, hurt + 35)); assert.equal(paid.owed, undefined);
+  await v.reload(); await v.answer(1, 0); assert.equal((await v.save()).ship.hull, paid.ship.hull, 'the promise was paid twice');
   await v.says('.status-strip', /Front 2 · Separation 1/);
   await v.sail('sea-4-1', /Treacherous.*front 4, separation 0 · −30 hull · FATAL: second contact$/);
   await v.ended(/keeps.*her secrets/, /Overtaken by the ghost armada/, 0);
@@ -350,7 +374,7 @@ async function fogDefeat(v, url) {
 /** Seed 22: guns, ward and sails left without power until the Black Fin sinks the Wayward. */
 async function sunk(v, url) {
   await v.open(url); await v.newVoyage(22);
-  await v.sail('sea-1-1'); await v.answer(1, -10);
+  await v.sail('sea-1-1'); await v.answer(1, 20);
   await v.sail('sea-2-1'); await v.opening();
   for (const system of ['cannons', 'cannons', 'ward', 'ward', 'sails']) await v.power(system, -1);
   await v.says('.power-budget', /5\/6/); await v.resume();
@@ -367,7 +391,7 @@ async function interrupted(v, url) {
   const still = async () => { const time = await clock(); await page.waitForTimeout(1200); assert.equal(await clock(), time, 'time passed while paused'); };
   const moves = async () => { const time = await clock(); await page.waitForFunction(t => document.querySelector('#battle-time').textContent > t, time); await v.says('#battle-time', /^\d\d:\d\d$/); };
   await v.open(url); await v.newVoyage(22);
-  await v.sail('sea-1-1'); await v.answer(0, 25);
+  await v.sail('sea-1-1'); await v.answer(0, 0);
   await v.sail('sea-2-1'); await v.opening(); await still(); await v.press('#coach-skip');
   await v.resume(); await moves(); await moves();
   v.note('portrait');
@@ -394,7 +418,7 @@ async function keyboard(v, url) {
   assert.equal(await v.$('#modal').count(), 0); assert(await v.focused('#help'), 'focus did not return to Help');
   await v.enter('[data-node="sea-1-1"]'); await v.enter('[data-sail]');
   await v.trapped(); await v.key('Escape'); assert(await v.$('#modal').isVisible(), 'Escape skipped the captain’s decision');
-  await v.enter('[data-choice="1"]'); await v.charted(-10);
+  await v.enter('[data-choice="1"]'); await v.charted(20);
   await v.enter('[data-node="sea-2-1"]'); await v.enter('[data-sail]'); await v.opening();
   await v.enter('[data-select-system="cannons"]'); await v.enter(v.room('enemy', 1)); await v.says('#hint-primary', /^Target: enemy Ward-witch/);
   await v.enter('#boarding-orders'); await v.trapped(); await v.key('Escape'); assert(await v.focused('#boarding-orders'));
@@ -425,7 +449,7 @@ async function still(v, url) {
   let arrive; const late = new Promise(done => { arrive = done; });
   await page.route(/\/crew-[^/]*\.webp$/, async route => { await late; await route.continue(); });
   await v.open(url); await v.newVoyage(22);
-  await v.sail('sea-1-1'); await v.answer(0, 25);
+  await v.sail('sea-1-1'); await v.answer(0, 0);
   await v.sail('sea-2-1'); await v.opening(); await v.press('#coach-skip');
   await quiet('opening');
   await redraws('a late painting', async () => arrive());
@@ -468,7 +492,7 @@ async function warnedOnce(v, url) {
   }, SAVE_KEY);
   for (let i = 0; i < 2; i++) { await v.reload(); await v.says('.mutiny-risk', /^! Crew uneasy/); await v.page.waitForTimeout(200); assert.equal(await growls(), 0, 'the warning sounded again after a reload'); }
   await v.sail('sea-1-1'); await v.reload(); await v.$('#modal').waitFor(); await v.page.waitForTimeout(200); assert.equal(await growls(), 0);
-  await v.answer(1, -10); await v.says('.mutiny-risk', /^! Crew uneasy/); await v.page.waitForTimeout(200); assert(await growls() > 0, 'a new arrival must warn');
+  await v.answer(0, 0); await v.says('.mutiny-risk', /^! Crew uneasy/); await v.page.waitForTimeout(200); assert(await growls() > 0, 'a new arrival must warn');
   await v.reload(); await v.page.waitForTimeout(200); assert.equal(await growls(), 0);
 }
 /** Seed 22 with a home indicator and a notch: nothing scrolls, and no button lies under either. Only Chromium can pretend to have them. */

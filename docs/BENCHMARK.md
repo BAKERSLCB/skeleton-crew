@@ -326,3 +326,7 @@ lowest: mean of the lowest health any pirate reached in the fight. healed: mean 
   leaves a hurt pirate in Quarters: Rook heals, then beats Keel instead of falling aboard the enemy.
 - The rate is `SICK_BAY` in `src/combat.ts`. The benchmark now takes about six minutes, twice as long as before;
   `--no-sickbay` skips the new part.
+
+## The eight stories and the last shipwright (#23, #26)
+
+**No change at all** on seeds 1–12: every row is identical. The voyages now meet all eight stories, but places, passages and dice are as before, no policy buys anything at the final approach, and on seeds 1–100 morale at a fight never falls below 41, so nobody works slowly. What the stories and routes are worth is measured by `scripts/voyage-paths.ts` instead; see [the specification](SPEC.md).
