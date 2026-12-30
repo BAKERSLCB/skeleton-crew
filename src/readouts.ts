@@ -8,6 +8,7 @@ import { engaged, stationary, type ShipId } from './boarding';
 import { UPKEEP } from './enemy-crew';
 import { roomDistance } from './movement';
 import { LOCATION_NAMES } from './locations';
+import { oarReport, type OarProblemKind } from './oars';
 import { planOf } from './plans';
 
 export interface Readout {
@@ -34,6 +35,7 @@ function causeWord(system: System, kind: SystemProblem): string {
     case 'captured': return 'CAPTURED';
     case 'unpowered': return 'NO POWER';
     case 'damaged': return 'DAMAGED';
+    case 'patched': return 'PATCHED';
     case 'flooded': return 'FLOODED';
     case 'specialist-away': return `NO ${EXPERT_WORD[system]}`;
     case 'specialist-down': return `${EXPERT_WORD[system]} DOWN`;
@@ -46,6 +48,16 @@ export function systemReadout(c: Combat, system: System): Readout {
   const value = output.amount <= 0 ? 'OFF' : output.wait > 0 ? `in ${Math.ceil(output.wait)}s` : effective(system, output.amount);
   const word = worst && (worst.kind === 'specialist-away' && expertFighting(c, system) ? 'FIGHTING' : causeWord(system, worst.kind));
   return { value, unit: output.amount <= 0 ? '' : output.wait > 0 ? 'to recharge' : UNITS[system], cause: worst && word ? { kind: worst.kind, word } : null, output };
+}
+
+const OAR_WORD: Record<OarProblemKind, string> = { unfitted: 'NONE', captured: 'CAPTURED', fighting: 'FIGHT', broken: 'BROKEN', busy: 'BUSY', empty: 'NO CREW', short: 'HALF CREW', damaged: 'DAMAGED', flooded: 'FLOODED', tired: 'TIRED' };
+/** The oars in the same short form (#77): their share of full sail and one cause. Null where no bank is fitted. */
+export function oarReadout(c: Combat, side: ShipId = 'player'): { value: string; unit: string; cause: { kind: OarProblemKind; word: string } | null } | null {
+  const report = oarReport(c, side);
+  if (!report?.banks.some(b => b.fitted)) return null;
+  // While one bank is at work, an empty one elsewhere is a choice and not a fault.
+  const problems = report.banks.filter(b => b.fitted && (b.rowers.length || !report.thrust)).flatMap(b => b.problems), [worst] = problems;
+  return { value: report.thrust > 0 ? `${Math.round(report.share * 100)}%` : 'OFF', unit: report.thrust > 0 ? 'of full sail' : '', cause: worst ? { kind: worst.kind, word: OAR_WORD[worst.kind] } : null };
 }
 
 const atHome = (p: Pirate) => p.health > 0 && p.shipId === 'player' && p.transit?.phase !== 'crossing';
@@ -93,6 +105,7 @@ function problemText(c: Combat, system: System, kind: SystemProblem): string {
     case 'captured': return boarder ? `captured by ${boarder.name}` : 'captured';
     case 'unpowered': return 'no power';
     case 'damaged': return `room damaged to ${Math.round(room.health)}%`;
+    case 'patched': return 'canvas patched as far as it goes before harbour';
     case 'flooded': return `room ${Math.round(room.water * 100)}% flooded`;
     case 'specialist-away': return `${awayExpert(c, system).name} ${expertFighting(c, system) ? 'is fighting here' : 'not at this post'}`;
     case 'specialist-down': return `${expertsFor(c, system)[0].name} is down`;
@@ -117,7 +130,7 @@ function problemFix(c: Combat, system: System, kind: SystemProblem): string | nu
       return `send ${p.name} there for ${gain}`;
     }
     case 'unmanned': return system === 'sails' ? 'send someone to the helm' : 'send someone there';
-    case 'specialist-down': case 'absent': return null;
+    case 'specialist-down': case 'absent': case 'patched': return null;
   }
 }
 

@@ -1,7 +1,8 @@
 import { postOf, type Combat, type Pirate, type Ship } from './combat';
-import { enemyJobs, jobText } from './enemy-crew';
+import { enemyJobs, jobText, raidHands, raidParty } from './enemy-crew';
 import { enemyHelm, inBoardingRange, rivalFlees } from './helm';
 import { roomDistance, stand, walk, walkTo } from './movement';
+import { haulIn, leaveLine, stepParties, type Line } from './parties';
 import { planOf, spaceName, validLocation, type HullPlan } from './plans';
 export type Faction = 'player' | 'enemy';
 export type ShipId = Faction;
@@ -9,7 +10,9 @@ export type CommandMode = 'inspect' | 'move' | 'aim' | 'board' | 'retreat';
 export interface Transit { originShip: ShipId; originRoom: number; destinationShip: ShipId; destinationRoom: number; phase: 'queued' | 'staging' | 'attachment' | 'crossing'; remaining: number; retreat: boolean;
   /** Fleet battles: their line parted on the way over, so they are going back to the ship they left. */
   turned?: true }
-export interface Hook { active: string | null; cooldown: number; queue: string[] }
+export interface Hook { active: string | null; cooldown: number; queue: string[];
+  /** Fleet battles (#76): the rope between the ships while there is one, and why the last one was lost until another is ready. */
+  line?: Line; lost?: 'cut' | 'range' }
 export interface Capture { progress: number; captured: boolean }
 export interface BoardingState { hooks: Record<Faction, Hook>; capture: Record<ShipId, Capture[]>; aiClock: number; aiEnabled: boolean; finalized: boolean }
 export const BOARDING = { attach: 2, cross: 3, cooldown: 12, capture: 3, melee: 5, aiInterval: 2, retreatHealth: 25, defenders: 2, bossDefenders: 3, defenderHealth: 100, defenderMorale: 75 } as const;
@@ -37,33 +40,14 @@ function validate(c: Combat, p?: Pirate): OrderResult {
   return yes;
 }
 function release(c: Combat, p: Pirate) {
+  if (c.helm) { leaveLine(c, p); return; }
   const hook = c.boarding.hooks[p.faction];
   if (hook.active === p.id) hook.active = null;
   hook.queue = hook.queue.filter(id => id !== p.id);
   p.transit = null;
 }
-/**
- * Their line parts (#73). A hook lets go and its owner waits at the rail for another go; someone on the rope turns
- * back. A line that was cut must be made ready again before the next boarding, and a ship that cuts her own hook has
- * called that boarder off: they go back to their post.
- */
-export function loseLine(c: Combat, p: Pirate, cutBy?: ShipId) {
-  const t = p.transit!, hook = c.boarding.hooks[p.faction];
-  if (cutBy && !t.retreat) hook.cooldown = BOARDING.cooldown;
-  if (t.phase === 'crossing') {
-    p.transit = { originShip: t.destinationShip, originRoom: plan(c, t.destinationShip).rail, destinationShip: p.shipId, destinationRoom: t.retreat ? plan(c, p.shipId).rail : postOf(p),
-      phase: 'crossing', remaining: BOARDING.cross - t.remaining, retreat: !t.retreat, turned: true };
-    c.events.push(`${p.name} loses the line and turns back.`);
-  } else if (cutBy === p.faction) {
-    release(c, p); go(c, p, postOf(p));
-    c.events.push(`${p.name} lets the hook go and heads back to their post.`);
-  } else {
-    t.phase = 'queued'; t.remaining = 0; hook.active = null; hook.queue.unshift(p.id);
-    c.events.push(`${p.name}'s hook lets go.`);
-  }
-}
 /** An incapacitated pirate drops any order and lies in the room they had reached. */
-export function fall(c: Combat, p: Pirate) { release(c, p); stand(p); }
+export function fall(c: Combat, p: Pirate) { if (c.helm) haulIn(c, p); release(c, p); stand(p); }
 export function cancelBoard(c: Combat, id: string): OrderResult {
   const p = find(c, id), result = validate(c, p); if (!result.ok || !p) return result;
   release(c, p); go(c, p, p.room); return yes;
@@ -74,9 +58,14 @@ export function moveCrewById(c: Combat, id: string, shipId: ShipId, room: number
   release(c, p); go(c, p, room); return yes;
 }
 function queue(c: Combat, p: Pirate, room: number, retreat: boolean): OrderResult {
-  release(c, p); go(c, p, p.room); delete p.job;
-  p.transit = { originShip: p.shipId, originRoom: plan(c, p.shipId).rail, destinationShip: retreat ? p.faction : p.faction === 'player' ? 'enemy' : 'player', destinationRoom: room, phase: 'queued', remaining: 0, retreat };
-  c.boarding.hooks[p.faction].queue.push(p.id);
+  // In a party a new target costs nobody their place, and never drops a hook already flying (#76).
+  const again = !!c.helm && p.transit?.retreat === retreat;
+  if (again) p.transit = { ...p.transit!, destinationRoom: room };
+  else {
+    release(c, p); go(c, p, p.room); delete p.job;
+    p.transit = { originShip: p.shipId, originRoom: plan(c, p.shipId).rail, destinationShip: retreat ? p.faction : p.faction === 'player' ? 'enemy' : 'player', destinationRoom: room, phase: 'queued', remaining: 0, retreat };
+    c.boarding.hooks[p.faction].queue.push(p.id);
+  }
   c.events.push(`${p.name}: ${retreat ? 'retreat queued' : `boarding ${roomName(c, p.faction === 'player' ? 'enemy' : 'player', room)}`}${inBoardingRange(c) ? '' : ', once the ships are close enough'}.`);
   return yes;
 }
@@ -118,27 +107,32 @@ function ai(c: Combat) {
   }
   for (const p of c.enemy.crew) if (p.shipId === 'player' && conscious(p) && (fleeing || p.health < BOARDING.retreatHealth) && !p.transit) queueRetreat(c, p.id);
   const invaded = occupants(c, 'enemy').some(p => p.faction === 'player' && conscious(p));
-  if (c.helm) enemyHelm(c, !invaded && jobs.size > 1 && !c.enemy.crew.some(p => p.shipId === 'player'));
+  // She comes in close for a raid only with somebody to send, or already on their way to the rail.
+  if (c.helm) enemyHelm(c, !invaded && jobs.size > 1 && !c.enemy.crew.some(p => p.shipId === 'player') && (raidHands(c, jobs).size > 0 || c.enemy.crew.some(p => p.transit)));
   if (fleeing || !inBoardingRange(c)) return;
-  // The final defender never leaves the ship. The next raider is always the first pirate at home: while a fire
-  // or a repair keeps them busy the raid waits, rather than sending a fresh pirate and emptying another post.
+  // The final defender never leaves the ship.
   if (invaded || jobs.size < 2 || c.boarding.hooks.enemy.cooldown > 0 || c.enemy.crew.some(p => p.shipId === 'player' || p.transit)) return;
-  const { rail, helm, vessel } = plan(c, 'enemy'), [first, second] = vessel ? raidTargets(c) : [0, 1];
-  // On a fleet hull whoever keeps the rail goes over it, and the wheel is the last post to give anyone up.
-  const raider = c.enemy.crew.find(p => jobs.has(p) && (!vessel || postOf(p) === rail)) ?? c.enemy.crew.find(p => jobs.has(p) && (!vessel || jobs.get(p)!.room !== helm)) ?? c.enemy.crew.find(p => jobs.has(p))!, { kind } = jobs.get(raider)!;
-  if (kind === 'post' || kind === 'rest') queueBoard(c, raider.id, occupants(c, 'player', first).some(q => q.faction === 'enemy') ? second : first);
+  if (c.helm) {
+    const [first, second] = raidTargets(c);
+    raidParty(c, jobs).forEach((p, i) => queueBoard(c, p.id, i % 2 ? second : first));
+    return;
+  }
+  // The next raider is always the first pirate at home: while a fire or a repair keeps them busy the raid waits,
+  // rather than sending a fresh pirate and emptying another post.
+  const raider = c.enemy.crew.find(p => jobs.has(p))!, { kind } = jobs.get(raider)!;
+  if (kind === 'post' || kind === 'rest') queueBoard(c, raider.id, occupants(c, 'player', 0).some(q => q.faction === 'enemy') ? 1 : 0);
 }
 /** Movement/crossings only; combat owns the subsequent melee/work/capture/system passes. */
 export function stepBoarding(c: Combat, dt: number) {
   if (c.paused || c.result || dt <= 0) return;
+  if (c.helm) stepParties(c, dt); else stepHooks(c, dt);
+  if (c.boarding.aiEnabled) { c.boarding.aiClock += dt; if (c.boarding.aiClock + 1e-8 >= BOARDING.aiInterval) { c.boarding.aiClock -= BOARDING.aiInterval; ai(c); } }
+}
+/** The voyage's hook: one pirate at a time, then a cooldown. */
+function stepHooks(c: Combat, dt: number) {
   for (const faction of ['player', 'enemy'] as const) {
     const hook = c.boarding.hooks[faction]; hook.cooldown = Math.max(0, hook.cooldown - dt);
     if (hook.cooldown < 1e-8) hook.cooldown = 0;
-    // Out of range a boarder is only waiting, so anyone who wants to come home goes ahead of them (#73).
-    const waiting = hook.active && !inBoardingRange(c) ? find(c, hook.active) : undefined;
-    if (waiting?.transit?.phase === 'staging' && !waiting.transit.retreat && hook.queue.some(id => find(c, id)?.transit?.retreat)) {
-      waiting.transit.phase = 'queued'; hook.active = null; hook.queue.unshift(waiting.id);
-    }
     // Take the next request only on a tick that starts with a free slot.
     if (!hook.active) {
       hook.queue = hook.queue.filter(id => { const p = find(c, id); return !!p?.transit && conscious(p); });
@@ -147,27 +141,20 @@ export function stepBoarding(c: Combat, dt: number) {
     }
   }
   for (const p of allCrew(c)) {
-    if (!inBoardingRange(c) && p.transit && !p.transit.turned && (p.transit.phase === 'attachment' || p.transit.phase === 'crossing')) loseLine(c, p);
     const t = p.transit;
     if (!conscious(p)) { if (t?.phase !== 'crossing') fall(c, p); continue; }
     if (t?.phase === 'crossing') {
       t.remaining = Math.max(0, t.remaining - dt);
       if (t.remaining < 1e-8) {
-        const fleet = plan(c, t.destinationShip).vessel, landing = plan(c, t.destinationShip).rail;
-        p.shipId = t.destinationShip; p.room = fleet ? landing : t.destinationRoom; stand(p);
-        if (!t.retreat && !t.turned) c.boarding.hooks[p.faction].cooldown = BOARDING.cooldown;
+        p.shipId = t.destinationShip; p.room = t.destinationRoom; stand(p);
+        if (!t.retreat) c.boarding.hooks[p.faction].cooldown = BOARDING.cooldown;
         c.events.push(`${p.name} arrived at ${p.shipId} ${roomName(c, p.shipId, p.room)}.`); release(c, p);
-        if (fleet) go(c, p, t.destinationRoom);
-        // They were on their way home, so they still want to go.
-        if (t.turned && !t.retreat) queue(c, p, postOf(p), true);
       }
       continue;
     }
     if (p.travel > 0) { walk(c[p.shipId].rooms, p, dt, plan(c, p.shipId)); continue; }
     if (t && !t.retreat && p.faction === 'enemy' && !occupants(c, 'enemy').some(q => q !== p && q.faction === 'enemy' && conscious(q) && !q.transit)) { release(c, p); stand(p); continue; }
     if (t?.phase === 'staging') {
-      // At the rail, waiting for the ships to come close enough.
-      if (!inBoardingRange(c)) continue;
       t.phase = t.retreat ? 'crossing' : 'attachment'; t.remaining = t.retreat ? BOARDING.cross : BOARDING.attach;
       c.events.push(`${p.name}: ${t.retreat ? 'return crossing' : `hook attaching to ${roomName(c, t.destinationShip, t.destinationRoom)} (2s)`}.`);
     } else if (t?.phase === 'attachment') {
@@ -175,7 +162,6 @@ export function stepBoarding(c: Combat, dt: number) {
       if (t.remaining < 1e-8) { t.phase = 'crossing'; t.remaining = BOARDING.cross; }
     }
   }
-  if (c.boarding.aiEnabled) { c.boarding.aiClock += dt; if (c.boarding.aiClock + 1e-8 >= BOARDING.aiInterval) { c.boarding.aiClock -= BOARDING.aiInterval; ai(c); } }
 }
 export function engaged(c: Combat, p: Pirate) { return occupants(c, p.shipId, p.room).some(q => conscious(q) && q.faction !== p.faction); }
 export function melee(c: Combat, dt: number) {
@@ -203,7 +189,7 @@ export function updateCapture(c: Combat, dt: number) {
 }
 export function finalizeBoarding(c: Combat): string | null {
   if (c.result !== 'win' || c.boarding.finalized) return null;
-  for (const p of allCrew(c)) { p.transit = null; p.shipId = p.faction; p.room = c[p.faction].hullClass ? postOf(p) : 4; stand(p); }
+  for (const p of allCrew(c)) { p.transit = null; p.shipId = p.faction; p.room = c[p.faction].hullClass ? postOf(p) : 4; stand(p); delete p.objective; }
   const enabled = c.boarding.aiEnabled; c.boarding = createBoarding(c.player.rooms.length, c.enemy.rooms.length); c.boarding.aiEnabled = enabled; c.boarding.finalized = true;
   const summary = c.player.hullClass ? 'Victory: everyone away is back aboard.' : 'Victory rescue: all owned pirates returned to player Cargo hold.';
   c.events.push(summary); return summary;

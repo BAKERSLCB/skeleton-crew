@@ -14,7 +14,7 @@ export interface BayState {
   captured: boolean;
   staffed: boolean;
   powered: boolean;
-  /** Guns only. 0 is just fired, 1 is run out and ready. */
+  /** Guns and harpoons. 0 is just fired, 1 is run out and ready. A harpoon below 1 has no iron on its mount. */
   charge: number;
   /** Guns only. Combat seconds since the last shot, or null. */
   recoil: number | null;

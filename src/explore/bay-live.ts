@@ -79,17 +79,18 @@ function bell(c: Ctx, ship: Vessel, step: Step, t: number) {
   if (step === 3) { gash(c, 283, 50, .95); splinters(c, 332, .8); }
 }
 
-function bowGun(c: Ctx, step: Step, t: number) {
-  const { group, pop, line } = brushes(c);
+/** The iron leaves its mount with the shot, and lies there again once it is loaded. */
+function bowGun(c: Ctx, s: BayState, step: Step, t: number) {
+  const { group, pop, line } = brushes(c), loaded = s.charge >= 1;
   group(262, feet);
   if (step < 2) {
-    fixture(c, 2, t);
+    fixture(c, 2, t, loaded);
     if (step) { crack(c, 26, -30, .95); line('M36 -132L52 -140M36 -132L48 -124', paper, 3); }
   } else {
     group(0, -40, step === 2 ? .2 : .5);
     c.translate(0, 40);
     without(c, step === 2 ? 'M30 -170H150V-128L64 -120 24 -108Z' : 'M20 -170H190V-58H52L38 -92Z');
-    fixture(c, 2, 0);
+    fixture(c, 2, 0, loaded);
     pop();
     line('M20 -118Q-4 -86 -14 -52', black, 9);
     line('M20 -118Q-4 -86 -14 -52', '#f4c576', 4);
@@ -306,7 +307,7 @@ export const machinery: Layer = (c, ship, bay, s, t, quiet, options) => {
   switch (fitted(bay, options)) {
     case 'helm': helm(c, step, work); break;
     case 'rigging': bell(c, ship, step, work); break;
-    case 'harpoon': bowGun(c, step, work); break;
+    case 'harpoon': bowGun(c, s, step, work); break;
     case 'deckgun': deckGun(c, s, step, t, quiet); break;
     case 'cannons': broadside(c, s, step, t, quiet); break;
     case 'sails': winch(c, s, step, t); break;

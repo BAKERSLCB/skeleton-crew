@@ -204,7 +204,9 @@ describe('review regressions', () => {
     for (let i = 0; i < 120; i++) { step(c, .1); for (const t of playerThreats(c)) if (t.kind !== 'aimed') said.add(threatText(t).replace(/[\d.]+s/g, 'Ns')); }
     const text = [...said].join('\n');
     expect(cuesSince(c, 0).filter(q => q.kind === 'hook').every(q => q.room === rail)).toBe(true);
-    expect(text).toContain('Enemy hook on your Harpoon · boarder lands in Ns, heading for');
+    expect(text).toContain('Enemy party of 2 is mustering to board at your Harpoon · first lands in about Ns, heading for Deck gun 3 and Helm.');
+    expect(text).toContain('Enemy hook on your Harpoon · 2 boarders, first lands in Ns, heading for');
+    expect(text).toContain('⚠ 1 boarder crossing to your Harpoon, 1 more to follow · lands in Ns');
     expect(text).toMatch(/is aboard and reaches your Deck gun \d in Ns/);
     expect(text).not.toContain('passing');
   });

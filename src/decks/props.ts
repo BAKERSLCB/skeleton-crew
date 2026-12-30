@@ -185,7 +185,7 @@ export function reach(x: number, y: number, longest = 78) {
 export const HELM = { y: -88, r: 79 };
 export const HARPOON = { y: -80, tilt: -.24, tip: { x: 143, y: -11 }, reel: { x: 0, y: -59 } };
 // Each station has a distinct silhouette and a moving working part.
-export function fixture(c: Ctx, id: number, t: number) {
+export function fixture(c: Ctx, id: number, t: number, loaded = true) {
   const { group, pop, dot, seg, line, path, fill, halo } = brushes(c);
   switch (id) {
     case 0:
@@ -204,13 +204,15 @@ export function fixture(c: Ctx, id: number, t: number) {
       path('M-62 0L-45 -57 6 -83 47 -43 65 0Z', wood, black, 7);
       group(0, HARPOON.y, HARPOON.tilt + Math.sin(t) * 0.025);
       path('M-100 13L-71 -16H51L67 3 39 18Z', sea, black, 7);
-      seg(-108, -11, 92, -11, black, 17);
-      seg(-103, -11, 98, -11, gold, 7);
-      path(`M71 -11L53 -43 ${HARPOON.tip.x} ${HARPOON.tip.y} 57 19Z`, paper, black, 6);
-      fill('M79 -11L115 -11 71 7Z', teal);
+      if (loaded) {
+        seg(-108, -11, 92, -11, black, 17);
+        seg(-103, -11, 98, -11, gold, 7);
+        path(`M71 -11L53 -43 ${HARPOON.tip.x} ${HARPOON.tip.y} 57 19Z`, paper, black, 6);
+        fill('M79 -11L115 -11 71 7Z', teal);
+      }
       line('M37 -65Q-6 -18 45 36', black, 14);
       line('M35 -60Q-3 -14 45 34', gold, 6);
-      line('M38 -65L-83 -8 42 36', black, 4);
+      line(loaded ? 'M38 -65L-83 -8 42 36' : 'M38 -65L42 36', black, 4);
       pop();
       wheel(c, HARPOON.reel.x, HARPOON.reel.y, 41, t * 0.14, false);
       break;
