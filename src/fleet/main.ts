@@ -37,7 +37,7 @@ import { between, Cast, type Pose } from './people';
 import { lookOf, portrait } from './figures';
 import { Sea, SHIP, SINKING } from './scene';
 import { soundFor } from '../sound';
-import { ashore, cutLabel, names, orderCut } from './words';
+import { ashore, cutLabel, cutWarning, names, orderCut } from './words';
 
 const el = (id: string) => document.getElementById(id)!;
 const button = (id: string) => el(id) as HTMLButtonElement;
@@ -501,7 +501,11 @@ document.addEventListener('click', e => {
     case 'cancel': mode = 'inspect'; info('Target unchanged'); break;
     case 'back': mode = 'inspect'; info(); break;
     case 'wheel': mode = 'helm'; info(); break;
-    case 'cut': info(orderCut(c), 3600); break;
+    case 'cut': {
+      const warning = cutWarning(c), key = 'cut' + warning;
+      if (warning && asked !== key) ask(key, `${warning}\nTap again to cut our line`, 7000); else info(orderCut(c), 3600);
+      break;
+    }
     case 'let-go': harpoon(harpoonLines(c, 'player')[0]?.space); break;
     case 'load': { const next = c.player.ammo === 'round' ? 'chain' : 'round'; setAmmo(c, 'player', next); info(next === 'chain' ? 'Chain shot next · Tears sails, half as hard on the hull' : 'Round shot next · Breaks hull and rooms', 3600); break; }
     case 'pause': c.paused = !c.paused; last = 0; info(); if (c.paused) store.save(); break;

@@ -11,6 +11,11 @@ export function cutLabel({ cuts, cutting }: HelmStatus): string {
   if (cuts) return cutting === null ? 'Cut theirs' : 'Cut hook';
   return cutting === null ? 'Cut line' : `Cutting ${Math.max(1, Math.ceil(cutting - 1e-6))}s`;
 }
+/** Cutting our own line calls off everyone still on their way out. The same button may have meant their line a moment ago, so it asks. */
+export function cutWarning(c: Combat): string {
+  const party = helmStatus(c, 'player')!.cuts === 'ours' ? c.player.crew.filter(p => p.transit && !p.transit.retreat) : [];
+  return party.length ? `This calls ${names(party)} back` : '';
+}
 /** Gives the order and says which line it was, and who is turned back when it was our own. */
 export function orderCut(c: Combat): string {
   const { cuts, cutting } = helmStatus(c, 'player')!, hook = !!c.boarding.hooks.enemy.line, party = c.player.crew.filter(p => p.transit && !p.transit.retreat), told = cutLine(c, 'player');

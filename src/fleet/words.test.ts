@@ -5,7 +5,7 @@ import { createFleetCombat, makeFleetShip } from '../fleet-battle';
 import { fireHarpoon } from '../harpoon';
 import { helmStatus } from '../helm';
 import { planOf } from '../plans';
-import { ashore, cutLabel, orderCut } from './words';
+import { ashore, cutLabel, cutWarning, orderCut } from './words';
 
 /** Quiet ships close enough to board. Each name in `sent` stands at a rail with a hook to throw. */
 const fight = (harpooned: boolean, ...sent: string[]) => {
@@ -28,7 +28,7 @@ describe('what the Cut button says', () => {
   });
   it('says so when it would cut our own, and who that turns back', () => {
     const one = fight(false, 'nell'), many = fight(false, 'nell', 'vesper');
-    expect(label(one)).toBe('Cut ours'); expect(orderCut(one)).toBe('Our line is cut · Nell turns back'); expect(label(one)).toBe('Cut line');
+    expect(label(one)).toBe('Cut ours'); expect(cutWarning(one)).toBe('This calls Nell back'); expect(orderCut(one)).toBe('Our line is cut · Nell turns back'); expect(label(one)).toBe('Cut line');
     expect(orderCut(many)).toBe('Our line is cut · Nell and Vesper turn back');
   });
   it('leaves out whoever is far enough over to land', () => {

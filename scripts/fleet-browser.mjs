@@ -232,7 +232,9 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const worked = await state(); assert.equal(worked.helm.wheel.player, mate.id); assert(worked.enemy.harpoons[0].cut > 0, 'The cut was thrown away');
   // With nothing of theirs left, the same button cuts our own line and says whose it is.
   caught.enemy.harpoons[0].line = null; await load(caught);
-  await tap('#wheel'); assert.equal(await text('#cut'), 'Cut ours'); await tap('#cut'); assert.match(await text('#notice'), /Our line is cut · Nell turns back/);
+  await tap('#wheel'); assert.equal(await text('#cut'), 'Cut ours'); await tap('#cut'); assert.match(await text('#notice'), /This calls Nell back.*Tap again/s);
+  assert((await state()).player.crew.find(p => p.id === 'nell').transit, 'One tap called off our own party');
+  await tap('#cut'); assert.match(await text('#notice'), /Our line is cut · Nell turns back/);
   assert.equal((await state()).player.crew.find(p => p.id === 'nell').transit, null);
   // Those aboard the Black Fin did not go down with the ship that sank.
   delete hand.transit; Object.assign(hand, { shipId: 'enemy', room: rail, destination: rail, transit: null }); caught.boarding.hooks.player = structuredClone(fresh.boarding.hooks.player);
