@@ -12,12 +12,13 @@ const CRUISE = 'skeleton-crew.fleet-cruise', LEG = 'skeleton-crew.fleet-cruise-b
 /** Every button outside a scrolling list is on the screen, big enough and not covered. */
 const onScreen = async page => assert.deepEqual(await page.evaluate(() => {
   const host = document.querySelector('dialog[open]') ?? document.querySelector('#port:not([hidden])');
-  return [...host.querySelectorAll('button')].filter(b => {
+  const hit = b => { const r = b.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return b.contains(top) ? '' : top?.id || top?.tagName || 'nothing'; };
+  return [...host.querySelectorAll('button,#port-hull')].filter(b => {
     const r = b.getBoundingClientRect();
     if (!r.width) return false;
-    if (r.width < 43.98 || r.height < 43.98 || r.left < -.1 || r.right > innerWidth + .1) return true;
-    return !b.closest('dialog,#port-offers') && (r.top < -.1 || r.bottom > innerHeight + .1 || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)));
-  }).map(b => b.id || b.textContent);
+    if (b.id !== 'port-hull' && (r.width < 43.98 || r.height < 43.98) || r.left < -.1 || r.right > innerWidth + .1) return true;
+    return !b.closest('dialog,#port-offers') && (r.top < -.1 || r.bottom > innerHeight + .1 || hit(b));
+  }).map(b => { const r = b.getBoundingClientRect(); return `${b.id || b.textContent} ${[r.x, r.y, r.width, r.height].map(Math.round)} under ${hit(b) || 'nothing'}`; });
 }), [], JSON.stringify(page.viewportSize()));
 
 async function play(browser, name, hull, ending) {
