@@ -13,6 +13,7 @@ import type { BattleLedger } from './crew-memory';
 import { CHARMS, WEAPONS, type CharmId } from './equipment';
 import { nodeName } from './identity';
 import { dealOf, type Owed } from './owed';
+import { FOG } from './run';
 import { REFITS } from './shipwright';
 import { SPOILS } from './spoils';
 import { hullText } from './text';
@@ -94,8 +95,8 @@ function highlightOf(run: RunState, whole: boolean): string | null {
 /** What brought it to this, from the voyage's own numbers. */
 function whyOf(run: RunState, ending: Ending, last: BattleFacts | undefined, whole: boolean): string {
   const lost = whole && run.tale.battles.every(b => b.before !== undefined) ? run.tale.battles.reduce((sum, b) => sum + b.before! - b.after, 0) : 0;
-  const costs = [...lost >= 1 ? [`battles had cost her ${Math.round(lost)} hull`] : [], ...run.tale.rough >= 1 ? [`rough water ${lost >= 1 ? '' : 'had cost her '}${Math.round(run.tale.rough)}${lost >= 1 ? '' : ' hull'}`] : []];
-  const before = costs.length ? ` ${upper(costs.join(' and '))} by then.` : '';
+  const costs = ([['battles', lost], ['the fog', run.tale.fogAt ? FOG.damage : 0], ['rough water', run.tale.rough]] as const).filter(([, hull]) => hull >= 1).map(([who, hull], i) => `${who} ${i ? '' : 'had cost her '}${Math.round(hull)}${i ? '' : ' hull'}`);
+  const before = costs.length ? ` ${upper(list(costs))} by then.` : '';
   if (ending === 'victory' || ending === 'sunk') {
     if (!last) return '';
     const enemy = called(nodeAt(run.chart, last.nodeId)!);

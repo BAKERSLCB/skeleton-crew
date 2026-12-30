@@ -141,12 +141,14 @@ describe('how a voyage ended (#33)', () => {
       expect(recapOf(far)!.gains.at(-1)).toBe(gain);
     }
   });
-  it('counts rough water beside the battles when the last of the hull was paid away, and an idol as a memory but no gain', () => {
-    const lost = (rough: number, battle: boolean) => {
+  it('counts the fog and rough water beside the battles when the last of the hull was paid away, and an idol as a memory but no gain', () => {
+    const lost = (rough: number, battle: boolean, fogAt: string | null = null) => {
       const run = createRun(44); sail(run); answer(run, 1); sail(run); fight(run, 'win', c => { if (battle) c.player.hull = 100; });
-      run.tale.rough = rough; sail(run); nodeAt(run.chart, run.currentNode)!.encounterId = 'widows-passage'; run.player.hull = 18; answer(run, 1); return recapOf(run)!.why;
+      run.tale.rough = rough; run.tale.fogAt = fogAt; sail(run); nodeAt(run.chart, run.currentNode)!.encounterId = 'widows-passage'; run.player.hull = 18; answer(run, 1); return recapOf(run)!.why;
     };
     expect(lost(20, true)).toBe('It cost all the hull the Wayward had left. Battles had cost her 72 hull and rough water 20 by then.');
+    expect(lost(20, true, 'sea-1-2')).toBe('It cost all the hull the Wayward had left. Battles had cost her 72 hull, the fog 30 and rough water 20 by then.');
+    expect(lost(0, false, 'sea-1-2')).toBe('It cost all the hull the Wayward had left. The fog had cost her 30 hull by then.');
     expect(lost(10, false)).toBe('It cost all the hull the Wayward had left. Rough water had cost her 10 hull by then.');
     expect(lost(0, false)).toBe('It cost all the hull the Wayward had left.');
     const run = createRun(44); toBoss(run); run.chart.nodes.find(n => n.id === run.tale.kept.at(-1)!.node)!.encounterId = 'weeping-idol'; fight(run, 'win');
