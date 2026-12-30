@@ -2,22 +2,31 @@
  * Whole cruises played without a page (#71), to see what the harbours are worth: which hands a captain can afford and
  * when, and how far they get. It uses only the actions and orders a player has. `scripts/cruise-report.ts` prints it.
  */
-import { conscious, occupants } from '../boarding';
-import { isBound } from '../captives';
-import { allocate, postOf, type Combat, type Pirate } from '../combat';
-import { cutLine, helmStatus, setHelm } from '../helm';
-import { HULL_PLANS, planDistance, planOf, type HullId } from '../plans';
+import { grievance } from '../captives';
+import type { Combat } from '../combat';
+import type { HullId } from '../plans';
+import { captain, noOrders, REACT } from './captains';
 import { buyFitting, createCruise, hire, repair, rest, setSail, takeSalvage, type Cruise } from './cruise';
 import { advance, settle, STEP, toBattle } from './cruise-battle';
+import { ask, heldAboard, hold, ransom, setFree } from './cruise-captives';
 import { rivalAt } from './cruise-chart';
-import { placeFitting, socketsOf, fittedAt } from './cruise-fittings';
-import { harbourView, type OfferView } from './cruise-view';
-import { applyOrder } from './orders';
+import { fittedAt, placeFitting, socketsOf, type Item } from './cruise-fittings';
+import { harbourView, type CaptiveView, type OfferView } from './cruise-view';
 
-export type PolicyId = 'hire' | 'repair' | 'guns' | 'free' | 'four';
-export interface Policy { id: PolicyId; label: string; order: readonly ('hire' | 'repair' | 'gun')[];
+export type Want = 'hire' | 'skilled' | 'repair' | 'gun' | 'harpoon' | 'oars' | 'chain';
+export type PolicyId = 'hire' | 'repair' | 'guns' | 'free' | 'four' | 'small' | 'harpoon' | 'rowing' | 'chain' | 'ask' | 'ransom' | 'worked' | 'kind' | 'lent' | 'free-worked' | 'free-kind' | 'free-lent';
+/**
+ * What becomes of people who are not free (#78). `ask`: hers are asked to sign on. `ransom`: the dealer is paid to let
+ * them go as well. `worked`: up to `hold` are kept and put to work, and changed for others once they would do little.
+ * `kind`: kept, and asked for nothing. `lent`: kept for one leg and then set free, to stay if they want to.
+ */
+export type Holding = 'ask' | 'ransom' | 'worked' | 'kind' | 'lent';
+export interface Policy { id: PolicyId; label: string; order: readonly Want[];
   /** Takes survivors aboard. Otherwise it is always the salvage. */
-  rescues: boolean }
+  rescues: boolean | 'skilled';
+  /** Takes nobody else on once this many are aboard. */
+  cap?: number;
+  holding?: Holding; hold?: number }
 /** What a captain spends on first. `free` never pays for a hand, and `four` never takes one at any price. */
 export const POLICIES: readonly Policy[] = [
   { id: 'hire', label: 'Hire first', order: ['hire', 'repair', 'gun'], rescues: true },
@@ -26,64 +35,67 @@ export const POLICIES: readonly Policy[] = [
   { id: 'free', label: 'Pays nobody', order: ['repair', 'gun'], rescues: true },
   { id: 'four', label: 'Stays at four', order: ['repair', 'gun'], rescues: false },
 ];
+/** The captains of the balance report (#81), beside those above. */
+export const MORE_POLICIES: readonly Policy[] = [
+  { id: 'small', label: 'Six at most, specialists', order: ['skilled', 'repair', 'gun'], rescues: 'skilled', cap: 6 },
+  { id: 'harpoon', label: 'Harpoon first', order: ['harpoon', 'hire', 'repair'], rescues: true },
+  { id: 'rowing', label: 'Benches first', order: ['oars', 'hire', 'repair', 'gun'], rescues: true },
+  { id: 'chain', label: 'Chain shot first', order: ['chain', 'hire', 'repair', 'gun'], rescues: true },
+  { id: 'ask', label: 'Hires, asks hers', order: ['hire', 'repair', 'gun'], rescues: true, holding: 'ask' },
+  { id: 'ransom', label: 'Hires, pays for freedom', order: ['hire', 'repair', 'gun'], rescues: true, holding: 'ransom' },
+  { id: 'worked', label: 'Hires, works captives', order: ['hire', 'repair', 'gun'], rescues: true, holding: 'worked', hold: 2 },
+  { id: 'kind', label: 'Hires, holds kindly', order: ['hire', 'repair', 'gun'], rescues: true, holding: 'kind', hold: 2 },
+  { id: 'lent', label: 'Hires, holds one leg', order: ['hire', 'repair', 'gun'], rescues: true, holding: 'lent', hold: 2 },
+  { id: 'free-worked', label: 'Pays nobody, works captives', order: ['repair', 'gun'], rescues: true, holding: 'worked', hold: 4 },
+  { id: 'free-kind', label: 'Pays nobody, holds kindly', order: ['repair', 'gun'], rescues: true, holding: 'kind', hold: 4 },
+  { id: 'free-lent', label: 'Pays nobody, holds one leg', order: ['repair', 'gun'], rescues: true, holding: 'lent', hold: 4 },
+];
+/** Told after every change in harbour what was done, to which offer or person, and the price that was asked. */
+export type Watch = (what: 'rest' | 'hire' | 'salvage' | 'repair' | 'fitting' | 'place' | 'ask' | 'ransom' | 'hold' | 'free', id: string, price: number) => void;
 
+/** With this much against us somebody held does too little to be worth their berth to whoever only counts their work. */
+const SPENT = 55;
 /** One visit: takes the free things, then spends down the policy's list, and fits what was bought. */
-export function visit(cruise: Cruise, policy: Policy) {
-  const { player } = cruise, offers = () => harbourView(cruise)!.stops.flatMap(s => s.offers).filter(o => o.available);
-  for (const o of offers()) if (o.action === 'rest') rest(cruise);
-  for (const o of offers()) if (o.salvage && policy.rescues) hire(cruise, o.id);
+export function visit(cruise: Cruise, policy: Policy, watch: Watch = () => {}) {
+  const { hull } = cruise, offers = () => harbourView(cruise)!.stops.flatMap(s => s.offers).filter(o => o.available), room = () => cruise.player.crew.length < (policy.cap ?? Infinity);
+  const did = (done: { ok: boolean }, ...told: Parameters<Watch>) => { if (done.ok) watch(...told); return done.ok; };
+  const { captives } = harbourView(cruise)!, { holding, hold: most = 0 } = policy;
+  for (const o of offers()) if (o.action === 'rest') did(rest(cruise), 'rest', o.id, 0);
+  for (const o of offers()) if (o.salvage && room() && (policy.rescues === 'skilled' ? o.person!.trait !== 'None' : policy.rescues)) did(hire(cruise, o.id), 'hire', o.id, 0);
   // A full ship still has a use for the cargo.
-  for (const s of harbourView(cruise)!.stops) for (const o of s.offers) if (o.canSalvage?.available) takeSalvage(cruise, o.id);
-  const wants: Record<Policy['order'][number], (o: OfferView) => boolean> = {
-    hire: o => o.action === 'hire',
+  for (const s of harbourView(cruise)!.stops) for (const o of s.offers) if (o.canSalvage?.available) did(takeSalvage(cruise, o.id), 'salvage', o.id, -o.salvage!);
+  for (const p of heldAboard(cruise)) if (holding === 'lent' || (holding === 'worked' && grievance(p.captivity!.story) >= SPENT)) did(setFree(cruise, p.id), 'free', p.id, 0);
+  const price = (v: CaptiveView, id: string) => v.choices.find(x => x.id === id)!.cost;
+  if (holding === 'ask' || holding === 'ransom') for (const v of captives.survivors) if (room()) { const aboard = cruise.player.crew.length, told = ask(cruise, v.id); did(told, 'ask', v.id, cruise.player.crew.length > aboard ? price(v, 'ask') : 0); }
+  if (holding === 'ransom') for (const v of captives.dealer) did(ransom(cruise, v.id), 'ransom', v.id, price(v, 'ransom'));
+  const mount = (item: Item) => !cruise.spares[item] && socketsOf(hull).some(s => s.takes.includes(item) && !fittedAt(cruise, s.bay));
+  const wants: Record<Want, (o: OfferView) => boolean> = {
+    hire: o => o.action === 'hire' && room(),
+    skilled: o => o.action === 'hire' && room() && o.person!.trait !== 'None',
     // The hull is worth mending when a whole lot is gone, a room when it no longer works.
-    repair: o => o.action === 'repair' && (o.id.includes(':hull:') ? player.maxHull - player.hull >= 20 : player.rooms[Number(o.id.split(':')[2])].health < 60),
-    gun: o => o.id.endsWith(':deckgun') && socketsOf(cruise.hull).some(s => s.takes.includes('deckgun') && !fittedAt(cruise, s.bay)),
+    repair: o => o.action === 'repair' && (o.id.includes(':hull:') ? cruise.player.maxHull - cruise.player.hull >= 20 : cruise.player.rooms[Number(o.id.split(':')[2])].health < 60),
+    gun: o => o.id.endsWith(':deckgun') && mount('deckgun'), harpoon: o => o.id.endsWith(':harpoon') && mount('harpoon'), oars: o => o.id.endsWith(':oars') && mount('oars'), chain: o => o.id.endsWith(':chain'),
   };
   // Timber comes before rooms, whichever lot it is.
-  const choose = (want: Policy['order'][number]) => { const from = offers().filter(wants[want]); return from.find(o => o.id.includes(':hull:')) ?? from[0]; };
+  const choose = (want: Want) => { const from = offers().filter(wants[want]); return from.find(o => o.id.includes(':hull:')) ?? from[0]; };
   for (const want of policy.order) for (let next = choose(want); next; next = choose(want)) {
-    if (!(want === 'hire' ? hire : want === 'repair' ? repair : buyFitting)(cruise, next.id).ok) break;
-    if (want === 'gun') fitGuns(cruise);
+    const what = next.action === 'hire' ? 'hire' : want === 'repair' ? 'repair' : 'fitting';
+    if (!did((what === 'hire' ? hire : what === 'repair' ? repair : buyFitting)(cruise, next.id), what, next.id, next.cost)) break;
+    if (what === 'fitting') fitOut(cruise, watch);
   }
-  fitGuns(cruise);
+  fitOut(cruise, watch);
+  if (holding === 'worked' || holding === 'kind' || holding === 'lent') for (const v of [...captives.survivors, ...captives.dealer]) if (heldAboard(cruise).length < most) did(hold(cruise, v.id), 'hold', v.id, v.from === 'dealer' ? price(v, 'hold') : 0);
 }
-function fitGuns(cruise: Cruise) {
-  for (const { bay, takes } of socketsOf(cruise.hull)) if (cruise.spares.deckgun && takes.includes('deckgun') && !fittedAt(cruise, bay)) placeFitting(cruise, 'deckgun', bay);
+const ITEMS_FIRST = ['harpoon', 'oars', 'deckgun'] as const;
+function fitOut(cruise: Cruise, watch: Watch) {
+  for (const item of ITEMS_FIRST) for (const { bay, takes } of socketsOf(cruise.hull)) if (cruise.spares[item] && takes.includes(item) && !fittedAt(cruise, bay) && placeFitting(cruise, item, bay).ok) watch('place', String(bay), 0);
 }
 
-const REACT = 10;
-/**
- * A steady captain: hold the wheel and the battery, send the nearest spare hands to trouble and answer her plan (#80).
- * That is to hold range against a ship that wants to board, cut her lines, and close in on any other, with as much power
- * in the sails as she has.
- */
-function react(c: Combat) {
-  const plan = planOf(c.player), battery = HULL_PLANS[c.player.hullClass!].vessel!.watches![1][0];
-  const crew = c.player.crew.filter(p => conscious(p) && p.shipId === 'player' && !p.transit), vital = (p: Pirate) => postOf(p) === plan.helm || postOf(p) === battery;
-  const boarders = (room: number) => occupants(c, 'player', room).some(p => p.faction === 'enemy' && conscious(p));
-  const landing = new Set(c.enemy.crew.filter(p => p.transit && !p.transit.retreat && conscious(p) && ['attachment', 'crossing'].includes(p.transit.phase)).map(() => plan.rail));
-  const trouble = plan.spaces.map(s => s.id).filter(id => boarders(id) || landing.has(id) || c.player.rooms[id].fire > .05 || c.player.rooms[id].breach > .05 || c.player.rooms[id].water > .3)
-    .sort((a, b) => Number(boarders(b)) - Number(boarders(a)) || a - b);
-  const move = (p: Pirate, space: number) => applyOrder(c, [p.id], { kind: 'move', space });
-  for (const room of trouble) {
-    const fight = boarders(room) || landing.has(room), near = (p: Pirate) => planDistance(plan, p.room, room);
-    let need = (fight ? 2 : 1) - crew.filter(p => p.destination === room).length;
-    for (const p of crew.filter(p => !trouble.includes(p.destination) && (!vital(p) || boarders(room)) && (!fight || (p.health > 35 && !isBound(p)))).sort((a, b) => Number(vital(a)) - Number(vital(b)) || near(a) - near(b))) {
-      if (need-- <= 0) break;
-      move(p, room);
-    }
-  }
-  for (const p of crew) if (p.destination !== postOf(p) && !trouble.includes(p.destination)) move(p, postOf(p));
-  if (c.player.power.sails < 2 && c.player.power.ward > 1) { allocate(c.player, 'ward', -1); allocate(c.player, 'sails', 1); }
-  const order = c.rival!.tactic === 'board' ? 'maintain' : 'close';
-  if (c.helm!.orders.player !== order) setHelm(c, order);
-  if (helmStatus(c, 'player')!.cuts === 'theirs') cutLine(c, 'player');
-}
 export const FIGHT_LIMIT = 900;
-/** Plays a battle to its end. One that will not finish in `FIGHT_LIMIT` seconds is broken off as a ship getting away. */
+/** Plays a battle to its end under the captain who answers her plan (`captains.ts`). One that will not finish in `FIGHT_LIMIT` seconds is broken off as a ship getting away. */
 export function fight(c: Combat): Combat {
-  for (let i = 0; !c.result && i < FIGHT_LIMIT / STEP; i++) { if (i % REACT === 0) react(c); advance(c); }
+  const steady = captain('answer'), orders = noOrders();
+  for (let i = 0; !c.result && i < FIGHT_LIMIT / STEP; i++) { if (i % REACT === 0) steady.react(c, orders); advance(c); }
   if (!c.result) { c.result = 'escaped'; c.helm!.escaped = 'enemy'; }
   return c;
 }
