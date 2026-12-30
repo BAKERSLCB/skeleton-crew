@@ -4,7 +4,6 @@ import { BATTLE_KEY, restoreBattle, snapshotBattle } from '../battle-save';
 import { occupants } from '../boarding';
 import { allocate, postOf, step, SYSTEMS, type Combat, type Pirate, type System } from '../combat';
 import { CueReader } from '../cues';
-import { portrait } from '../explore/crew';
 import { fleetIcon, levelIcon } from '../explore/icons';
 import { H, LADDER_X as hatch, W, level, type Vessel } from '../explore/ships';
 import { createFleetCombat, makeFleetShip } from '../fleet-battle';
@@ -24,7 +23,8 @@ import { Shows } from './effects';
 import { applyOrder, previewOrder, type Order } from './orders';
 import { toggle as pickMany } from './roster';
 import { between, Cast, type Pose } from './people';
-import { lookOf, Sea, SHIP } from './scene';
+import { lookOf, portrait } from './figures';
+import { Sea, SHIP, SINKING } from './scene';
 import { soundFor } from '../sound';
 
 const el = (id: string) => document.getElementById(id)!;
@@ -42,7 +42,7 @@ let c: Combat, vessels: [Vessel, Vessel], camera: Camera, cast: Cast, shows: Sho
 let before: Pose[] = [], lag = 0, wasGap = 0;
 let picked: string[] = [], several = false, following = false, mode: Mode = 'inspect', gun: number | null = null;
 let quiet = motion.matches, labels = true, dirty = true, last = 0, drawn = 0, message = '', expires = 0, deckSide: Side | undefined;
-let targets: HTMLButtonElement[][], spoken = '', pressed: Element | null = null, search: Search = everyone(), asked = '';
+let targets: HTMLButtonElement[][], ended = -1e9, spoken = '', pressed: Element | null = null, search: Search = everyone(), asked = '';
 const cancel = gestures(canvas, () => camera, pick, detach, () => quiet);
 const put = (node: Element, text: string) => { if (node.textContent !== text) node.textContent = text; };
 const toggle = (node: Element, value: boolean) => { if (node.getAttribute('aria-pressed') !== String(value)) node.setAttribute('aria-pressed', String(value)); };
@@ -456,12 +456,13 @@ function frame(now: number) {
   audio.setActive(landscape.matches && !document.hidden);
   if (still) { last = 0; return; }
   const dt = last ? Math.min(.25, (now - last) / 1000) : 0; last = now;
-  const running = !c.paused && !c.result;
+  const running = !c.paused && !c.result, ending = c.result ? (now - ended) / 1000 : 0;
+  if (c.result && !quiet && ending < SINKING + .2) dirty = true;
   if (running) {
     lag += dt;
     while (lag >= TICK && !c.result) { lag -= TICK; before = cast.poses; wasGap = c.helm!.gap; step(c, TICK); cast.update(c, TICK); shows.update(c); }
     for (const cue of heard.read(c)) { const sfx = soundFor(cue); if (sfx) audio.play(sfx, `${battle}:${cue.seq}`); }
-    if (c.result) { store.save(); select([]); goto(); }
+    if (c.result) { ended = now; store.save(); select([]); goto(); }
   } else if (dirty) before = cast.update(c, 0);
   audio.setLoop('fire', running && c.player.rooms.some(r => r.fire > .1));
   camera.setGap(running ? wasGap + (c.helm!.gap - wasGap) * lag / TICK : c.helm!.gap);
@@ -475,7 +476,7 @@ function frame(now: number) {
   else if (led && led.action !== 'cross') camera.near(led.ship === 'player' ? 0 : 1, { x: led.x, y: led.y - 80 }, false);
   sea.draw(camera, {
     c, vessels, poses, now: c.elapsed - (1 - share) * TICK,
-    picked: new Set(picked), trails: trails(), aiming: mode === 'aim', boarding: mode === 'board', labels, quiet, threats, shows,
+    picked: new Set(picked), trails: trails(), aiming: mode === 'aim', boarding: mode === 'board', labels, quiet, threats, shows, ending,
     aimed: new Set(c.player.guns!.map(g => gunTarget(c, g))),
   });
   controls(threats);

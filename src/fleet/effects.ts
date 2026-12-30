@@ -2,11 +2,12 @@
 import { BOARDING, type ShipId } from '../boarding';
 import type { Combat } from '../combat';
 import { CueReader } from '../cues';
+import { bayAnchors, boardingRail } from '../explore/anchors';
 import { H, W, type Vessel } from '../explore/ships';
 import type { Camera, Point, Side } from '../horizon/camera';
 import { popupMotion, progress, VfxState } from '../vfx';
 import type { View } from './scene';
-import { person } from './scene';
+import { person } from './figures';
 
 type Brush = CanvasRenderingContext2D;
 const ink = '#0b1423', gold = '#ffbb45', paper = '#fff4c9';
@@ -68,11 +69,12 @@ const TONES = { damage: '#ff9075', ward: '#9ff6e4', danger: '#ff9075', good: '#7
 export function effects(c: Brush, cam: Camera, v: View) {
   const z = cam.scale, { c: battle, vessels, shows, now, quiet } = v;
   const spot = (side: Side, id: number, offset = .5) => { const b = vessels[side].rooms[id]; return cam.screen(side, { x: (b.col + offset) * W, y: (b.row - .5) * H }); };
+  const muzzle = (side: Side, id: number) => { const at = bayAnchors(vessels[side], vessels[side].rooms[id]).muzzle; return at ? cam.screen(side, at) : spot(side, id, .84); };
   c.save(); c.lineJoin = c.lineCap = 'round';
   lines(c, cam, v);
   for (const f of shows.flights) {
     const age = now - f.at; if (age < 0) continue;
-    const t = age / f.flight, a = spot(f.side, f.gun, .84), b = spot(other(f.side), f.room), reach = Math.abs(b.x - a.x) / z;
+    const t = age / f.flight, a = muzzle(f.side, f.gun), b = spot(other(f.side), f.room), reach = Math.abs(b.x - a.x) / z;
     const point = (k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k - z * Math.sin(Math.PI * k) * (230 + reach * .05) });
     if (age < .35) blast(c, a, age / .35, Math.max(18, 100 * z), quiet);
     if (t >= 1) continue;
@@ -101,7 +103,7 @@ export function effects(c: Brush, cam: Camera, v: View) {
   void battle;
 }
 
-const railOf = (cam: Camera, vessels: [Vessel, Vessel], side: Side) => cam.screen(side, { x: vessels[side].cols * W - 63, y: -73 });
+const railOf = (cam: Camera, vessels: [Vessel, Vessel], side: Side) => cam.screen(side, boardingRail(vessels[side]).rail);
 /** One rope for each boarder on their way. The hook flies out, bites, and the pirate goes over hand by hand. */
 function lines(c: Brush, cam: Camera, v: View) {
   const z = cam.scale;

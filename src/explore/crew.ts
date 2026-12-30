@@ -211,8 +211,8 @@ function drawMate(c: CanvasRenderingContext2D, m: Mate, time: number, quiet: boo
 // Attach each distinguishing feature to the same nodding head in the cutaway
 // and portrait so that a player can recognise their choice at a glance.
 export function figure(c: CanvasRenderingContext2D, m: Pick<Mate, 'id' | 'kind' | 'color'>, x: number, y: number,
-  scale: number, clock: number, action: 'walk' | 'climb' | 'idle') {
-  hand(c, x, y, scale, clock, m.kind, false, action);
+  scale: number, clock: number, action: 'walk' | 'climb' | 'idle', grip?: { x: number; y: number }) {
+  hand(c, x, y, scale, clock, m.kind, false, action, grip);
   if (!['cove', 'dax', 'etta', 'fox'].includes(m.id)) return;
   const { group, pop, path, line, fill, dot, seg } = brushes(c);
   const phase = Math.sin(clock * 2.1 + m.kind);
