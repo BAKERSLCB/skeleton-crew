@@ -4,6 +4,12 @@ Run `npm run dev` and open the [fleet battle](http://localhost:5173/skeleton-cre
 
 This is the Black Fin fight on the game's real combat engine, with the four hulls and the camera from [the landscape duel](HORIZON.md). Every space on both ships is a real room, and every order goes through the same rules as the voyage. [Fleet battle rules](FLEET-RULES.md) lists what differs.
 
+## Voyage or single fight
+
+The first visit asks for a ship and one of two games. **Voyage** is six fights on one ship, starting with four hands, with a harbour before each. **Single fight** is one battle with a full crew. Each keeps its own save, and the ship menu goes back to either.
+
+In harbour the ship lies on the left with her damage, fittings and crew as they are. On the right is what this place offers. Tap a person or a fitting to see what they cost, what they rule out and what they are good at. Timber and room repairs are paid for with one tap. **Fittings** moves guns, harpoons and benches about for nothing. **Set sail** starts the next fight. [Fleet cruise](FLEET-CRUISE.md) has the rules.
+
 ## Play
 
 1. The fight opens paused in **Sea**, with both ships in view. Tap a ship or a deck to go there. Drag to pan, pinch to zoom. Looking never gives an order.
@@ -24,7 +30,7 @@ Fire, water, holes, broken machinery and captured colours are drawn in the room 
 
 ## Save
 
-Pausing, or leaving the page, saves this one battle under its own key. The voyage and the earlier playtests keep theirs. Opening the page again returns to it paused. An address with `?ship=frigate` starts there, but asks first if a battle is in progress. If the battle is open in two tabs, the newer one is kept. **Choose your ship** and **Restart fight** begin a new one.
+Pausing, or leaving the page, saves the battle. A single fight and the fight of a voyage have a key each, and the voyage itself is kept after every choice in harbour. A finished fight is counted at once, so closing the page on the result loses nothing. The voyage and the earlier playtests keep theirs. Opening the page again returns to it paused. An address with `?ship=frigate` starts there, but asks first if a battle is in progress. If the battle is open in two tabs, the newer one is kept. **Choose your ship** and **Restart fight** begin a new one.
 
 ## Verify
 
@@ -39,7 +45,11 @@ npx vite preview --mode ink --outDir work/ink-preview --port 4972
 node scripts/fleet-browser.mjs http://127.0.0.1:4972/fleet.html --engines chromium
 ```
 
-Leave out `--engines` to run WebKit as well. `CAPTURES` names a folder for pictures.
+```sh
+node scripts/cruise-browser.mjs http://127.0.0.1:4972/fleet.html --engines chromium
+```
+
+The second sails a voyage to a win and another to a loss. Leave out `--engines` to run WebKit as well. `CAPTURES` names a folder for pictures.
 
 ## Not here yet
 

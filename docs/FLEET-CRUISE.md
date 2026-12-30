@@ -1,6 +1,6 @@
 # Fleet cruise
 
-Six linked battles on one of the four fleet hulls, with a harbour before each ([#71](https://github.com/ch-leon/skeleton-crew/issues/71)). It is separate from the public voyage: `src/run.ts`, its saves and its rules are unchanged. The rules live in `src/fleet/cruise*.ts` and have no page of their own yet.
+Six linked battles on one of the four fleet hulls, with a harbour before each ([#71](https://github.com/ch-leon/skeleton-crew/issues/71)). It is separate from the public voyage: `src/run.ts`, its saves and its rules are unchanged. The rules live in `src/fleet/cruise*.ts`. The page is the harbour in [Fleet battle](FLEET.md), in `port.ts`, `port-markup.ts` and `mooring.ts`.
 
 | Module | What it holds |
 | --- | --- |

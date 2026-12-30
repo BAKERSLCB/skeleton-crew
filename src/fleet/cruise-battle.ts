@@ -33,7 +33,7 @@ export const CARRY = { hand: 1, mender: 2, health: 20 } as const;
 
 type Fitted = Ship & { mounts?: Loadout['mounts']; oars?: Loadout['oars']; ammo?: Loadout['ammunition'] };
 /** The one place the engine hears about fittings. It must run before the battle is made, which is when the guns are mounted. */
-function fitOut(ship: Fitted, { mounts, oars, ammunition }: Loadout) {
+export function fitOut(ship: Fitted, { mounts, oars, ammunition }: Loadout) {
   ship.mounts = { ...mounts }; ship.oars = { ...oars };
   if (ammunition) ship.ammo = ammunition;
 }

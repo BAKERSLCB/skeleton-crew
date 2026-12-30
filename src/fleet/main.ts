@@ -1,6 +1,12 @@
 import './style.css';
 import { createAudio } from '../audio';
 import { BATTLE_KEY, restoreBattle, snapshotBattle } from '../battle-save';
+import { BERTHS, createCruise, type Cruise } from './cruise';
+import { CRUISE_BATTLE_KEY, resumeBattle, settle, toBattle } from './cruise-battle';
+import { CRUISE_KEY, restoreCruise, snapshotCruise } from './cruise-save';
+import { Keep } from './keep';
+import { Port } from './port';
+import { icons } from './port-markup';
 import { occupants } from '../boarding';
 import { allocate, postOf, step, SYSTEMS, type Combat, type Pirate, type System } from '../combat';
 import { CueReader } from '../cues';
@@ -67,6 +73,7 @@ function begin(next: Combat, note: string) {
   picked = []; following = several = false; mode = 'inspect'; gun = null; deckSide = undefined; last = 0;
   const ship = vessels[0];
   document.title = ship.name + ' vs Black Fin · Skeleton Crew';
+  if (port.open) port.hide();
   put(el('name'), ship.name);
   el('fleet').innerHTML = fleetIcon(fleet.findIndex(v => v.id === ship.id) + 1) + '<span>' + ship.type + '</span>' + art.drop;
   el('fleet').setAttribute('aria-label', ship.type + ' · Change ship');
@@ -81,22 +88,50 @@ function begin(next: Combat, note: string) {
   info(note, 4200);
   resize();
 }
-function start(hull: HullId) { begin(createFleetCombat(makeFleetShip(hull)), 'Paused · Look around, give orders, then press play'); }
-
-/** `mine` is the save as this tab last knew it. If it has changed since, another tab has moved on and keeps it. */
-let mine: string | null = null;
+/** One fight on its own, or six in a row with a harbour before each. Each has its own save, and `MODE_KEY` says which was last played. */
+let cruise: Cruise | null = null, touring = false, offered: 'cruise' | 'fight' = 'cruise';
+const MODE_KEY = 'skeleton-crew.fleet-mode', fight = new Keep(BATTLE_KEY), tour = new Keep(CRUISE_KEY), leg = new Keep(CRUISE_BATTLE_KEY);
+const port = new Port({
+  modal, close: () => dialog.close(),
+  save: next => { if (tour.write(snapshotCruise(next))) return true; reload(); return false; },
+  sail: () => { leg.claim(); leg.write(null); begin(toBattle(cruise!)!, 'Paused · Look around, give orders, then press play'); store.save(); },
+  say: (text, ok) => { put(el('port-said'), text); el('port-said').hidden = !text; el('port-said').classList.toggle('bad', !ok); audio.play(ok ? 'coins' : 'tap'); clearTimeout(said); said = window.setTimeout(() => { el('port-said').hidden = true; }, 3200); },
+});
+let said = 0;
 const store = {
-  save() {
-    try {
-      if (localStorage.getItem(BATTLE_KEY) !== mine) return;
-      mine = snapshotBattle(c);
-      if (mine) localStorage.setItem(BATTLE_KEY, mine); else localStorage.removeItem(BATTLE_KEY);
-    } catch { /* Play on without a checkpoint. */ }
-  },
-  load() { try { mine = localStorage.getItem(BATTLE_KEY); return restoreBattle(mine); } catch { return { status: 'empty' as const }; } },
-  /** The captain chose a new fight in this tab. */
-  claim() { try { mine = localStorage.getItem(BATTLE_KEY); } catch { /* As above. */ } },
+  save() { if (c && !port.open) (touring ? leg : fight).write(snapshotBattle(c)); },
+  /** Remembers which of the two to open next time. */
+  mode(tours: boolean) { touring = tours; try { localStorage.setItem(MODE_KEY, tours ? 'cruise' : 'fight'); } catch { /* As in Keep. */ } },
 };
+function start(hull: HullId) { store.mode(false); fight.claim(); begin(createFleetCombat(makeFleetShip(hull)), 'Paused · Look around, give orders, then press play'); store.save(); }
+function voyage(hull: HullId) {
+  store.mode(true); tour.claim(); leg.claim(); leg.write(null);
+  cruise = createCruise(crypto.getRandomValues(new Uint32Array(1))[0], hull);
+  tour.write(snapshotCruise(cruise)); harbour();
+}
+function harbour() {
+  cancel();
+  // Something always lies behind the harbour, so the page has a sea and a ship from the start.
+  if (c) c.paused = true; else begin(createFleetCombat(makeFleetShip(cruise!.hull)), '');
+  port.show(cruise!); document.title = `${el('port-name').textContent} · Skeleton Crew`;
+}
+/** Goes back to the voyage as it was last kept: in harbour, or in the middle of its fight. */
+function reload(): boolean {
+  const saved = restoreCruise(tour.read());
+  if (saved.status !== 'ok') return false;
+  cruise = saved.cruise; store.mode(true);
+  if (cruise.phase !== 'sea') { harbour(); return true; }
+  const next = resumeBattle(cruise, leg.read())!;
+  begin(next, next.elapsed ? 'Your battle is where you left it · Press play' : 'Paused · Look around, give orders, then press play');
+  // A result reached just before the page went away still counts.
+  if (next.result) finished();
+  return true;
+}
+/** A finished fight of a voyage is folded in at once, so closing the page on the result cannot lose it. */
+function finished() {
+  if (!touring || !cruise || cruise.phase !== 'sea') return store.save();
+  if (settle(cruise, c).ok && tour.write(snapshotCruise(cruise))) leg.write(null);
+}
 
 function resize() {
   cancel();
@@ -215,8 +250,12 @@ function modal(title: string, body: string) {
   if (was) refocus(dialog, was);
 }
 function shipsMenu() {
-  modal('Choose your ship', '<div id="choices">' + fleet.map((v, i) => `<button data-ship="${v.id}" aria-pressed="${v.id === vessels[0].id}">${fleetIcon(i + 1)}<strong>${v.type}</strong>${v.name}<small>${v.decks + 1} decks · ${v.crew} crew<br>${v.cols} across</small></button>`).join('') +
-    '</div><p>Choosing a ship starts a new fight. This battle ends.</p>');
+  const kept = offered === 'cruise' ? restoreCruise(tour.peek()) : restoreBattle(fight.peek()), going = kept.status === 'ok' && ('cruise' in kept ? kept.cruise.phase !== 'over' : !kept.combat.result);
+  const now = going && kept.status === 'ok' ? 'cruise' in kept ? kept.cruise.hull : kept.combat.player.hullClass : '', ship = fleet.find(v => v.id === now);
+  const tab = (id: 'cruise' | 'fight', text: string) => `<button id="offer-${id}" aria-pressed="${offered === id}">${text}</button>`;
+  modal('Choose your ship', `<div id="tools">${tab('cruise', 'Voyage · six fights')}${tab('fight', 'Single fight')}${ship ? `<button id="resume" class="primary">Continue aboard ${ship.name}</button>` : ''}</div>` +
+    '<div id="choices">' + fleet.map((v, i) => `<button data-ship="${v.id}" aria-pressed="${v.id === now}">${fleetIcon(i + 1)}<strong>${v.type}</strong>${v.name}<small>${v.decks + 1} decks · ${offered === 'cruise' ? `room for ${BERTHS[v.id as HullId]}` : `${v.crew} crew`}<br>${v.cols} across</small></button>`).join('') +
+    `</div><p>${offered === 'cruise' ? 'Start with four hands and hire more in each harbour. Damage, gold and crew carry on to the next fight.' : 'One fight with a full crew.'}${ship ? ` Choosing a ship ends the ${offered === 'cruise' ? 'voyage' : 'fight'} you have.` : ''}</p>`);
 }
 function roster(keep = false) {
   const at = dialog.scrollTop, focus = document.activeElement?.id;
@@ -342,7 +381,7 @@ function controls(threats: Threat[]) {
         HELM_ORDERS.map(o => `<button data-helm="${o}" aria-pressed="${!!helm.operator && helm.order === o}" ${helm.operator ? '' : 'disabled'}>${HELM[o][0]}<span>${HELM[o][1]}</span></button>`).join('');
     }
   }
-  el('result').hidden = !over;
+  el('result').hidden = !over; el('onward').hidden = !touring; put(el('onward'), cruise?.phase === 'over' ? 'Captain’s log' : 'Into harbour'); el('again').hidden = el('swap').hidden = touring;
   if (over) put(el('result').querySelector('h2')!, c.result === 'win' ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost');
   for (const b of document.querySelectorAll<HTMLButtonElement>('#pause,#crew,#decks button,#actions button')) b.disabled = over;
   alerts(over ? [] : threats);
@@ -359,7 +398,8 @@ document.addEventListener('click', e => {
   audio.play('tap');
   const { ship, deck, mate, side, bay, alert, power, change } = b.dataset;
   dirty = true;
-  if (ship) { dialog.close(); store.claim(); start(ship as HullId); }
+  if (port.press(b)) return;
+  if (ship) { dialog.close(); if (offered === 'cruise') voyage(ship as HullId); else start(ship as HullId); }
   else if (mate) {
     if (several) { picked = pickMany(picked, mate); roster(true); }
     else { dialog.close(); select([mate]); }
@@ -370,7 +410,11 @@ document.addEventListener('click', e => {
   else if (deck !== undefined) goto(camera.side, Number(deck));
   else if (side !== undefined && bay !== undefined) choose(Number(side) as Side, Number(bay));
   else switch (b.id) {
-    case 'fleet': case 'swap': shipsMenu(); break;
+    case 'fleet': case 'swap': offered = touring ? 'cruise' : 'fight'; shipsMenu(); break;
+    case 'port-menu': case 'port-new': offered = 'cruise'; shipsMenu(); break;
+    case 'offer-cruise': case 'offer-fight': offered = b.id === 'offer-cruise' ? 'cruise' : 'fight'; shipsMenu(); break;
+    case 'resume': dialog.close(); if (offered === 'cruise') reload(); else resumeFight(); break;
+    case 'onward': if (tour.current) harbour(); else reload(); break;
     case 'crew': search = everyone(); roster(); break;
     case 'several': several = !several; roster(true); break;
     case 'shown': picked = pickMany(picked, found(c, search).filter(p => p.state !== 'down').map(p => p.id)); roster(true); break;
@@ -414,7 +458,7 @@ document.addEventListener('click', e => {
     case 'motion': quiet = !quiet; settings(); break;
     case 'mute': audio.toggleMuted(); settings(); break;
     case 'reset': modal('Restart this fight?', '<p>Orders and damage will reset.</p><button class="primary" id="confirm">Restart fight</button>'); break;
-    case 'confirm': case 'again': dialog.close(); store.claim(); start(c.player.hullClass!); break;
+    case 'confirm': case 'again': dialog.close(); start(c.player.hullClass!); break;
   }
 });
 dialog.addEventListener('input', e => {
@@ -426,7 +470,7 @@ dialog.addEventListener('input', e => {
   roster(true);
 });
 document.addEventListener('keydown', e => {
-  if (!landscape.matches || dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!landscape.matches || dialog.open || port.open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') { if (mode !== 'inspect') { mode = 'inspect'; dirty = true; } else if (picked.length) select([]); else goto(); }
   else if (e.key === 'Home') goto();
   else if (e.key === '+' || e.key === '=') button('plus').click();
@@ -452,9 +496,10 @@ function trails() {
 }
 function frame(now: number) {
   requestAnimationFrame(frame);
-  const still = !landscape.matches || document.hidden || dialog.open;
+  const still = !landscape.matches || document.hidden || dialog.open || port.open;
   audio.setActive(landscape.matches && !document.hidden);
-  if (still) { last = 0; return; }
+  // Behind the first menu the sea is drawn once, so it does not open on a black page.
+  if (still && (drawn || !landscape.matches || port.open)) { last = 0; return; }
   const dt = last ? Math.min(.25, (now - last) / 1000) : 0; last = now;
   const running = !c.paused && !c.result, ending = c.result ? (now - ended) / 1000 : 0;
   if (c.result && !quiet && ending < SINKING + .2) dirty = true;
@@ -462,7 +507,7 @@ function frame(now: number) {
     lag += dt;
     while (lag >= TICK && !c.result) { lag -= TICK; before = cast.poses; wasGap = c.helm!.gap; step(c, TICK); cast.update(c, TICK); shows.update(c); }
     for (const cue of heard.read(c)) { const sfx = soundFor(cue); if (sfx) audio.play(sfx, `${battle}:${cue.seq}`); }
-    if (c.result) { ended = now; store.save(); select([]); goto(); }
+    if (c.result) { ended = now; finished(); select([]); goto(); }
   } else if (dirty) before = cast.update(c, 0);
   audio.setLoop('fire', running && c.player.rooms.some(r => r.fire > .1));
   camera.setGap(running ? wasGap + (c.helm!.gap - wasGap) * lag / TICK : c.helm!.gap);
@@ -493,13 +538,24 @@ addEventListener('pagehide', () => store.save());
 landscape.addEventListener('change', resize);
 motion.addEventListener('change', () => { quiet = motion.matches; dirty = true; });
 
-const url = new URL(location.href), requested = fleet.find(v => v.id === url.searchParams.get('ship')), saved = store.load();
+el('port-log').innerHTML = icons.book; el('port-gold').insertAdjacentHTML('afterbegin', icons.coin); el('port-crew').children[0].innerHTML = art.crew;
+
+function resumeFight(): boolean {
+  const saved = restoreBattle(fight.read());
+  if (saved.status !== 'ok') return false;
+  store.mode(false); begin(saved.combat, 'Your battle is where you left it · Press play');
+  return true;
+}
+const url = new URL(location.href), requested = fleet.find(v => v.id === url.searchParams.get('ship'));
 // The address is only a way in. Left there, a bookmark would replace a battle in progress.
 url.searchParams.delete('ship'); history.replaceState(null, '', url);
-if (saved.status === 'ok') begin(saved.combat, 'Your battle is where you left it · Press play');
-else start((requested ?? fleet[1]).id);
-vessels = vessels!;
-if (saved.status === 'ok' && requested && requested.id !== vessels[0].id) modal(`Start a new fight aboard ${requested.name}?`,
-  `<p>Your battle aboard ${vessels[0].name} is still going. A new fight ends it.</p><div id="tools"><button class="primary" id="stay">Keep fighting</button><button data-ship="${requested.id}">New fight</button></div>`);
+let lastMode: string | null = null;
+try { lastMode = localStorage.getItem(MODE_KEY); } catch { /* Play without. */ }
+if (requested) {
+  const kept = resumeFight();
+  if (!kept) start(requested.id as HullId);
+  else if (requested.id !== vessels![0].id) { offered = 'fight'; modal(`Start a new fight aboard ${requested.name}?`,
+    `<p>Your battle aboard ${vessels![0].name} is still going. A new fight ends it.</p><div id="tools"><button class="primary" id="stay">Keep fighting</button><button data-ship="${requested.id}">New fight</button></div>`); }
+} else if (!(lastMode === 'cruise' && reload()) && !resumeFight()) { begin(createFleetCombat(makeFleetShip('brigantine')), ''); shipsMenu(); }
 new ResizeObserver(resize).observe(el('field'));
 requestAnimationFrame(frame);

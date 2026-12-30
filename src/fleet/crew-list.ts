@@ -7,7 +7,7 @@ export interface Search { name: string; deck: number | 'off' | null; job: JobKey
 export const everyone = (): Search => ({ name: '', deck: null, job: null });
 const JOBS: Partial<Record<JobKey, string>> = { work: 'On duty', idle: 'Standing by', walk: 'Walking', fight: 'Fighting', fire: 'Firefighting', breach: 'Sealing leaks', bail: 'Bailing', repair: 'Repairing', heal: 'Recovering', board: 'At the rail', cross: 'Crossing', away: 'Aboard Black Fin', down: 'Down' };
 /** Only what is typed by the player ever needs this, but names pass through it too. */
-const safe = (text: string) => text.replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`);
+export const safe = (text: string) => text.replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`);
 
 /** One line for a narrow card: where they are going first, or what they are doing and where. */
 export function duty(c: Combat, id: string): string {

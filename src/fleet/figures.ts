@@ -15,6 +15,8 @@ export interface Look { id: string; kind: number; color: string }
 const hired: Record<string, [color: string, kind: number]> = {
   hettie: ['#ffc2d4', 6], idris: ['#8fd6ff', 0], jago: ['#d8c07a', 0], oona: ['#b9f0a4', 2], pearl: ['#f4e6c8', 3],
   quin: ['#d3b1ff', 5], sal: ['#ffb27a', 2], tess: ['#ff8fa8', 3], una: ['#7fe3da', 5], wolf: ['#b8c4d6', 4],
+  flint: ['#c9ced6', 0], ash: ['#b7a9a0', 2], reef: ['#5fd3b8', 6], pike: ['#9fc2ff', 0], mara: ['#ff9fb2', 3],
+  wren: ['#e0a878', 6], tansy: ['#ffe07a', 2], briar: ['#7fc98a', 4], zeke: ['#ffab5e', 5],
 };
 /** The marks a named pirate wears. A stranger borrows a figure, never a name. */
 export function lookOf(p: Pick<Pirate, 'id' | 'name'>, index = 0): Look {
@@ -41,6 +43,15 @@ const marks: Record<string, (c: Brush, color: string) => void> = {
   sal(c, color) { const { path, dot, seg } = brushes(c); path('M-34 -12Q-40 -60 0 -62Q38 -58 32 -18Z', color, black, 5); seg(-32, -18, 30, -24, paper, 9); dot(-2, -68, 14, black); dot(-2, -68, 9, paper); },
   tess(c, color) { brushes(c).path('M-34 -20L-44 -54 -22 -44 -18 -78 0 -52 14 -80 20 -46 38 -58 26 -22Z', color, black, 5); },
   una(c, color) { const { path, seg } = brushes(c); path('M-34 -16Q-40 -58 2 -64Q40 -54 32 -20Z', color, black, 5); for (const x of [-20, 2, 22]) seg(x * .4, -60, x, -22, black, 3); },
+  flint(c, color) { const { path, seg } = brushes(c); path('M-34 -14L-30 -52 -10 -64 18 -60 34 -44 30 -20Z', color, black, 5); seg(-34, -30, 32, -36, gold, 7); seg(-2, -62, 2, -88, black, 11); seg(-2, -64, 2, -86, red, 5); },
+  ash(c, color) { const { dot } = brushes(c); for (const [x, y, r] of [[-32, -20, 15], [-26, -46, 18], [0, -58, 20], [26, -44, 16]]) { dot(x, y, r + 5, black); dot(x, y, r, color); } },
+  reef(c, color) { const { path, seg } = brushes(c); for (const [x, top] of [[-26, -78], [-2, -98], [22, -76]]) { seg(x * .7, -40, x, top, black, 15); seg(x * .7, -40, x, top, color, 8); seg(x, top + 18, x + 13, top + 4, black, 12); seg(x, top + 18, x + 12, top + 5, color, 6); } path('M-34 -14Q-30 -50 2 -52Q34 -48 32 -20Z', teal, black, 5); },
+  pike(c, color) { const { path } = brushes(c); path('M-38 -12Q-34 -46 -20 -56L-2 -110 16 -54Q32 -44 34 -20Z', color, black, 5); path('M-14 -56L14 -58', null, black, 5); },
+  mara(c, color) { const { path, dot } = brushes(c); path('M-30 -14Q-66 -8 -58 48Q-46 60 -36 40Q-30 14 -24 -20Z', color, black, 5); path('M-34 -14Q-40 -58 2 -62Q38 -56 32 -20L8 -40Z', color, black, 5); dot(-28, -40, 9, black); dot(-28, -40, 5, gold); },
+  wren(c, color) { const { path, seg } = brushes(c); path('M-32 -16Q-36 -56 2 -60Q36 -54 32 -20Z', color, black, 5); path('M-28 -44Q-70 -56 -76 -84Q-46 -80 -18 -56Z', oak, black, 5); seg(-60, -74, -30, -52, black, 3); seg(-32, -20, 52, -14, black, 11); seg(-30, -20, 48, -14, color, 5); },
+  tansy(c, color) { const { dot } = brushes(c); for (let i = 0; i < 7; i++) { const a = i * Math.PI * 2 / 7, x = -22 + 21 * Math.cos(a), y = -56 + 21 * Math.sin(a); dot(x, y, 15, black); dot(x, y, 10, color); } dot(-22, -56, 14, black); dot(-22, -56, 9, oak); },
+  briar(c, color) { const { line, path } = brushes(c); path('M-36 6Q-50 -58 0 -64Q42 -60 34 -26L10 -40 -16 -34 -22 10Z', color, black, 5); line('M-34 -30L-52 -38M-22 -54L-32 -72M4 -62L6 -82M26 -52L40 -66', black, 6); },
+  zeke(c, color) { const { path, seg } = brushes(c); path('M-28 -30L-22 -96 -2 -76 10 -100 26 -34Z', color, black, 5); seg(-34, -26, 32, -34, black, 13); seg(-32, -26, 30, -34, paper, 6); },
   wolf(c, color) { const { path } = brushes(c); path('M-36 -12L-44 -66 -20 -46 12 -50 32 -72 36 -24Z', color, black, 5); path('M-36 -52L-26 -44M28 -58L24 -46', null, black, 4); },
 };
 /** Puts a hire's mark on the head the figure has just drawn. */
@@ -53,7 +64,7 @@ function mark(c: Brush, look: Look, scale: number, clock: number) {
 }
 /** Head and shoulders for the crew list. A tall hat gets a little more room. */
 export function portrait(c: Brush, look: Look) {
-  const s = ['ivy', 'lark', 'quin', 'gale'].includes(look.id) ? .8 : marks[look.id] ? .92 : 1;
+  const s = ['ivy', 'lark', 'quin', 'gale', 'reef', 'pike', 'zeke', 'tansy'].includes(look.id) ? .8 : marks[look.id] ? .92 : 1;
   c.save(); c.setTransform(c.canvas.width / 112, 0, 0, c.canvas.height / 112, 0, 0); c.clearRect(0, 0, 112, 112); c.lineJoin = c.lineCap = 'round';
   c.translate(54, 112 + 65 * s); figure(c, look, 0, 0, s, 0, 'idle'); mark(c, look, s, 0); c.restore();
 }
