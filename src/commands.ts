@@ -69,7 +69,7 @@ export function readableReason(c: Combat, reason: string, p?: Pirate): string {
   }
 }
 
-const aimedAt = (c: Combat, ship: ShipId, index: number) => ship === 'player' && incomingBroadside(c)?.room === index;
+const aimedAt = (c: Combat, ship: ShipId, index: number) => { const shot = ship === 'player' ? incomingBroadside(c) : null; return shot?.room === index ? shot.fire ? 'fire shot aimed here' : 'broadside aimed here' : ''; };
 export function roomInfo(c: Combat, ship: ShipId, index: number): string {
   if (!validLocation(c[ship], index)) return 'That location is unavailable.';
   if (isDeck(index)) {
@@ -80,7 +80,7 @@ export function roomInfo(c: Combat, ship: ShipId, index: number): string {
     return [`${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}`, status, ...others].join(' · ') + '.';
   }
   const r = c[ship].rooms[index], capture = c.boarding.capture[ship][index];
-  const hazards = [r.fire > .01 ? 'fire' : '', r.breach > .01 ? 'breach' : '', r.water > .05 ? `${Math.round(r.water * 100)}% flooded` : '', capture.captured ? 'captured' : '', aimedAt(c, ship, index) ? 'broadside aimed here' : ''].filter(Boolean);
+  const hazards = [r.fire > .01 ? 'fire' : '', r.breach > .01 ? 'breach' : '', r.water > .05 ? `${Math.round(r.water * 100)}% flooded` : '', capture.captured ? 'captured' : '', aimedAt(c, ship, index)].filter(Boolean);
   const crew = c[ship].crew.concat(ship === 'player' ? c.enemy.crew : c.player.crew).filter(p => p.shipId === ship && p.room === index && p.health > 0 && !crossing(p));
   return `${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}: ${Math.round(r.health)}% condition${hazards.length ? ` · ${hazards.join(', ')}` : ''}${crew.length ? ` · ${crew.map(p => p.name).join(', ')}` : ''}${ship === 'enemy' ? openPosts(c).filter(o => o.post === index).map(o => ` · ${o.pirate.name} has left: ${jobText(o.job)}`).join('') : ''}.${index === SICK_BAY.room ? ` ${sickBayInfo(c, ship)}` : ''}`;
 }
@@ -350,7 +350,7 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
 /** Accessible label that matches what a tap on this room will actually do. */
 export function roomLabel(c: Combat, ui: CommandUI, ship: ShipId, index: number, visibleId?: string | null): string {
   if (!validLocation(c[ship], index)) return 'Unavailable location';
-  return actionLabel(c, ui, ship, index, visibleId) + (aimedAt(c, ship, index) ? ' · broadside aimed here' : '')
+  return actionLabel(c, ui, ship, index, visibleId) + (aimedAt(c, ship, index) && ` · ${aimedAt(c, ship, index)}`)
     + (ship === 'enemy' && openPosts(c).some(o => o.post === index) ? ' · unguarded' : '') + (ship === 'player' && index === SICK_BAY.room ? sickBayLabel(c, ui) : '');
 }
 /** Who is healing in Quarters, or that the selected pirate could. */

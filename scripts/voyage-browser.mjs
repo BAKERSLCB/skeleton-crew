@@ -244,8 +244,8 @@ class Voyage {
       if (state === 'over' || state === 'there') { this.note(`${state} by ${seconds + 15}s`); return state; }
       if (state === 'running') continue;
       assert.equal(state, 'tip', 'the battle paused without a reason');
-      this.note('boarding tip');
-      if (this.size.touch) await this.tip(/hook|board/i, 'tip'); else { await this.says('#coach', /hook|board/i); await this.reachable('#coach-ok'); await this.snap('tip'); }
+      const about = /hook|board|fire shot/i; this.note('tip');
+      if (this.size.touch) await this.tip(about, 'tip'); else { await this.says('#coach', about); await this.reachable('#coach-ok'); await this.snap('tip'); }
       await this.press('#coach-ok'); assert(!await this.$('#coach').isVisible());
       await this.resume();
     }
@@ -405,8 +405,18 @@ async function tips(v, url) {
   await v.press('[data-crew="vesper"]'); await v.noTip(/hook/i, 'tip-boarders-crew');
   await v.press('[data-crew="vesper"]'); await v.tip(boarders, 'tip-boarders-again');
   await v.press('#coach-ok'); assert(!await v.$('#coach').isVisible()); await v.allReachable();
-  const { tutorial } = await v.save(); assert.deepEqual([tutorial.aim, tutorial.hook], [true, true]);
+  const { tutorial } = await v.save(); assert.deepEqual([tutorial.aim, tutorial.hook, tutorial.fire], [true, true, undefined]);
   await v.resume();
+  // The first fire shot pauses once too, with time to do what its tip says (#16).
+  assert.equal(await v.page.evaluate(() => window.voyageAdvance(60)), 'tip');
+  const fire = /^Fire shot! It is aimed at your .*Try: select Nell, then tap your .*Got it$/;
+  await v.tip(fire, 'tip-fire'); await v.snap('fire-shot');
+  const example = await v.$('#coach-example').textContent(), aimed = ROOMS.findIndex(name => example.includes(`tap your ${name}`));
+  await v.press('[data-crew="nell"]'); await v.noTip(/^⚠ Fire shot at your/, 'tip-fire-crew');
+  await v.press(v.room('player', aimed)); await v.noTip(/Nell/, 'tip-fire-answered'); await v.allReachable();
+  assert.equal((await v.save()).tutorial.fire, true);
+  await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(6)), 'running'); await v.pause(); await v.says('#command-hint', /Nell will smother it/); await v.snap('fire-guarded');
+  await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(2.6)), 'running'); await v.snap('fire-smothered');
 }
 /** Seed 22 on the ordinary browser clock: pause, a turn to portrait mid-battle and one with a dialog open. */
 async function interrupted(v, url) {

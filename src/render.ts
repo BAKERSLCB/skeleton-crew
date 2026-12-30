@@ -1,4 +1,4 @@
-import { drawEmblem, drawHealSymbol, HEAL_INK, SHIPS, type MarkShape, type ShipIdentity, type ShipIdentityId } from './identity';
+import { drawEmblem, drawHealSymbol, HEAL_INK, JOB_SYMBOL, SHIPS, type MarkShape, type ShipIdentity, type ShipIdentityId } from './identity';
 import { CLASH_TEXT, popupMotion, progress, shakeOffset, type Burst, type Popup, type VfxState } from './vfx';
 
 import { BOARDING, allCrew, occupants, type ShipId } from './boarding';
@@ -7,6 +7,7 @@ import { stationWorker, aimThreshold, clamp, healingRate, incomingBroadside, ROO
 import { arrivalSeconds, walking } from './movement';
 import { isDeck, LOCATION_NAMES } from './locations';
 import { roomIndex, crewColor, drawCrew, type CrewArt } from './render-crew';
+import { loadsFire } from './fire-shot';
 import { playerThreats, sharedBadge, threatBadge, type Threat } from './threats';
 
 export { colors } from './render-crew';
@@ -388,7 +389,7 @@ function drawShot(ctx: Context, effect: Effect, boxes: Box[], reduced: boolean, 
     ctx.fillStyle = '#f8d5a0'; ctx.fillRect(Math.round(p.x) - 2, Math.round(p.y) - 2, 3, 2);
   } else if (!hasVfx || effect.kind === 'dodge') {
     const warded = effect.kind === 'ward';
-    const color = warded ? '#aeffd4' : effect.kind === 'dodge' ? '#c5e1d9' : '#ffc077';
+    const color = warded || effect.kind === 'smothered' ? '#aeffd4' : effect.kind === 'dodge' ? '#c5e1d9' : '#ffc077';
     ctx.fillStyle = color;
     const radius = 5 + (age - .48) * 19;
     for (let i = 0; i < 6; i++) {
@@ -399,7 +400,7 @@ function drawShot(ctx: Context, effect: Effect, boxes: Box[], reduced: boolean, 
       ctx.strokeStyle = color; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, fullCircle); ctx.stroke();
     }
     ctx.font = 'bold 10px ui-monospace, monospace'; ctx.textAlign = 'center';
-    lettering(ctx, warded ? 'WARDED' : effect.kind === 'dodge' ? 'EVADED' : 'HIT', p.x, p.y + 3, color);
+    lettering(ctx, warded ? 'WARDED' : effect.kind === 'dodge' ? 'EVADED' : effect.kind === 'smothered' ? 'SMOTHERED' : 'HIT', p.x, p.y + 3, color);
   }
   ctx.restore();
 }
@@ -463,7 +464,13 @@ function shield(ctx: Context, x: number, y: number, r: number, color: string) {
   ctx.quadraticCurveTo(x + r * .6, y + r * .8, x, y + r); ctx.quadraticCurveTo(x - r * .6, y + r * .8, x - r * .8, y + r * .1); ctx.closePath(); ctx.fill();
 }
 
-const incomingColor = (threat: Threat) => threat.bracer && !threat.held ? '#c9ffe6' : '#ffc861';
+/** Fire shot (#16): the flame the crew's fire symbol uses, without its plate. */
+function flame(ctx: Context, x: number, y: number, size: number, color: string) {
+  if (typeof Path2D === 'undefined') return;
+  ctx.save(); ctx.translate(x - size / 2, y - size / 2); ctx.scale(size / 24, size / 24); ctx.fillStyle = color; ctx.fill(new Path2D(JOB_SYMBOL.fire.fill!)); ctx.restore();
+}
+
+const incomingColor = (threat: Threat) => threat.bracer && !threat.held ? '#c9ffe6' : threat.fire ? '#ffa25e' : '#ffc861';
 /** Corner brackets on the room a broadside is aimed at (#43). `clock` is 0 for reduced motion. */
 function drawIncoming(ctx: Context, threat: Threat, b: Box, clock: number) {
   // The brackets breathe outward on the combat clock, so a paused or reduced-motion marker holds still.
@@ -487,7 +494,7 @@ function drawThreatTab(ctx: Context, tab: ThreatTab) {
   ctx.save();
   ctx.fillStyle = tab.boarding ? '#3a1414' : '#091b20'; ctx.fillRect(tab.x, tab.y, tab.w, tab.h);
   ctx.strokeStyle = tab.boarding ? '#ff8a73' : color; ctx.lineWidth = 1; ctx.strokeRect(tab.x + .5, tab.y + .5, tab.w - 1, tab.h - 1);
-  if (aimed?.bracer && !aimed.held) shield(ctx, tab.x + 10, middle, 4, incomingColor(aimed)); else if (aimed) reticle(ctx, tab.x + 10, middle, 4.5, incomingColor(aimed));
+  if (aimed?.bracer && !aimed.held) shield(ctx, tab.x + 10, middle, 4, incomingColor(aimed)); else if (aimed?.fire) flame(ctx, tab.x + 10, middle, 13, incomingColor(aimed)); else if (aimed) reticle(ctx, tab.x + 10, middle, 4.5, incomingColor(aimed));
   const inset = aimed ? 19 : 5;
   ctx.font = TAB_FONT; ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText(tab.label, tab.x + inset, middle + .5, tab.w - inset - 3);
@@ -525,9 +532,12 @@ function drawEnemyCharge(ctx: Context, c: Combat, b: Box) {
   ctx.save();
   ctx.fillStyle = '#091b20'; ctx.fillRect(x, tab.y, tab.w, tab.h);
   ctx.strokeStyle = color; ctx.lineWidth = 1; ctx.strokeRect(x + .5, tab.y + .5, tab.w - 1, tab.h - 1);
-  // A cannonball with a lit fuse.
-  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x + 7, middle + 1, 3, 0, fullCircle); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(x + 9, middle - 1); ctx.lineTo(x + 11.5, middle - 4); ctx.stroke();
+  // A cannonball with a lit fuse, or a flame while she loads fire shot.
+  if (loadsFire(c)) flame(ctx, x + 8, middle, 13, stalled ? color : '#ffa25e');
+  else {
+    ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x + 7, middle + 1, 3, 0, fullCircle); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x + 9, middle - 1); ctx.lineTo(x + 11.5, middle - 4); ctx.stroke();
+  }
   ctx.fillStyle = '#2d4446'; ctx.fillRect(barX, middle - 2.5, barW, 5);
   ctx.fillStyle = color; ctx.fillRect(barX, middle - 2.5, barW * clamp(c.enemy.charge), 5);
   ctx.fillStyle = '#f0ecd7'; ctx.fillRect(Math.round(barX + barW * aimThreshold(c)), middle - 4, 1, 8);

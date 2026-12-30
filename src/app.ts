@@ -17,7 +17,7 @@ import { createPortStock, quotePurchase, purchase } from './port';
 import { mountPort } from './port-view';
 import { deriveModifiers } from './equipment';
 import { allHands, awayFromPost, chooseBoard, chooseCancel, chooseRetreat, commandPrompt, createCommandUI, makePost, roomLabel, selectCrew, selectSystem, syncCommands, tapRoom, type CommandUI, type Outcome } from './commands';
-import { firstVisibleHook, hookTipText } from './threats';
+import { fireTipText, fireWarning, firstVisibleHook, hookTipText } from './threats';
 import { systemLabel, systemReadout } from './readouts';
 import { describeSave, hydrateRun, VoyageStore, type LoadResult, type StorageLike } from './save';
 import { escapeHtml as esc, hullText } from './text';
@@ -46,7 +46,7 @@ export interface AppEnv {
 }
 export interface AppHandle {
   readonly screen: AppScreen; readonly run: RunState | null; readonly battle: Combat | null; readonly ui: CommandUI;
-  readonly store: VoyageStore; readonly coach: 'aim' | 'hook' | null; readonly modal: boolean; readonly audio: AudioController;
+  readonly store: VoyageStore; readonly coach: 'aim' | 'hook' | 'fire' | null; readonly modal: boolean; readonly audio: AudioController;
   /** Runs one animation frame at `time` milliseconds (tests drive frames manually). */
   frame(time: number): void;
   syncOrientation(): void;
@@ -81,7 +81,7 @@ export function createApp(env: AppEnv): AppHandle {
   let battle: Combat | null = null;
   let screen: AppScreen = 'start', modal = false, saveFailed = false, restoredBattle = false;
   let ui: CommandUI = createCommandUI();
-  let coach: 'aim' | 'hook' | null = null, coachReturnFocus: HTMLElement | null = null, coachSelected: string | null = null, coachMode: CommandUI['mode'] = 'inspect';
+  let coach: 'aim' | 'hook' | 'fire' | null = null, coachReturnFocus: HTMLElement | null = null, coachSelected: string | null = null, coachMode: CommandUI['mode'] = 'inspect';
   let view: MountedView | null = null;
   let boardingView: (MountedView & { render?(): void }) | null = null;
   let boxes: Box[] = [], accumulated = 0, previous = 0, uiClock = 0, frameId = 0, disposed = false;
@@ -339,7 +339,7 @@ export function createApp(env: AppEnv): AppHandle {
   function showHelp(opener?: HTMLElement) {
     if (modal) return;
     pause();
-    overlay(`<p class="eyebrow">A CAPTAIN’S FIELD GUIDE</p><h2 id="dialog-title">Command the chaos.</h2><div class="help-grid"><div><b>01 / Goal</b><p>Sail east and sink the Pale Sovereign at depth 6. Fog advances only when you sail. The first time it catches you costs 30 hull, then you slip one depth clear. A second contact ends the voyage.</p></div><div><b>02 / Pause & orders</b><p>Battles open paused. Tap the battlefield while running to pause; taps never give orders while running. Select a pirate, then one of your rooms. They walk room by room, so fires and boarders on the way hurt them. All hands appears when someone is off their post and sends everyone free back. Resume ▶ to act. Space also pauses.</p></div><div><b>03 / Aim</b><p>Tap ✹ Cannons, then an enemy room. Cannons fire there every time they charge. Only an aim order changes the target.</p></div><div><b>04 / Boarders</b><p>A lone boarder captures a room in 3s and stops its system. Send crew to the threatened room; control returns when no boarder remains. Crew orders lets your pirates board and retreat.</p></div><div><b>05 / Broadsides</b><p>The gauge over the enemy Cannons shows their charge. For the last 4s the target room is marked AIMED. A pirate standing there braces it, halving the fire and breach risk. Power Sails before it lands to dodge.</p></div><div><b>06 / Power</b><p>Six power total. Use − then +. The rail shows what each system really does and the main thing slowing it; tap it for the fix.</p></div><div><b>07 / Chart key</b><p>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Fog · ┄ Treacherous +2 fog. A pirate, charm or bond aboard can open a third answer in an encounter.</p></div><div><b>08 / Enemy crew</b><p>They leave their posts for trouble aboard, so your aim can empty a room before a raid. Their symbols: ${(Object.keys(JOB_LEGEND) as JobKind[]).map(kind => `<span class="job-key">${jobSvg(kind)} ${JOB_LEGEND[kind]}</span>`).join(' · ')}.</p></div><div><b>09 / Quarters</b><p>Your sick bay. Hurt crew standing there heal 3 health a second, less with morale below 35. Fighting, fire, deep water or capture stops it. The fallen stay down. Enemy crew do not heal in theirs.</p></div></div><p class="story help-traits">Rook reloads faster at Cannons, Nell repairs faster, Vesper boosts the Ward-witch. Each battle starts with them at those posts, recruits in Quarters; Crew orders → Make this their post gives anyone another room. Every pirate wears one mark (▲ ● ◆ ■ ★ with an initial) on their card and on the ship. Pirates remember fires, wounds, wins and hard choices: low loyalty and low morale breed mutiny, shown on the chart. Open Crew there to see bonds (∞) and grudges (⚔).</p><div class="dialog-actions"><button id="close" class="primary">Aye, captain →</button>${run ? `<button class="secondary" id="to-title">Save &amp; return to title</button>` : ''}</div>${screen === 'battle' ? '<p class="modal-foot">Returning to the title keeps this battle’s opening: Continue restarts it paused.</p>' : ''}`, opener);
+    overlay(`<p class="eyebrow">A CAPTAIN’S FIELD GUIDE</p><h2 id="dialog-title">Command the chaos.</h2><div class="help-grid"><div><b>01 / Goal</b><p>Sail east and sink the Pale Sovereign at depth 6. Fog advances only when you sail. The first time it catches you costs 30 hull, then you slip one depth clear. A second contact ends the voyage.</p></div><div><b>02 / Pause & orders</b><p>Battles open paused. Tap the battlefield while running to pause; taps never give orders while running. Select a pirate, then one of your rooms. They walk room by room, so fires and boarders on the way hurt them. All hands appears when someone is off their post and sends everyone free back. Resume ▶ to act. Space also pauses.</p></div><div><b>03 / Aim</b><p>Tap ✹ Cannons, then an enemy room. Cannons fire there every time they charge. Only an aim order changes the target.</p></div><div><b>04 / Boarders</b><p>A lone boarder captures a room in 3s and stops its system. Send crew to the threatened room; control returns when no boarder remains. Crew orders lets your pirates board and retreat.</p></div><div><b>05 / Broadsides</b><p>The gauge over the enemy Cannons shows their charge. For the last 4s the target room is marked AIMED. A pirate standing there braces it, halving the fire and breach risk. Power Sails before it lands to dodge. A flame on the gauge means fire shot: marked 8s ahead, it passes your ward and burns an empty room, but a pirate standing there smothers it.</p></div><div><b>06 / Power</b><p>Six power total. Use − then +. The rail shows what each system really does and the main thing slowing it; tap it for the fix.</p></div><div><b>07 / Chart key</b><p>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Fog · ┄ Treacherous +2 fog. A pirate, charm or bond aboard can open a third answer in an encounter.</p></div><div><b>08 / Enemy crew</b><p>They leave their posts for trouble aboard, so your aim can empty a room before a raid. Their symbols: ${(Object.keys(JOB_LEGEND) as JobKind[]).map(kind => `<span class="job-key">${jobSvg(kind)} ${JOB_LEGEND[kind]}</span>`).join(' · ')}.</p></div><div><b>09 / Quarters</b><p>Your sick bay. Hurt crew standing there heal 3 health a second, less with morale below 35. Fighting, fire, deep water or capture stops it. The fallen stay down. Enemy crew do not heal in theirs.</p></div></div><p class="story help-traits">Rook reloads faster at Cannons, Nell repairs faster, Vesper boosts the Ward-witch. Each battle starts with them at those posts, recruits in Quarters; Crew orders → Make this their post gives anyone another room. Every pirate wears one mark (▲ ● ◆ ■ ★ with an initial) on their card and on the ship. Pirates remember fires, wounds, wins and hard choices: low loyalty and low morale breed mutiny, shown on the chart. Open Crew there to see bonds (∞) and grudges (⚔).</p><div class="dialog-actions"><button id="close" class="primary">Aye, captain →</button>${run ? `<button class="secondary" id="to-title">Save &amp; return to title</button>` : ''}</div>${screen === 'battle' ? '<p class="modal-foot">Returning to the title keeps this battle’s opening: Continue restarts it paused.</p>' : ''}`, opener);
     $('#close')!.addEventListener('click', closeModal);
     $('#to-title')?.addEventListener('click', () => { closeModalSilently(); renderStart(); });
   }
@@ -406,7 +406,7 @@ export function createApp(env: AppEnv): AppHandle {
     command(battle); accumulated = 0; updateBattleUI(); draw();
   }
   // ---- teaching tips (#14) ------------------------------------------------
-  function showCoach(kind: 'aim' | 'hook') {
+  function showCoach(kind: 'aim' | 'hook' | 'fire') {
     if (!battle || !run) return;
     const el = $('#coach')!;
     if (kind === 'aim') {
@@ -415,12 +415,12 @@ export function createApp(env: AppEnv): AppHandle {
       $('#coach-example')!.textContent = 'To aim: tap ✹ Cannons, then an enemy room. Then Resume ▶.';
       el.dataset.dock = 'crew';
     } else {
-      const hook = firstVisibleHook(battle)!; const tip = hookTipText(battle, hook);
+      const tip = kind === 'hook' ? hookTipText(battle, firstVisibleHook(battle)!) : fireTipText(battle, fireWarning(battle)!);
       $('#coach-title')!.textContent = tip.title; $('#coach-body')!.textContent = tip.body; $('#coach-example')!.textContent = tip.example;
       el.dataset.dock = 'power';
     }
     coach = kind; coachSelected = ui.selectedId; coachMode = ui.mode; el.hidden = false;
-    if (kind === 'hook') {
+    if (kind !== 'aim') {
       coachReturnFocus = doc.activeElement instanceof win.HTMLElement && app.contains(doc.activeElement) ? doc.activeElement : null;
       if (coachReturnFocus) $('#coach-ok')!.focus({ preventScroll: true });
     }
@@ -429,20 +429,21 @@ export function createApp(env: AppEnv): AppHandle {
     if (!run) return;
     const kind = coach; hideCoach();
     if (kind === 'aim') run.tutorial.aim = true;
-    if (skipAll) { run.tutorial.aim = true; run.tutorial.hook = true; }
+    if (skipAll) { run.tutorial.aim = true; run.tutorial.hook = true; run.tutorial.fire = true; }
     store.updateTutorial(run.tutorial);
     if (coachReturnFocus?.isConnected) coachReturnFocus.focus(); else $('#pause')?.focus({ preventScroll: true });
     coachReturnFocus = null;
     updateBattleUI();
   }
   function hideCoach() { const el = $('#coach'); if (el) el.hidden = true; coach = null; }
-  /** The first visible hostile hook pauses once per voyage; later threats only warn. */
-  function checkHookTip(): boolean {
-    if (!battle || !run || run.tutorial.hook || battle.result) return false;
-    if (!firstVisibleHook(battle)) return false;
+  /** The first visible hostile hook and the first fire shot each pause once per voyage; later threats only warn. */
+  function checkTips(): boolean {
+    if (!battle || !run || battle.result) return false;
+    const kind = !run.tutorial.hook && firstVisibleHook(battle) ? 'hook' : !run.tutorial.fire && fireWarning(battle) ? 'fire' : null;
+    if (!kind) return false;
     battle.paused = true; accumulated = 0;
-    run.tutorial.hook = true; store.updateTutorial(run.tutorial);
-    showCoach('hook'); updateBattleUI();
+    run.tutorial[kind] = true; store.updateTutorial(run.tutorial);
+    showCoach(kind); updateBattleUI();
     return true;
   }
 
@@ -658,7 +659,7 @@ export function createApp(env: AppEnv): AppHandle {
     if (battle && screen === 'battle') {
       if (!battle.paused && !modal && !isHidden() && !isPortrait()) {
         accumulated += dt;
-        while (accumulated >= .1 && !battle.result && !battle.paused) { step(battle, .1); if (ledger) observeBattle(ledger, battle, .1); accumulated -= .1; if (checkHookTip()) break; }
+        while (accumulated >= .1 && !battle.result && !battle.paused) { step(battle, .1); if (ledger) observeBattle(ledger, battle, .1); accumulated -= .1; if (checkTips()) break; }
       } else accumulated = 0;
       playCues();
       const canvas = $<HTMLCanvasElement>('#battle-canvas');

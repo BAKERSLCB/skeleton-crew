@@ -269,9 +269,15 @@ describe('versioned voyage checkpoint (#21)', () => {
       const patched = JSON.parse(storage.data.get(SAVE_KEY)!);
       expect(patched.tutorial).toEqual({ aim: true, hook: true }); expect({ ...patched, tutorial: opening.tutorial }).toEqual(opening);
     });
+    it('remembers the fire shot tip once shown, and loads a voyage from before it (#16)', () => {
+      const run = createRun(7), old = snapshotRun(run)!; expect(old.tutorial).toEqual({ aim: false, hook: false });
+      expect(hydrateRun(validateSave(old) as SaveData).tutorial.fire).toBeUndefined();
+      run.tutorial.fire = true; expect(hydrateRun(validateSave(snapshotRun(run)) as SaveData).tutorial.fire).toBe(true);
+      expect(validateSave({ ...old, tutorial: { aim: true, hook: true, fire: 'yes' } })).toBe('bad tutorial flags');
+    });
     it('describes a save for the Continue preview', () => {
       const run = createRun(7); toPort(run);
-      expect(describeSave(snapshotRun(run)!)).toEqual({ where: 'In port · Lantern Cay', detail: expect.stringMatching(/^Depth 3 of 6 · Hull \d+\/180 · \d+ gold · 3 crew$/), battle: false });
+      expect(describeSave(snapshotRun(run)!)).toEqual({ where: 'In port · Lantern Cay', detail: expect.stringMatching(/^Depth 3 of 6 · Hull [\d.]+\/180 · \d+ gold · 3 crew$/), battle: false });
     });
   });
 });

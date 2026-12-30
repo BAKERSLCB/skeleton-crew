@@ -29,13 +29,15 @@ import type { RunState } from './contracts';
 import { finalizeBoarding, moveCrewById, occupants, queueBoard, queueRetreat, stationary, stepBoarding } from './boarding';
 import { UPKEEP } from './enemy-crew';
 import { deriveModifiers } from './equipment';
+import { smotherer } from './fire-shot';
 import { roomDistance as distance } from './movement';
 import { createPortStock, purchase, type ItemId } from './port';
+import { fireWarning } from './threats';
 
 export const BENCHMARK = { dt: 0.1, maxSeconds: 1200, seeds: [1, 100] as [number, number] } as const;
 export type Stage = 'opening' | 'second' | 'boss';
 export const STAGES: Stage[] = ['opening', 'second', 'boss'];
-export type PolicyId = 'no-orders' | 'rook-only' | 'original-stations' | 'rook-nell' | 'rook-nell-power' | 'threat-response' | 'brace-broadside';
+export type PolicyId = 'no-orders' | 'rook-only' | 'original-stations' | 'rook-nell' | 'rook-nell-power' | 'threat-response' | 'brace-broadside' | 'tips-only';
 /** Policies of the SICK BAY COMPARISON only (#50); they are never part of `POLICIES`. */
 export type SickBayPolicyId = 'all-quarters' | 'all-quarters-power' | 'rest-hurt';
 export interface Policy {
@@ -67,7 +69,7 @@ export function visibleThreatRooms(c: Combat): number[] {
   c.player.rooms.forEach((r, i) => { if (!boarding.has(i) && (r.fire > 0.05 || r.breach > 0.05 || r.water > 0.3)) damage.add(i); });
   return [...[...boarding].sort((a, b) => a - b), ...[...damage].sort((a, b) => a - b)];
 }
-const posts = new WeakMap<Combat, Map<string, number>>();
+const posts = new WeakMap<Combat, Map<string, number>>(), tipped = new WeakSet<Combat>();
 /** Free power first, then assign it: the same legal moves a player makes with − and +. */
 function powerGunsAndWard(c: Combat) {
   for (const s of ['sails', 'pumps'] as const) while (allocate(c.player, s, -1));
@@ -127,6 +129,19 @@ export const POLICIES: Policy[] = [
         if (!free(p) || p.destination === home || p.destination === shot?.room || here.fire > 0 || here.breach > 0) continue;
         order(p.id, home);
       }
+    },
+  },
+  {
+    // A captain who never does more than a tip says (#16): the first fire shot of a fight gets the pirate its tip
+    // names, who then stays in that room. Every later one is ignored.
+    id: 'tips-only', label: 'Original stations + only what the tips say',
+    setup(c, order) { for (const [id, room] of Object.entries(ORIGINAL_STATIONS)) move(order, c.player.crew, id, room); tipped.delete(c); },
+    react(c, order) {
+      const shot = tipped.has(c) ? null : fireWarning(c);
+      if (!shot) return;
+      tipped.add(c);
+      const sent = shot.bracer ? null : smotherer(c, shot.room, shot.seconds);
+      if (sent) order(sent.id, shot.room);
     },
   },
 ];
