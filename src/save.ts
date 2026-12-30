@@ -13,6 +13,7 @@
  * before they existed still loads, with every pirate at default loyalty and
  * no mutiny pending. A checkpoint that carries them must carry valid ones.
  * Custom crew posts (#45) work the same way: absent means the default station.
+ * The tale of the voyage (#33) is optional too: absent means nothing was written down so far.
  * So do the spoils of the first Black Fin (#24): absent means a voyage that is never offered any.
  */
 import { generateChart, nodeAt, START, type Chart } from './chart';
@@ -29,6 +30,7 @@ import { validLocation } from './plans';
 import { pirateMark, MARK_SHAPES, type MarkShape } from './identity';
 import { hullText } from './text';
 import { isSpoil, type Spoils } from './spoils';
+import { readTale, type Tale } from './recap';
 
 export const SAVE_KEY = 'skeleton-crew.voyage';
 /** Opt-in store only. No implicit migration or fallback to the public voyage. */
@@ -51,6 +53,7 @@ export interface SaveData {
   memory?: CrewMemory;
   mutiny?: MutinyState;
   spoils?: Spoils;
+  tale?: Tale;
 }
 export interface StorageLike { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
 export type LoadResult =
@@ -80,6 +83,7 @@ export function snapshotRun(run: RunState): SaveData | null {
     memory: { crew: completeRecords(run).map(r => ({ id: r.id, loyalty: r.loyalty, mark: r.mark, memories: r.memories.map(m => ({ kind: m.kind, arrival: m.arrival, ...(m.with ? { with: m.with } : {}) })) })) },
     mutiny: { pending: run.mutiny.pending ? { ...run.mutiny.pending, mutineers: [...run.mutiny.pending.mutineers] } : null, lastArrival: run.mutiny.lastArrival, quietUntil: run.mutiny.quietUntil, count: run.mutiny.count },
     ...(run.spoils ? { spoils: { ...run.spoils } } : {}),
+    tale: structuredClone(run.tale),
   };
 }
 
@@ -160,13 +164,15 @@ export function validateSave(value: unknown): SaveData | string {
   const battles = cleared.filter(id => nodeAt(chart, id)!.kind === 'battle');
   const spoils = v.spoils === undefined ? undefined : validateSpoils(v.spoils, battles, screen === 'map' ? `${v.seed}:${v.arrival}:${v.currentNode}` : '');
   if (typeof spoils === 'string') return spoils;
+  const tale = v.tale === undefined ? undefined : readTale(v.tale, battles, ids);
+  if (tale === null) return 'bad tale';
   return {
     version: SAVE_VERSION, seed: v.seed, chart, currentNode: v.currentNode, clearedNodeIds: [...cleared], arrival: v.arrival, screen, visit,
     gold: v.gold, fogFront: v.fogFront, fogContacts: v.fogContacts, journal: [...v.journal] as string[],
     ship: { ...(mode.expanded ? { expanded: true } : {}), hull: ship.hull, maxHull: ship.maxHull, power: { ...(ship.power as Record<System, number>) }, crew: (ship.crew as SavedPirate[]).map(p => ({ id: p.id, name: p.name, trait: p.trait, health: p.health, morale: p.morale, room: p.room, ...savedPost(p) })) },
     equipment: { weapon: v.equipment.weapon as WeaponId, charms: [...v.equipment.charms] as CharmId[] },
     tutorial: { aim: v.tutorial.aim, hook: v.tutorial.hook },
-    ...(memory ? { memory } : {}), ...(mutiny ? { mutiny } : {}), ...(spoils ? { spoils } : {}),
+    ...(memory ? { memory } : {}), ...(mutiny ? { mutiny } : {}), ...(spoils ? { spoils } : {}), ...(tale ? { tale } : {}),
   };
 }
 /** `battles` won so far, and the visit just settled on the chart. An offer stands only where the first was won. */
@@ -224,6 +230,7 @@ export function hydrateRun(data: SaveData): RunState {
   run.memory = data.memory ? { crew: data.memory.crew.map(r => ({ ...r, memories: r.memories.map(m => ({ ...m })) })) } : { crew: [] };
   run.mutiny = data.mutiny ? { ...data.mutiny, pending: data.mutiny.pending ? { ...data.mutiny.pending, mutineers: [...data.mutiny.pending.mutineers] } : null } : createMutinyState();
   if (data.spoils) run.spoils = { ...data.spoils }; else delete run.spoils;
+  if (data.tale) run.tale = structuredClone(data.tale);
   ensureRecords(run);
   if (data.visit) {
     run.activeVisit = { id: data.visit.id, nodeId: data.visit.nodeId };

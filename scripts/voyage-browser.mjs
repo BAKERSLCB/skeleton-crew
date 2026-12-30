@@ -12,7 +12,7 @@ import { stripVTControlCharacters as plain } from 'node:util';
 const root = fileURLToPath(new URL('..', import.meta.url));
 // require also finds a global Playwright through NODE_PATH; import does not.
 const playwright = process.env.PLAYWRIGHT_CORE ? await import(process.env.PLAYWRIGHT_CORE) : createRequire(import.meta.url)('playwright');
-const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage';
+const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage', PAST_KEY = 'skeleton-crew.past-voyages';
 const dist = resolve(root, process.env.DIST || 'dist'), failures = resolve(root, 'work/browser-failures'), captures = process.env.CAPTURES;
 const phone = (width, height) => ({ width, height, touch: true }), desktop = (width, height) => ({ width, height, touch: false });
 const LIMIT = 180_000, SETTLE = 500;
@@ -296,11 +296,17 @@ class Voyage {
     await this.says('.port-message', /^Purchased /);
     await this.purse(-price);
   }
-  async ended(title, reason, gold) {
-    await this.$('.end-screen').waitFor();
-    await this.says('.end-screen h1', title); await this.says('.intro-copy', reason);
+  past() { return this.page.evaluate(key => JSON.parse(localStorage.getItem(key))?.voyages ?? [], PAST_KEY); }
+  /** The ending, why it came to that and who to remember, with the way to sail again already in reach. */
+  async ended(ending, title, reason, gold, why, memory) {
+    await this.$('.end-screen').waitFor(); this.note(`ended ${ending}`);
+    await this.reachable('#restart'); await this.reachable('#end-title');
+    await this.says('.end-screen .eyebrow', ending); await this.says('.end-screen h1', title); await this.says('.intro-copy', reason); await this.says('.end-why', why);
     await this.purse(gold); await this.snap('end');
+    if (memory) await this.says('.end-highlight', memory, true);
+    await this.says('.end-route', / *\S/, true); await this.snap('end-tale'); await this.reachable('#restart');
     assert.equal(await this.save(), null, 'a finished voyage must not be offered again');
+    const [last] = await this.past(); assert.deepEqual([last.reason, last.gold], [await this.$('.intro-copy').textContent(), this.gold]);
   }
   // ---- keyboard only
   focused(selector) { return this.page.evaluate(s => !!document.activeElement?.matches(s), selector); }
@@ -329,7 +335,10 @@ async function victory(v, url) {
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
   await v.raid('rook', 4); await v.retreat('rook');
   await v.keep('drowned-hands');
-  await v.sail('sea-3-0'); await v.buy('recruit-gunner', 40);
+  await v.press('[data-crew-roster]'); await v.says('.crew-spoils', /^The drowned hands\. Fires and leaks/, true); await v.snap('crew'); await v.press('#close', { scrolls: true });
+  await v.sail('sea-3-0'); await v.says('.port-balances', /The drowned hands$/);
+  await v.press('[data-item="shipwrights-knot"]', { scrolls: true }); await v.says('.port-note', /^You get both: /, true); await v.snap('knot');
+  await v.buy('recruit-gunner', 40);
   await v.reload();
   await v.purse(); await v.says('[data-item="recruit-gunner"]', /Sold out/, true);
   await v.buy('recruit-mender', 40); await v.press('.port-leave'); await v.charted(0);
@@ -343,7 +352,8 @@ async function victory(v, url) {
   await v.sail('sea-5-0'); await v.answer(0, 25);
   await v.sail('pale-sovereign'); await v.opening(); await v.snap('boss'); await v.aim(0); await v.resume();
   assert.equal(await v.play(), 'over');
-  await v.ended(/last word/, /Pale Sovereign is gone/, 65);
+  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign in \d+:\d\d/, /^Rook boarded the Black Fin/);
+  assert.equal((await v.past()).length, 1);
   await v.restart(7);
 }
 /** Seed 2: two treacherous passages, one fog contact and the escape from it, then a warned and fatal second. */
@@ -363,7 +373,7 @@ async function fogDefeat(v, url) {
   await v.sail('sea-3-0', /^Widow’s Passage.*Normal passage · Fog \+1 → front 2, separation 1 · No hull damage$/); await v.answer(0, -20);
   await v.says('.status-strip', /Front 2 · Separation 1/);
   await v.sail('sea-4-1', /Treacherous.*front 4, separation 0 · −30 hull · FATAL: second contact$/);
-  await v.ended(/keeps.*her secrets/, /Overtaken by the ghost armada/, 0);
+  await v.ended('Overtaken by the fog', /keeps.*her secrets/, /Overtaken by the ghost armada/, 0, /^The fog caught her at the Black Fin and again at the Black Fin salvage rig\. 3 treacherous passages/);
   await v.restart(8);
 }
 /** Seed 22: guns, ward and sails left without power until the Black Fin sinks the Wayward. */
@@ -374,10 +384,25 @@ async function sunk(v, url) {
   for (const system of ['cannons', 'cannons', 'ward', 'ward', 'sails']) await v.power(system, -1);
   await v.says('.power-budget', /5\/6/); await v.resume();
   assert.equal(await v.play(), 'over');
-  await v.ended(/keeps.*her secrets/, /The Wayward sank to The Black Fin/, 0);
-  await v.press('#end-title', { scrolls: true });
-  await v.reachable('#new-voyage'); assert.equal(await v.$('#continue').count(), 0);
-  await v.newVoyage(9);
+  await v.ended('Sunk in battle', /keeps.*her secrets/, /The Wayward sank to The Black Fin/, 0, /^She went in with 180 of 180 hull and held out for \d+:\d\d\./);
+  // Neither a reload nor the title offers it again, and it stays recorded once.
+  const [ended] = await v.past(); await v.page.reload();
+  await v.reachable('#new-voyage'); assert.equal(await v.$('#continue').count(), 0); assert.deepEqual(await v.past(), [ended]);
+  await v.newVoyage(9); await v.sail('sea-1-0'); await v.reload(); await v.$('#modal').waitFor(); await v.page.reload();
+  // The list fills with four more, one of them with a name that is not markup. Clearing it leaves the voyage under way alone.
+  await v.page.evaluate(([key, first]) => {
+    const more = [1, 2, 3, 4].map(n => ({ ...first, id: `${n}:${n}`, begun: n, ending: ['victory', 'choice', 'fog', 'caught'][n - 1], place: '<b>Reef</b>' }));
+    localStorage.setItem(key, JSON.stringify({ version: 1, voyages: [first, ...more] }));
+  }, [PAST_KEY, ended]);
+  await v.page.reload(); const save = await v.save();
+  for (const button of ['#continue', '#new-voyage', '#abandon', '#start-mute', '#past-voyages']) await v.reachable(button);
+  await v.snap('title-past'); await v.press('#past-voyages');
+  assert.equal(await v.$('.past-voyages > li').count(), 5); assert.equal(await v.$('.past-voyages b').count(), 0);
+  await v.says('.past-voyages > li:first-child h3', /^Sunk in battle The Black Fin · depth 2/); await v.reachable('#close'); await v.snap('past');
+  await v.press('#clear-history'); await v.press('#confirm-keep'); assert.equal((await v.past()).length, 5);
+  await v.press('#past-voyages'); await v.press('#clear-history'); await v.snap('clear-past'); await v.press('#confirm-proceed');
+  await v.says('#start-warning', 'Past voyages cleared.'); assert.equal(await v.$('#past-voyages').count(), 0);
+  assert.deepEqual([await v.past(), await v.save()], [[], save]); await v.press('#continue'); await v.$('#modal').waitFor();
 }
 /** Seed 22 on the ordinary browser clock: pause, a turn to portrait mid-battle and one with a dialog open. */
 async function interrupted(v, url) {
@@ -538,6 +563,7 @@ const scenarios = [
   { name: 'fog-defeat', size: COMPACT, seeds: [2, 8], run: fogDefeat },
   { name: 'fog-defeat', size: DESKTOP, seeds: [2, 8], run: fogDefeat },
   { name: 'sunk', size: REGULAR, seeds: [22, 9], run: sunk },
+  { name: 'sunk', size: COMPACT, seeds: [22, 9], run: sunk },
   { name: 'interrupted', size: REGULAR, seeds: [22], run: interrupted, realTime: true },
   { name: 'interrupted', size: COMPACT, seeds: [22], run: interrupted, realTime: true },
   { name: 'still', size: REGULAR, seeds: [22], run: still, realTime: true },

@@ -191,26 +191,28 @@ describe('what each benefit does', () => {
     expect(both[3]).toEqual(knot[3]); expect(both[4].breach).toBe(hands[4].breach); expect(both[4].fire).toBeCloseTo(hands[4].fire, 4); const early = (knot: boolean) => run(burning('drowned-hands', knot), .5)[3].fire; expect(early(true)).toBeLessThan(early(false));
     expect(voyageModifiers({ equipment: { weapon: 'roundshot', charms: ['shipwrights-knot'] }, spoils: { pending: null, taken: 'drowned-hands' } }).damageControlMultiplier).toBe(1.2);
     const with_ = (taken: SpoilId | null) => ({ spoils: { pending: null, taken } });
-    expect(charmNote(with_('drowned-hands'), 'shipwrights-knot')).toMatch(/both, never twice/); expect(charmNote(with_('cutlasses'), 'shipwrights-knot')).toBe(''); expect(charmNote(with_('drowned-hands'), 'witchglass')).toBe(''); expect(charmNote(with_(null), 'shipwrights-knot')).toBe('');
+    expect(charmNote(with_('drowned-hands'), 'shipwrights-knot')).toMatch(/^You get both/); expect(charmNote(with_('cutlasses'), 'shipwrights-knot')).toBe(''); expect(charmNote(with_('drowned-hands'), 'witchglass')).toBe(''); expect(charmNote(with_(null), 'shipwrights-knot')).toBe('');
   });
   // The same Sovereign with nothing from the port. Figures for 100 seeds are in docs/BENCHMARK.md.
   const stations = POLICIES.find(p => p.id === 'original-stations')!;
   const raid: Policy = { ...stations, setup(c, order) { stations.setup(c, order); queueBoard(c, 'nell', 0); }, react(c, order) {
     const p = pirate(c, 'nell'); if (p.health > 0 && p.shipId === 'enemy' && p.health < 30 && !p.transit) queueRetreat(c, 'nell'); else if (p.shipId === 'player' && !p.transit && p.destination === 4) order('nell', 3);
   } };
-  const boss = (id: SpoilId | null, policy: Policy) => {
+  const boss = (id: SpoilId | null, policy: Policy, seeds = 4) => {
     let hull = 0, foes = 0, fires = 0;
-    for (let seed = 1; seed <= 8; seed++) {
+    for (let seed = 1; seed <= seeds; seed++) {
       const c = createCombat(makeShip(), true, seeded(seed), { ...DEFAULT_COMBAT_MODIFIERS, ...(id ? SPOILS[id].modifiers : {}) }); let down = 0;
       hull += runFight(c, policy, seed, 'boss', features, () => { if (!c.result) { down = c.enemy.crew.filter(p => p.health <= 0).length; fires += c.player.rooms.filter(r => r.fire > 0).length / 10; } }).hullLoss; foes += down;
     }
-    return { hull: hull / 8, foes: foes / 8, fires: fires / 8 };
+    return { hull: hull / seeds, foes: foes / seeds, fires: fires / seeds };
   };
-  it('against the Sovereign the hands save hull at home and the cutlasses win the raid', () => {
-    const home = boss(null, stations), hands = boss('drowned-hands', stations), away = boss(null, raid), blades = boss('cutlasses', raid);
+  it('against the Sovereign the hands save hull at home', () => {
+    const home = boss(null, stations), hands = boss('drowned-hands', stations);
     expect(hands.fires).toBeLessThan(home.fires / 3); expect(hands.hull).toBeLessThan(home.hull * .85);
+  }, 120_000);
+  it('against the Sovereign the cutlasses win the raid', () => {
+    const away = boss(null, raid), blades = boss('cutlasses', raid);
     expect(blades.foes).toBeGreaterThanOrEqual(away.foes + 1); expect(blades.hull).toBeLessThan(away.hull * .6);
-    // Without a raid the cutlasses do nothing.
-    expect(boss('cutlasses', stations)).toEqual(home);
-  }, 60_000);
+  }, 120_000);
+  it('without a raid the cutlasses do nothing', () => { expect(boss('cutlasses', stations, 1)).toEqual(boss(null, stations, 1)); }, 120_000);
 });

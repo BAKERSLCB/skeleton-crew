@@ -8,7 +8,7 @@ import './port.css';
 
 export function mountPort(root: HTMLElement, read: () => RunState, commands: { buy(itemId: string): CommandResult; leave(): void }) {
   const panel = document.createElement('section'); panel.className = 'port-r2'; panel.setAttribute('aria-label', 'Lantern Cay shop');
-  panel.innerHTML = `<div class="port-heading"><h1>Lantern Cay</h1><p>Fog stays still in port.</p></div><div class="port-balances"></div><div class="port-panes"><nav class="port-catalog" aria-label="Shop catalog"></nav><section class="port-details" aria-label="Selected item"><h2></h2><p class="port-description"></p><p class="port-effect"></p><p class="port-reason" id="port-buy-reason"></p><button type="button" class="port-buy" aria-describedby="port-buy-reason">Buy</button></section></div><footer><p class="port-message" role="status" aria-live="polite"></p><button type="button" class="port-leave">Leave port →</button></footer>`;
+  panel.innerHTML = `<div class="port-heading"><h1>Lantern Cay</h1><p>Fog stays still in port.</p></div><div class="port-balances"></div><div class="port-panes"><nav class="port-catalog" aria-label="Shop catalog"></nav><section class="port-details" aria-label="Selected item"><h2></h2><p class="port-description"></p><p class="port-note" hidden></p><p class="port-effect"></p><p class="port-reason" id="port-buy-reason"></p><button type="button" class="port-buy" aria-describedby="port-buy-reason">Buy</button></section></div><footer><p class="port-message" role="status" aria-live="polite"></p><button type="button" class="port-leave">Leave port →</button></footer>`;
   root.append(panel);
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => panel.querySelector<T>(selector)!;
   const catalog = find('.port-catalog'), buy = find<HTMLButtonElement>('.port-buy');
@@ -30,7 +30,8 @@ export function mountPort(root: HTMLElement, read: () => RunState, commands: { b
     }
     const item = stock.items.find(item => item.id === selected)!;
     find('h2').textContent = item.name;
-    find('.port-description').textContent = [item.description, charmNote(run, item.id)].filter(Boolean).join(' ');
+    find('.port-description').textContent = item.description;
+    find('.port-note').textContent = charmNote(run, item.id); find('.port-note').hidden = !charmNote(run, item.id);
     const quote = quotePurchase(run, stock, selected);
     find('.port-effect').textContent = quote.ok ? quote.effect : '';
     find('.port-reason').textContent = quote.ok ? `Price: ${quote.price} gold. Balance after purchase: ${run.gold - quote.price}.` : quote.reason;

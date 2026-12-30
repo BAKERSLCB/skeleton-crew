@@ -60,4 +60,4 @@ export function openBattle(run: RunState, boss: boolean): Combat {
 }
 /** What the port should say about a charm beside these spoils, or ''. Only the Knot does similar work. */
 export const charmNote = (run: Pick<RunState, 'spoils'>, item: string) => item === 'shipwrights-knot' && run.spoils?.taken === 'drowned-hands'
-  ? 'The Knot speeds your crew. The drowned hands only work in empty rooms, so you get both, never twice in one room.' : '';
+  ? 'You get both: the Knot speeds your crew, the drowned hands work in empty rooms.' : '';

@@ -27,6 +27,10 @@ A typical battle lasts **3–5 active minutes**, excluding tactical pauses. The 
 
 **Crew memory and mutiny:** pirates remember being left in a fire, cut down, a heavy hull beating, harsh passages and cursed gold, as well as wins, raids, healing and rescues. Memories move each pirate's loyalty and form bonds (∞, from fighting side by side) and grudges (⚔, against the captain after repeated hardship, or against a mutineer you rewarded). Open **Crew** on the chart to see loyalty, ties and recent memories. When loyalty and morale both run low, the chart warns of mutiny risk. If it boils over, the Wayward cannot sail until you answer. A lone refuser can be paid or rested (the fog advances), or you can stand firm. A showdown can be bribed, rallied or quelled by force. Rally and quell show their odds, and the outcome is fixed for that event, so reloading cannot change it. A failure can cost you the ringleader and a share of the gold.
 
+**Spoils:** the first Black Fin you sink leaves you one thing to keep for the whole voyage. Her cutlasses make your boarders hit 50% harder aboard an enemy ship. Her drowned hands slowly put out fires and stop leaks in your empty rooms. **Crew** on the chart shows what you kept.
+
+**The end:** every voyage ends by saying what decided it, who was still standing when the last battle ended, and one pirate worth remembering. The title screen keeps your last five under **Past voyages**, on this device only, and can clear them without touching a voyage under way.
+
 **Special answers:** every encounter has two ordinary choices, and at least one is always free. Who and what you have aboard can open a third, outlined in brass with the reason: “✚ Nell can help”, “⚒ Shipwright’s Knot aboard” or “∞ Rook and Nell, bonded”. It trades differently rather than better, often in the health of the pirate who helps, which they carry into the next battle. A pirate too hurt to pay that price cannot offer. Lose the pirate and you lose the answer. Each choice shows what it will really do, and the ship’s log names who or what helped.
 
 ## Black Fin phone playtest
