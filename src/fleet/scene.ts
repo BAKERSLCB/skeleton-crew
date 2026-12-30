@@ -1,18 +1,17 @@
 import { live } from './alerts';
 import type { ShipId } from '../boarding';
-import type { Combat, Pirate } from '../combat';
+import type { Combat } from '../combat';
 import { ocean } from '../decks/tide';
-import { hand } from '../decks/props';
 import { black, paper } from '../decks/palette';
 import { drawBehind, drawFront } from '../explore/bay-live';
 import { drawBays } from '../explore/bays';
-import { crew, figure } from '../explore/crew';
-import { drawFlags, drawHull } from '../explore/hull';
+import { drawFlags, drawHull, drawSwell } from '../explore/hull';
 import { H, W, type Bay, type Vessel } from '../explore/ships';
 import type { Camera, Side } from '../horizon/camera';
 import { bounds, sides } from '../horizon/scene';
 import type { Threat } from '../threats';
 import { effects, type Shows } from './effects';
+import { person } from './figures';
 import type { Pose } from './people';
 import { roomStates } from './room-state';
 import { spaceName } from '../plans';
@@ -21,19 +20,12 @@ type Brush = CanvasRenderingContext2D;
 export const SHIP: Record<Side, ShipId> = { 0: 'player', 1: 'enemy' };
 const layer = () => document.createElement('canvas').getContext('2d')!;
 
-export interface Look { id: string; kind: number; color: string }
-/** The marks a named pirate wears. Anyone without a drawing of their own borrows a figure, never a name. */
-export function lookOf(p: Pick<Pirate, 'id' | 'name'>, index = 0): Look {
-  const id = p.id.replace('recruit-', ''), known = crew.find(([name]) => name.toLowerCase() === id);
-  if (known) return { id, kind: known[2], color: known[1] };
-  const [, color, kind] = crew[index % crew.length];
-  return { id: p.id, kind, color };
-}
-
 export interface View {
   c: Combat; vessels: [Vessel, Vessel]; poses: Pose[]; now: number;
   picked: ReadonlySet<string>; trails: { points: { x: number; y: number }[]; ship: ShipId; color: string }[];
   aiming: boolean; aimed: ReadonlySet<number>; boarding: boolean; labels: boolean; quiet: boolean; threats: Threat[]; shows: Shows;
+  /** Real seconds since the battle ended. The loser goes down behind the waves. */
+  ending: number;
 }
 
 // One static texture per visible hull, at most 4 megapixels each.
@@ -43,6 +35,19 @@ function bake(c: Brush, ship: Vessel) {
   c.scale(s, s); c.translate(235, ship.rise);
   c.lineJoin = c.lineCap = 'round';
   drawHull(c, ship); drawBays(c, ship, { live: true, landmarks: true });
+}
+
+/** Seconds for a beaten ship to go under. */
+export const SINKING = 5;
+/** Air and spray where the hull goes through the surface. */
+function foam(c: Brush, ship: Vessel, t: number) {
+  const { cols, decks } = ship;
+  for (let i = 0; i < cols * 5; i++) {
+    const x = (i * 97 % 100) / 100 * cols * W, k = (t * .9 + i * .37) % 1, r = 10 + 26 * k;
+    c.globalAlpha = (1 - k) * .9; c.beginPath(); c.arc(x, decks * H + 74 - 60 * k, r, 0, 2 * Math.PI);
+    c.fillStyle = i % 3 ? paper : '#8fd9d4'; c.fill(); c.lineWidth = 5; c.strokeStyle = black; c.stroke();
+  }
+  c.globalAlpha = 1;
 }
 
 export class Sea {
@@ -72,6 +77,13 @@ export class Sea {
       c.translate(p.x, p.y);
       c.scale(side ? -scale : scale, scale);
       c.lineJoin = c.lineCap = 'round';
+      const lost = v.c.result === 'win' ? side === 1 : v.c.result === 'lose' && side === 0, sunk = lost ? v.quiet ? 1 : Math.min(1, v.ending / SINKING) : 0;
+      if (sunk) {
+        // Everything of hers is cut at the waterline, then the ship slides under it, stern first.
+        const line = ship.decks * H + 82;
+        c.save(); c.beginPath(); c.rect(-W * 3, -ship.rise * 2, span + W * 6, ship.rise * 2 + line); c.clip();
+        c.translate(span / 2 - 235, line); c.rotate(-.16 * Math.min(1, sunk * 2.5)); c.translate(235 - span / 2, sunk * sunk * (height + 200) - line);
+      }
       c.drawImage(this.hulls[side].canvas, -235, -ship.rise, span, height);
       const states = roomStates(v.c, id, (ship, gun) => v.shows.recoil(ship, gun, v.now));
       const inView = ship.rooms.filter(b => { const { left, top, width, height } = bounds(cam, side, b); return left < w && left + width > 0 && top < h && top + height > 0; });
@@ -81,11 +93,14 @@ export class Sea {
       drawFlags(c, ship, time);
       for (const t of v.trails) if (t.ship === id) trail(c, t.points, t.color, time);
       const here = v.poses.filter(q => q.ship === id && q.action !== 'cross');
-      for (const q of [...here.filter(q => q.action === 'down'), ...here.filter(q => q.action !== 'down' && !v.picked.has(q.id)), ...here.filter(q => v.picked.has(q.id))]) person(c, q, time, v);
+      for (const q of [...here.filter(q => q.action === 'down'), ...here.filter(q => q.action !== 'down' && !v.picked.has(q.id)), ...here.filter(q => v.picked.has(q.id))]) person(c, q, time, v, undefined, ship.rooms[q.room]?.kind);
       for (const b of inView) drawFront(c, ship, b, states[b.id], time, v.quiet);
+      if (sunk) { c.restore(); if (sunk < 1) foam(c, ship, v.quiet ? 0 : v.ending); drawSwell(c, ship, time); }
       c.restore();
       if (cam.canOrder) this.rooms(cam, side, v);
     }
+    // The battle clock stops at the end, so whatever was in the air would hang there.
+    if (v.c.result) return;
     effects(c, cam, v);
     if (!cam.canOrder) this.pips(cam, v);
   }
@@ -157,26 +172,6 @@ export class Sea {
     }
     c.restore();
   }
-}
-
-export function person(c: Brush, q: Pose, time: number, v: Pick<View, 'picked' | 'quiet'>, scale = .89) {
-  const foe = q.faction === 'enemy', index = Number(q.id.split('-').at(-1)) || 0, look = foe ? { id: q.id, kind: index % 7, color: '#ff9075' } : lookOf(q);
-  const step = v.quiet ? 'idle' : q.action === 'climb' ? 'climb' : q.action === 'walk' || q.action === 'cross' ? 'walk' : 'idle';
-  const clock = step === 'idle' ? time * (q.action === 'work' || q.action === 'fight' ? 2.6 : 1) : time * (step === 'climb' ? 1.95 : 1.48);
-  const swing = v.quiet ? 0 : q.action === 'fight' ? 26 * Math.max(0, Math.sin(time * 7 + index)) : q.action === 'work' ? 6 * Math.sin(time * 4 + index) : 0;
-  c.save();
-  c.translate(q.x + swing * q.facing, q.y);
-  if (q.action === 'down') { c.translate(0, -16); c.rotate(-Math.PI / 2 * q.facing); c.globalAlpha = .72; }
-  if (v.picked.has(q.id)) {
-    for (const [color, width] of [[black, 12], [look.color, 7]] as const) {
-      c.beginPath(); c.ellipse(0, 0, 54, 10, 0, 0, 2 * Math.PI); c.strokeStyle = color; c.lineWidth = width; c.stroke();
-    }
-    c.beginPath(); c.moveTo(-20, -189); c.lineTo(20, -189); c.lineTo(0, -168); c.closePath();
-    c.fillStyle = paper; c.fill(); c.strokeStyle = black; c.lineWidth = 5; c.stroke();
-  }
-  if (foe) hand(c, 0, 0, scale * q.facing, clock, look.kind, true, step);
-  else figure(c, look, 0, 0, scale * q.facing, clock, step);
-  c.restore();
 }
 
 function trail(c: Brush, points: { x: number; y: number }[], color: string, time: number) {

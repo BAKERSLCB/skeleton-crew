@@ -53,3 +53,5 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #wide small[data-trend=opening] { color:var(--mint) }
 #wide { line-height:1.1 }
 #actions button { min-width:44px }
+/* The result sits in the sky, so the beaten ship can be seen going down. */
+#result { align-content:start; gap:10px; padding-top:14px; background:linear-gradient(#061628e8,#061628b0 38%,transparent 66%) }
