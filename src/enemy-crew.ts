@@ -60,13 +60,23 @@ function spareHands(c: Combat, crew: readonly Pirate[], station: (p: Pirate) => 
   const { helm, stations } = planOf(c.enemy), gunner = crew.find(p => !p.transit && stations.cannons.includes(station(p)));
   return new Set(crew.filter(p => p !== gunner && station(p) !== helm));
 }
-/** Boarders she can see coming once a line is on her rail: on the rope or behind it. */
-const landingParty = (c: Combat) => c.boarding.hooks.player.line
+/** Boarders she can see coming once a line holds on her rail: on the rope or behind it. A hook still in the air may yet be pulled back. */
+const landingParty = (c: Combat) => c.boarding.hooks.player.line && !c.player.crew.some(p => p.transit?.phase === 'attachment')
   ? c.player.crew.filter(p => p.transit && !p.transit.retreat && p.transit.destinationShip === 'enemy').length : 0;
-/** Who goes over with the first raider: fit hands on duty she can do without. */
-export function raidParty(c: Combat, jobs: ReadonlyMap<Pirate, Job>, first: Pirate): Pirate[] {
-  const rest = c.enemy.crew.filter(p => p !== first && jobs.has(p)), spare = spareHands(c, rest, p => jobs.get(p)!.kind === 'post' ? jobs.get(p)!.room : postOf(p));
-  return rest.filter(p => spare.has(p) && jobs.get(p)!.kind === 'post' && p.health >= UPKEEP.hurt).slice(0, raidSize(c) - 1);
+/** Hands at home she can send over. Whoever is really at a gun is the one kept for it, before a gunner busy elsewhere. */
+export function raidHands(c: Combat, jobs: ReadonlyMap<Pirate, Job>): Set<Pirate> {
+  const posted = (p: Pirate) => jobs.get(p)!.kind === 'post', home = c.enemy.crew.filter(p => jobs.has(p));
+  return spareHands(c, [...home.filter(posted), ...home.filter(p => !posted(p))], p => posted(p) ? jobs.get(p)!.room : postOf(p));
+}
+/**
+ * Who goes over now, first raider first; nobody when none can be spared. Whoever keeps the rail leads, and the raid
+ * waits while a fire or a repair keeps them busy. With no such hand to spare, any other fit one on duty leads.
+ */
+export function raidParty(c: Combat, jobs: ReadonlyMap<Pirate, Job>): Pirate[] {
+  const spare = raidHands(c, jobs), { rail } = planOf(c.enemy), lead = c.enemy.crew.find(p => spare.has(p) && postOf(p) === rail);
+  if (lead && !['post', 'rest'].includes(jobs.get(lead)!.kind)) return [];
+  const rest = c.enemy.crew.filter(p => p !== lead && spare.has(p) && jobs.get(p)!.kind === 'post' && p.health >= UPKEEP.hurt);
+  return [...lead ? [lead] : [], ...rest].slice(0, raidSize(c));
 }
 /**
  * One job for each conscious enemy pirate aboard their own ship. A pirate with a boarding order is left out
@@ -103,7 +113,8 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
 
   const hurt = (p: Pirate) => p.health < UPKEEP.hurt;
   const can = (p: Pirate, job: typeof open[number]) => (!job.owner || job.owner === p) && (!job.spare || spare!.has(p))
-    && (!p.transit || job.kind === 'repel')
+    // Extra hands for a party that has not landed come from those with no boarding orders: a raid is not called off for it.
+    && (!p.transit || job.kind === 'repel' && (!job.spare || invaded.has(job.room)))
     && (job.kind === 'repel' || !hurt(p) || p.room === job.room || !rooms[job.room] || !harmful(rooms[job.room]));
   // The hurt meet a boarder only when nobody fitter is free. Then the nearest, then whoever has no hook to drop.
   const order = (p: Pirate, job: Job) => [job.kind === 'repel' && hurt(p) ? 1 : 0, roomDistance(p.room, job.room, plan), p.transit ? 1 : 0];

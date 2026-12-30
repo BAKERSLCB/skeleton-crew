@@ -1,5 +1,5 @@
 import { postOf, type Combat, type Pirate, type Ship } from './combat';
-import { enemyJobs, jobText, raidParty } from './enemy-crew';
+import { enemyJobs, jobText, raidHands, raidParty } from './enemy-crew';
 import { enemyHelm, inBoardingRange, rivalFlees } from './helm';
 import { roomDistance, stand, walk, walkTo } from './movement';
 import { haulIn, leaveLine, stepParties, type Line } from './parties';
@@ -107,18 +107,20 @@ function ai(c: Combat) {
   }
   for (const p of c.enemy.crew) if (p.shipId === 'player' && conscious(p) && (fleeing || p.health < BOARDING.retreatHealth) && !p.transit) queueRetreat(c, p.id);
   const invaded = occupants(c, 'enemy').some(p => p.faction === 'player' && conscious(p));
-  if (c.helm) enemyHelm(c, !invaded && jobs.size > 1 && !c.enemy.crew.some(p => p.shipId === 'player'));
+  // She comes in close for a raid only with somebody to send, or already on their way to the rail.
+  if (c.helm) enemyHelm(c, !invaded && jobs.size > 1 && !c.enemy.crew.some(p => p.shipId === 'player') && (raidHands(c, jobs).size > 0 || c.enemy.crew.some(p => p.transit)));
   if (fleeing || !inBoardingRange(c)) return;
-  // The final defender never leaves the ship. The next raider is always the first pirate at home: while a fire
-  // or a repair keeps them busy the raid waits, rather than sending a fresh pirate and emptying another post.
+  // The final defender never leaves the ship.
   if (invaded || jobs.size < 2 || c.boarding.hooks.enemy.cooldown > 0 || c.enemy.crew.some(p => p.shipId === 'player' || p.transit)) return;
-  const { rail, helm, vessel } = plan(c, 'enemy'), [first, second] = vessel ? raidTargets(c) : [0, 1];
-  // On a fleet hull whoever keeps the rail goes over it, and the wheel is the last post to give anyone up.
-  const raider = c.enemy.crew.find(p => jobs.has(p) && (!vessel || postOf(p) === rail)) ?? c.enemy.crew.find(p => jobs.has(p) && (!vessel || jobs.get(p)!.room !== helm)) ?? c.enemy.crew.find(p => jobs.has(p))!, { kind } = jobs.get(raider)!;
-  if (kind !== 'post' && kind !== 'rest') return;
-  const party = c.helm ? raidParty(c, jobs, raider) : [];
-  queueBoard(c, raider.id, occupants(c, 'player', first).some(q => q.faction === 'enemy') ? second : first);
-  party.forEach((p, i) => queueBoard(c, p.id, i % 2 ? first : second));
+  if (c.helm) {
+    const [first, second] = raidTargets(c);
+    raidParty(c, jobs).forEach((p, i) => queueBoard(c, p.id, i % 2 ? second : first));
+    return;
+  }
+  // The next raider is always the first pirate at home: while a fire or a repair keeps them busy the raid waits,
+  // rather than sending a fresh pirate and emptying another post.
+  const raider = c.enemy.crew.find(p => jobs.has(p))!, { kind } = jobs.get(raider)!;
+  if (kind === 'post' || kind === 'rest') queueBoard(c, raider.id, occupants(c, 'player', 0).some(q => q.faction === 'enemy') ? 1 : 0);
 }
 /** Movement/crossings only; combat owns the subsequent melee/work/capture/system passes. */
 export function stepBoarding(c: Combat, dt: number) {

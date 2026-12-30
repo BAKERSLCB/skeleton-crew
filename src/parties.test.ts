@@ -320,6 +320,19 @@ describe('a landing that is met', () => {
     expect(p.transit?.phase).toBe('crossing');
     expect(p.objective).toBeUndefined();
   });
+  it('lets them be told to hold the rail, and then they stay when it is clear', () => {
+    const { c, ids, rail } = meet(1, 1), p = who(c, ids[0]), order = { kind: 'move', space: rail, ship: 'enemy' } as const;
+    const told = [{ id: p.id, name: 'Kit', ok: true, note: 'Kit will hold enemy Harpoon and go no further.' }], before = state(c);
+    expect(previewOrder(c, ids, order).people).toEqual(told);
+    expect(state(c)).toBe(before);
+    expect(applyOrder(c, ids, order)).toEqual(told);
+    expect(p.objective).toBeUndefined();
+    // Said once: they are settled there now.
+    expect(applyOrder(c, ids, order)[0]).toMatchObject({ ok: false, note: 'Kit is already in enemy Harpoon.' });
+    c.enemy.crew[0].health = 6;
+    until(c, () => c.boarding.capture.enemy[rail].captured, 10);
+    expect(p).toMatchObject({ room: rail, travel: 0 });
+  });
   it('brings the Black Fin’s spare hands to her rail before the party lands, never her helmsman or her last gunner', () => {
     for (const hull of HULL_IDS) {
       const c = fight('galleon', hull), { helm, rail, stations } = planOf(c.enemy), ids = party(c, 'player', 4);
@@ -401,6 +414,54 @@ describe('the Black Fin’s raid', () => {
     until(c, () => waiting(c, 'enemy').length > 0, 5);
     expect(waiting(c, 'enemy').length).toBe(1);
   });
+  it.each(HULL_IDS)('never takes the last gunner of the %s when whoever keeps her rail is down', hull => {
+    const c = fight('brigantine', hull), { helm, stations, rail } = planOf(c.enemy);
+    c.player.power.cannons = c.enemy.power.cannons = 0;
+    c.enemy.crew.find(p => postOf(p) === rail)!.health = 0;
+    until(c, () => waiting(c, 'enemy').length > 0, 5);
+    expect(waiting(c, 'enemy').length).toBe(hull === 'sloop' ? 1 : raidSize(c));
+    expect(waiting(c, 'enemy').some(p => postOf(p) === helm || p.id === 'enemy-1')).toBe(false);
+    for (let i = 0; i < 100; i++) {
+      step(c, .1); sound(c);
+      expect(c.enemy.crew.some(p => p.health > 0 && !p.transit && p.shipId === 'enemy' && stations.cannons.includes(p.room))).toBe(true);
+      expect(helmsman(c, 'enemy')).not.toBe(null);
+    }
+  });
+  it('is not sent at all with nobody to spare, and she keeps her distance', () => {
+    const c = fight('brigantine', 'frigate', undefined, 3);
+    c.player.power.cannons = c.enemy.power.cannons = 0;
+    c.enemy.crew.find(p => postOf(p) === planOf(c.enemy).rail)!.health = 0;
+    for (let i = 0; i < 100; i++) { step(c, .1); sound(c); expect(waiting(c, 'enemy')).toEqual([]); }
+    c.helm!.gap = 900; run(c, 3);
+    expect(helmStatus(c, 'enemy')!.order).toBe('maintain');
+  });
+  it.each(HULL_IDS)('from the %s is not called off by a hook that is thrown and pulled back', hull => {
+    const c = fight('galleon', hull), rail = planOf(c.player).rail, ids = party(c, 'player', 4);
+    c.player.power.cannons = c.enemy.power.cannons = 0;
+    for (const id of ids) put(c, who(c, id), 'player', rail);
+    until(c, () => waiting(c, 'enemy').length > 0, 5);
+    const going = waiting(c, 'enemy').map(p => p.id);
+    // Three throws in a row, each called back just before it catches: free for us, and no concern of hers.
+    for (let throws = 0; throws < 3; throws++) {
+      raise(c, 'player', ids, 0);
+      until(c, () => ids.some(id => who(c, id).transit?.phase === 'attachment' && who(c, id).transit!.remaining < .15), 5);
+      expect(c.enemy.crew.some(p => p.job?.kind === 'repel')).toBe(false);
+      applyOrder(c, ids, { kind: 'retreat' });
+      expect(c.boarding.hooks.player.cooldown).toBe(0);
+    }
+    until(c, () => going.every(id => c.enemy.crew.find(p => p.id === id)!.shipId === 'player'), 20);
+  });
+  it('goes on when our party is coming the other way, and only hands without boarding orders go to meet it', () => {
+    const c = fight('galleon', 'galleon'), ids = party(c, 'player', 4), rail = planOf(c.enemy).rail;
+    c.player.power.cannons = c.enemy.power.cannons = 0;
+    for (const id of ids) put(c, who(c, id), 'player', planOf(c.player).rail);
+    until(c, () => waiting(c, 'enemy').length > 0, 5);
+    const going = waiting(c, 'enemy').map(p => p.id);
+    raise(c, 'player', ids, 0);
+    until(c, () => c.enemy.crew.some(p => p.job?.kind === 'repel' && p.job.room === rail), 5);
+    expect(c.player.crew.some(p => p.shipId === 'enemy')).toBe(false);
+    expect(going.every(id => { const p = who(c, id); return p.transit || p.shipId === 'player'; })).toBe(true);
+  });
   it('counts three on the way over once each', () => {
     const c = calm(fight('brigantine', 'galleon')), ids = party(c, 'enemy', 3), rail = planOf(c.enemy).rail;
     for (const id of ids) put(c, who(c, id), 'enemy', rail);
@@ -468,6 +529,16 @@ describe('orders and what they say', () => {
     run(c, 15);
     expect(partyStatus(c, 'player')).toMatchObject({ line: null, waiting: ids.map(id => ({ id, ready: true, homeward: false, goal: 3 })), text: '3 at or going to the rail.' });
     expect(crewList(c).filter(r => ids.includes(r.id)).every(r => r.state === 'boarding' && r.space === planOf(c.player).rail)).toBe(true);
+  });
+  it('promises nobody a place in the line: whoever stands at the rail first goes first', () => {
+    const c = calm(fight()), { rail } = planOf(c.player), near = c.player.crew.find(p => postOf(p) === rail)!, far = who(c, 'vesper');
+    expect(applyOrder(c, [far.id, near.id], { kind: 'board', space: 0 }).map(o => o.note)).toEqual([
+      'Vesper goes to the rail to board enemy Helm.', 'Nell goes to the rail to board enemy Helm, along with 1 other.']);
+    until(c, () => riders(c, 'player').length > 0, 10);
+    expect(riders(c, 'player')).toEqual([near]);
+    until(c, () => far.shipId === 'enemy' && near.shipId === 'enemy', 20);
+    expect(applyOrder(c, [far.id, near.id], { kind: 'retreat' }).map(o => o.note.replace(/leaves the fight and /, ''))).toEqual([
+      'Vesper comes home over the enemy rail.', 'Nell comes home over the enemy rail, along with 1 other.']);
   });
   it('changes one target in the line without moving anybody', () => {
     const c = calm(fight('frigate')), ids = party(c, 'player', 3);
