@@ -140,7 +140,7 @@ describe('what the captain reads (#50)', () => {
     expect(prompt().primary.text).toBe('Rook is badly hurt (20 health) → tap Quarters to heal them, +3/s. That leaves Cannons undefended.'); expect(prompt().secondary).toMatch(/^⚠ Brine is fighting/);
     put(vesper, CANNONS); expect(prompt().primary.text).not.toMatch(/undefended/); c.paused = false; expect(prompt().primary.text).toMatch(/^⚠ Brine is fighting/);
     // An answer to a tap, and choosing a room to board, are not talked over.
-    c.paused = true; tapRoom(c, ui, 'enemy', CANNONS, features); expect(prompt().primary.text).toMatch(/^⚠ Brine/); ui.feedback = null; ui.mode = 'board'; expect(prompt().primary.text).toMatch(/^⚠ Brine/);
+    c.paused = true; tapRoom(c, ui, 'enemy', CANNONS, features); expect(prompt().primary.text).toMatch(/^Rook must Board first/); expect(prompt().secondary).toMatch(/^⚠ Brine/); ui.feedback = null; ui.mode = 'board'; expect(prompt().primary.text).toMatch(/^⚠ Brine/);
   });
   it('does not send them to a room that cannot heal, and leaves the alert in front', () => {
     const { c, rook, quarters, brine, ui, prompt } = paused(20); put(rook, CANNONS); quarters.fire = .5; ui.selectedId = 'rook'; ui.mode = 'move';
