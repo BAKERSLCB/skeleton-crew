@@ -184,9 +184,9 @@ describe('who is at the wheel', () => {
     setHelm(c, 'evade');
     expect(dodge()).toBeCloseTo(.2);
     for (const id of planOf(c.player).stations.sails) c.player.rooms[id].health = 0;
-    expect(dodge()).toBeCloseTo(.03);
+    expect(dodge()).toBe(0);
     who(c, 'kit').health = 0;
-    expect(dodge()).toBeCloseTo(.015);
+    expect(dodge()).toBe(0);
     expect(systemOutput(c, c.player, 'sails').problems.map(p => p.kind)).toContain('unmanned');
   });
 });
@@ -210,7 +210,7 @@ describe('what drives her', () => {
     expect(c.helm).toMatchObject({ gap, trend: 0 });
   });
   it('tells sails that need retaking from sails that need mending', () => {
-    const c = calm(fight()), { stations } = planOf(c.player), [first, ...rest] = stations.sails;
+    const c = calm(fight('galleon')), { stations, rows } = planOf(c.player), [first, ...rest] = stations.sails.filter(id => rows[0].includes(id));
     sails(c, 'player', 3);
     for (const id of stations.sails) c.boarding.capture.player[id].captured = true;
     expect(helmStatus(c, 'player')!.problems).toEqual([{ kind: 'sails-captured', text: 'The sails are captured' }]);
@@ -280,7 +280,7 @@ describe('lines and range', () => {
     expect(cutLine(c, 'player')).toEqual({ ok: true });
     // Our own cut calls her off, so no hook goes back over while we pull away.
     expect(who(c, 'nell')).toMatchObject({ transit: null, destination: postOf(who(c, 'nell')) });
-    expect(c.boarding.hooks.player).toEqual({ active: null, queue: [], cooldown: BOARDING.cooldown });
+    expect(c.boarding.hooks.player).toEqual({ active: null, queue: [], cooldown: BOARDING.cooldown, lost: 'cut' });
     step(c, .1);
     expect(c.helm!.gap).toBeGreaterThan(gap);
     expect(cutLine(c, 'player')).toEqual({ ok: false, reason: 'No line to cut' });
@@ -295,7 +295,7 @@ describe('lines and range', () => {
     const c = hooked('attachment');
     expect(cutLine(c, 'enemy').ok).toBe(true);
     expect(who(c, 'nell').transit).toMatchObject({ phase: 'queued' });
-    expect(c.boarding.hooks.player).toEqual({ active: null, queue: ['nell'], cooldown: BOARDING.cooldown });
+    expect(c.boarding.hooks.player).toEqual({ active: null, queue: ['nell'], cooldown: BOARDING.cooldown, lost: 'cut' });
     until(c, () => who(c, 'nell').shipId === 'enemy', 20);
   });
   it('brings people home before a boarder who is only waiting for range', () => {
@@ -308,7 +308,7 @@ describe('lines and range', () => {
     until(c, () => vesper.transit?.phase === 'staging' && !vesper.travel);
     queueRetreat(c, 'nell');
     run(c, 15);
-    expect(c.boarding.hooks.player).toMatchObject({ active: 'nell', queue: ['vesper'] });
+    expect(c.boarding.hooks.player.queue).toEqual(['vesper', 'nell']);
     const raw = snapshotBattle(c)!, loaded = restoreBattle(raw);
     expect(loaded.status === 'ok' && JSON.parse(snapshotBattle(loaded.combat)!)).toEqual(JSON.parse(raw));
     c.helm!.gap = BOARD_RANGE - 10;
@@ -504,7 +504,7 @@ describe('the Black Fin at her own helm', () => {
 describe('checkpoints and the voyage', () => {
   const saved = () => { const c = fight('galleon'); setHelm(c, 'close'); run(c, 6); return JSON.parse(snapshotBattle(c)!); };
   it.each<[string, (v: any) => void]>([
-    ['no helm', v => { delete v.helm; }], ['the version before the helm', v => { v.version = 1; }],
+    ['no helm', v => { delete v.helm; }], ['an older version', v => { v.version = 2; }],
     ['a gap beyond escape', v => { v.helm.gap = 4000; }], ['a gap inside the hull', v => { v.helm.gap = 0; }], ['an impossible speed', v => { v.helm.trend = 1e4; }],
     ['an unknown order', v => { v.helm.orders.player = 'ram'; }], ['a stranger at the wheel', v => { v.helm.wheel.player = 'enemy-0'; }],
     ['an order given to nobody', v => { v.helm.wheel.player = null; }], ['a battle already over', v => { v.helm.escaped = 'player'; }],
@@ -519,7 +519,8 @@ describe('checkpoints and the voyage', () => {
   });
   const hook = (v: any, transit: object) => {
     v.player.crew[2].transit = { originShip: 'player', originRoom: 6, destinationShip: 'enemy', destinationRoom: 0, phase: 'crossing', remaining: 1, retreat: false, ...transit };
-    v.boarding.hooks.player = { active: v.player.crew[2].id, queue: [], cooldown: 0 };
+    const { id } = v.player.crew[2], waits = v.player.crew[2].transit.phase !== 'crossing';
+    v.boarding.hooks.player = { active: null, queue: waits ? [id] : [], cooldown: 0, line: { by: id, age: 1, next: 0 } };
   };
   it('keeps its own key', () => { expect(BATTLE_KEY).toBe('skeleton-crew.fleet-battle'); });
   it('gives the voyage no helm, no gap and no way to escape', () => {

@@ -7,9 +7,11 @@ import { BOARDING, engaged, type ShipId } from '../boarding';
 import { stationWorker, type Combat, type Pirate } from '../combat';
 import { taskOf, type Task } from '../duty';
 import { station } from '../explore/crew';
+import { oarPoints } from '../explore/oars';
 import { LADDER_X as hatch, level, W, type Vessel } from '../explore/ships';
 import { STEP_SECONDS, tripOf } from '../movement';
-import { planOf } from '../plans';
+import { rowersAt } from '../oars';
+import { kindAt, planOf } from '../plans';
 
 export type Action = 'idle' | 'walk' | 'climb' | 'work' | 'fight' | 'down' | 'cross';
 export interface Pose {
@@ -26,6 +28,7 @@ const LANES = [158, 236, 312, 388, 118, 274, 350, 196, 420];
 const SLIDE = 420;
 /** Boarders come over the bow and land just inside it. */
 const LANDING = 370;
+const BENCH = Math.round(oarPoints()[1].stand.x);
 const TENDED: ReadonlySet<string> = new Set(['ward', 'pumps', 'sails']);
 
 /** Keeps one standing place per person, so nobody shuffles when somebody else arrives. */
@@ -35,6 +38,8 @@ export class Places {
   constructor(private vessels: Record<ShipId, Vessel>) {}
   private key = (ship: ShipId, p: Pirate) => ship + ':' + p.id;
   private tool(ship: ShipId, space: number) { return station(this.vessels[ship].rooms[space]); }
+  /** The second seat at a bank of oars belongs to the second rower. */
+  private second(c: Combat, ship: ShipId, space: number) { return kindAt(c[ship], space) === 'oars' ? { who: rowersAt(c, ship, space)[1], x: BENCH } : null; }
 
   /** Settles who stands where, then moves a relief over to the tool at walking pace. */
   update(c: Combat, dt: number) {
@@ -50,14 +55,16 @@ export class Places {
         const old = (p: Pirate) => { const s = this.spots.get(this.key(ship, p)); return s?.space === space ? s : undefined; };
         // The tool belongs to whoever works it. An invader stands off to one side.
         const holder = worker ?? here.find(p => old(p)?.x === tool && p.health > 0 && !leaving.includes(p)) ?? here.find(p => p.faction === ship && p.health > 0 && !leaving.includes(p));
-        const taken = new Set<number>(holder ? [tool] : []);
+        const second = this.second(c, ship, space), mate = second?.who && second.who !== holder ? second.who : null;
+        const taken = new Set<number>(holder ? [tool] : []); if (mate) taken.add(second!.x);
         const free = () => LANES.find(x => [...taken].every(t => Math.abs(t - x) > 44)) ?? LANES.find(x => !taken.has(x)) ?? 158;
-        for (const p of here) if (p !== holder) { const spot = old(p); if (spot && !taken.has(spot.x)) taken.add(spot.x); }
-        const kept = new Set<number>(holder ? [tool] : []);
+        for (const p of here) if (p !== holder && p !== mate) { const spot = old(p); if (spot && !taken.has(spot.x)) taken.add(spot.x); }
+        const kept = new Set<number>(taken.size && holder ? [tool] : []); if (mate) kept.add(second!.x);
         for (const p of here) {
           const key = this.key(ship, p), spot = old(p); seen.add(key);
           let x = tool;
           if (leaving.includes(p)) x = LANDING - 52 * (leaving.indexOf(p) % 6);
+          else if (p === mate) x = second!.x;
           else if (p !== holder) { x = spot && !kept.has(spot.x) ? spot.x : free(); taken.add(x); kept.add(x); }
           this.spots.set(key, { space, x });
           if (p.travel > 0) continue;
@@ -72,9 +79,10 @@ export class Places {
   /** Where this person is standing. `space` asks about a room they are about to leave. */
   spot(ship: ShipId, p: Pirate, space = p.destination): { x: number; sliding: -1 | 0 | 1; tool: boolean } {
     const x = this.goal(ship, p), at = this.stood.get(p.id);
-    if (at?.space === space && at.ship === ship) return { x: at.x, sliding: Math.sign(x - at.x) as -1 | 0 | 1, tool: x === this.tool(ship, p.destination)[0] };
-    return { x, sliding: 0, tool: x === this.tool(ship, p.destination)[0] };
+    if (at?.space === space && at.ship === ship) return { x: at.x, sliding: Math.sign(x - at.x) as -1 | 0 | 1, tool: this.seated(ship, p, x) };
+    return { x, sliding: 0, tool: this.seated(ship, p, x) };
   }
+  private seated(ship: ShipId, p: Pirate, x: number) { return x === this.tool(ship, p.destination)[0] || (x === BENCH && this.vessels[ship].rooms[p.destination].kind === 'oars'); }
   /** The place kept for them at the end of the walk. */
   goal(ship: ShipId, p: Pirate) { return this.spots.get(this.key(ship, p))?.x ?? this.tool(ship, p.destination)[0]; }
   arrive(ship: ShipId, p: Pirate, x: number) { this.stood.set(p.id, { ship, space: p.room, x }); }

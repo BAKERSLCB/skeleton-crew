@@ -41,7 +41,7 @@
       <div id="notice" role="status" hidden></div>
       <p id="spoken" role="status" class="unseen"></p>
       <div id="result" hidden>
-        <h2></h2><div><button id="again" class="primary">Play again</button><button id="swap">Change ship</button></div>
+        <h2></h2><p id="ashore" hidden></p><div><button id="onward" class="primary" hidden>Into harbour</button><button id="again" class="primary">Play again</button><button id="swap">Change ship</button></div>
       </div>
     </section>
     <footer>
@@ -64,6 +64,26 @@
         <button id="aim"></button>
       </nav>
     </footer>
+    <section id="port" aria-labelledby="port-name" hidden>
+      <div id="port-head">
+        <button id="port-menu" aria-label="Change ship"></button>
+        <div><h1 id="port-name" tabindex="-1"></h1><small id="port-leg"></small></div>
+        <div id="port-route" aria-hidden="true"></div>
+        <span id="port-gold" class="coin" role="img"><b></b></span>
+        <button id="port-log" aria-label="Captain’s log"></button>
+      </div>
+      <div id="berth"><canvas id="mooring" role="img" aria-label="Your ship at anchor"></canvas></div>
+      <div id="port-hull"><small></small><span class="health"><i></i></span></div>
+      <div id="port-offers"></div>
+      <div id="port-foot">
+        <button id="port-next"></button>
+        <button id="port-crew"><span></span><span>Crew<small></small></span></button>
+        <button id="port-fit">Fittings</button>
+        <button id="port-sail" class="primary">Set sail</button>
+        <button id="port-new" class="primary" hidden>New voyage</button>
+      </div>
+      <p id="port-said" role="status" hidden></p>
+    </section>
   </main>
   <dialog aria-labelledby="heading"></dialog>
   <p hidden id="instructions">Tap a ship to zoom in. Drag to pan, pinch to zoom and use Sea to see both ships. Tap a pirate, then a space, to send them there. Aim chooses what your guns fire at.</p>

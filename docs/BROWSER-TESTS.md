@@ -64,7 +64,7 @@ GitHub Actions attaches the same folder to the run as `browser-failures-<engine>
 
 ## In GitHub Actions
 
-`.github/workflows/browser.yml` builds, plays the voyage and then runs `scripts/horizon-browser.mjs` and `scripts/fleet-browser.mjs` against the landscape duel and the fleet battle in `work/ink-preview`. Pull requests call it with Chromium and WebKit. The Pages deployment calls it with Chromium and publishes only if it passes.
+`.github/workflows/browser.yml` builds, plays the voyage and then runs `scripts/horizon-browser.mjs`, `scripts/fleet-browser.mjs` and `scripts/cruise-browser.mjs` against the landscape duel, the fleet battle and the fleet voyage in `work/ink-preview`. Pull requests call it with Chromium and WebKit. The Pages deployment calls it with Chromium and publishes only if it passes.
 
 WebKit is not blocking yet, because the voyage script has only been proven in Chromium. Once it has passed there a few times, delete `continue-on-error` from the workflow.
 

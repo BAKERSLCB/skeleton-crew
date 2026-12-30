@@ -3,6 +3,7 @@ import { restoreBattle, snapshotBattle } from '../battle-save';
 import { stationWorker, step, type Combat } from '../combat';
 import { taskOf } from '../duty';
 import { createFleetCombat, makeFleetShip } from '../fleet-battle';
+import { partLine } from '../parties';
 import { HULL_IDS, planOf, type HullId } from '../plans';
 import { applyOrder, previewOrder, workersAt, type Order } from './orders';
 import { crewList, crewRow, enemiesIn, everyoneIn, everyoneOn, toggle } from './roster';
@@ -170,15 +171,15 @@ describe('single rules', () => {
   it('queues a party once each, and can call it off', () => {
     const c = calm(fight('brigantine')), party = ['nell', 'rook', 'nell'], order: Order = { kind: 'board', space: 6 };
     const plan = previewOrder(c, party, order);
-    expect(plan.people.map(o => o.note)).toEqual(['Nell goes to the rail to board enemy Armoury.', 'Rook will board enemy Armoury after 1 other.']);
-    expect(plan.warnings).toEqual(['Leaves nobody at Harpoon', 'Leaves nobody at Cannons', 'The hook takes one at a time, with 12s between them']);
+    expect(plan.people.map(o => o.note)).toEqual(['Nell goes to the rail to board enemy Armoury.', 'Rook goes to the rail to board enemy Armoury, along with 1 other.']);
+    expect(plan.warnings).toEqual(['Leaves nobody at Harpoon', 'Leaves nobody at Cannons']);
     applyOrder(c, party, order);
     run(c, .5);
     const events = c.events.length;
     expect(applyOrder(c, party, order).map(o => o.note)).toEqual(['Nell already has orders to board enemy Armoury.', 'Rook already has orders to board enemy Armoury.']);
-    expect([c.boarding.hooks.player.active, c.boarding.hooks.player.queue, c.events.length]).toEqual(['nell', ['rook'], events]);
-    expect(applyOrder(c, ['rook'], { kind: 'move', space: who(c, 'rook').room })[0].note).toBe('Rook calls off the boarding and stays in Cannons.');
-    expect(c.boarding.hooks.player.queue).toEqual([]);
+    expect([c.boarding.hooks.player.queue, c.events.length]).toEqual([['nell', 'rook'], events]);
+    expect(applyOrder(c, ['rook'], { kind: 'move', space: who(c, 'rook').room })[0].note).toMatch(/^Rook calls off the boarding and goes to Cannons \(/);
+    expect(c.boarding.hooks.player.queue).toEqual(['nell']);
     // Retreat does the same for whoever has not crossed yet. Nell is halfway out of the room and turns round.
     expect(applyOrder(c, ['nell', 'rook'], { kind: 'retreat' }).map(o => [o.ok, o.note])).toEqual([
       [true, expect.stringMatching(/^Nell calls off the boarding and (turns back to|stays in) Harpoon/)], [false, 'Rook is already aboard your ship.']]);
@@ -189,7 +190,6 @@ describe('single rules', () => {
     applyOrder(c, ['rook', 'kit'], { kind: 'board', space: 6 });
     expect(applyOrder(c, ['nell', 'kit'], to).map(o => o.note)).toEqual([expect.stringMatching(/^Nell goes to Helm/),
       'Kit keeps their orders to board enemy Armoury: Nell is on the way to the wheel, and only one can hold it. Use Call off to stop the boarding.']);
-    run(c, 6);
     const plan = previewOrder(c, ['kit'], { kind: 'retreat' });
     expect(plan.people).toMatchObject([{ ok: true, note: 'Kit calls off the boarding and stays in Helm, taking the wheel from Nell, who is then free for other work.' }]);
     expect(plan.warnings).toEqual(['Helm: only Kit will have the wheel, and Nell will be spare there']);
@@ -212,10 +212,14 @@ describe('single rules', () => {
     expect(applyOrder(c, ['kit'], to)[0]).toMatchObject({ ok: true, note: expect.stringMatching(/^Kit is already on the way to Helm \(/) });
     // During the cooldown a boarder keeps the old target, and is told so.
     for (const p of c.enemy.crew) p.health = 0;
-    applyOrder(c, ['nell', 'vesper'], { kind: 'board', space: 3 });
-    while (who(c, 'nell').shipId !== 'enemy') step(c, .1);
+    applyOrder(c, ['nell'], { kind: 'board', space: 3 });
+    while (!(who(c, 'nell').transit?.phase === 'crossing' && who(c, 'nell').transit!.remaining < 1)) step(c, .1);
+    applyOrder(c, ['vesper'], { kind: 'board', space: 3 });
+    partLine(c, 'player', 'enemy');
     expect(applyOrder(c, ['vesper'], { kind: 'board', space: 4 })[0].note).toMatch(/^Vesper keeps their orders to board enemy [\w ]+: the target can change when the hook is ready, in 12s\.$/);
     expect(who(c, 'vesper').transit?.destinationRoom).toBe(3);
+    expect(previewOrder(c, ['rook'], { kind: 'board', space: 4 }).people[0].note).toBe('Rook cannot set off: the hook is ready in 12s.');
+    run(c, 1.5);
     applyOrder(c, ['nell'], { kind: 'retreat' });
     expect(applyOrder(c, ['nell'], { kind: 'recall' })[0].note).toBe('Nell is still coming home.');
   });

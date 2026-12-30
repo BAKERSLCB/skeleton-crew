@@ -4,13 +4,16 @@
  * simulation, the readouts and the drawing all ask here.
  */
 import { engaged, stationary } from './boarding';
-import { healingRate, stationWorker, type Combat, type Pirate } from './combat';
+import { mendable, mendLimit } from './canvas';
+import { healingRate, stationHands, stationWorker, type Combat, type Pirate } from './combat';
 import { UPKEEP } from './enemy-crew';
-import { hasSystem } from './plans';
+import { hasSystem, kindAt } from './plans';
 
 export type Task = 'fire' | 'breach' | 'bail' | 'repair' | 'work' | 'heal' | 'idle';
-/** Below `broken` the machinery needs mending before anyone can use it. */
-export const DUTY = { broken: 50, puddle: UPKEEP.puddle } as const;
+/** Below `broken` the machinery needs mending before anyone can use it. A rowing bank has `seats` places (#77), any other station one. */
+export const DUTY = { broken: 50, seats: 2,
+  // Read when asked for: the enemy's decisions import this module as well.
+  get puddle() { return UPKEEP.puddle; } } as const;
 
 /** Null while they cannot work: walking, crossing, fighting, down or on the other ship. */
 export function taskOf(c: Combat, p: Pirate, fighting?: Set<Pirate>): Task | null {
@@ -20,10 +23,12 @@ export function taskOf(c: Combat, p: Pirate, fighting?: Set<Pirate>): Task | nul
   if (r.breach > 0) return 'breach';
   if (r.water > DUTY.puddle && !hasSystem(ship, 'pumps')) return 'bail';
   // A raider told to mend a station finishes the job before anyone works it again, so the job can end.
-  const mending = p.faction === 'enemy' && p.job?.kind === 'repair' && p.job.room === p.room && r.health < UPKEEP.mended;
-  if (r.health < DUTY.broken || mending) return 'repair';
-  if (stationWorker(c, p.shipId, p.room) === p) return 'work';
-  if (r.health < 100) return 'repair';
+  const mending = p.faction === 'enemy' && p.job?.kind === 'repair' && p.job.room === p.room && r.health < Math.min(UPKEEP.mended, mendLimit(ship, p.room));
+  // Standing by whole canvas does nothing for it, so whoever is at the rigging sews before they stand by (#74).
+  const sewing = kindAt(ship, p.room) === 'rigging' && mendable(ship, p.room);
+  if (r.health < DUTY.broken || mending || sewing) return 'repair';
+  if (kindAt(ship, p.room) === 'oars' ? stationHands(c, p.shipId, p.room).slice(0, DUTY.seats).includes(p) : stationWorker(c, p.shipId, p.room) === p) return 'work';
+  if (mendable(ship, p.room)) return 'repair';
   return healingRate(c, p, fighting) > 0 ? 'heal' : 'idle';
 }
 /** Whoever is really working this station now. Someone standing at it with a fire to fight does not count. */
