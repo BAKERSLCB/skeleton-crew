@@ -157,6 +157,13 @@ describe('mutiny events', () => {
     const late = onChart(); miserable(late, ['rook']); late.fogFront = MUTINY.restFogLimit; const e3 = checkMutiny(late)!;
     expect(resolveMutiny(late, e3.id, 'rest')).toEqual({ ok: false, reason: 'The ghost armada is too close to rest' });
 
+    // After a first contact the gap is one depth: resting would close it for good (#20).
+    const caught = onChart(); miserable(caught, ['rook']); caught.fogContacts = 1;
+    caught.fogFront = caught.chart.nodes.find(n => n.id === caught.currentNode)!.depth - 1;
+    const e4 = checkMutiny(caught)!, front = caught.fogFront;
+    expect(resolveMutiny(caught, e4.id, 'rest')).toEqual({ ok: false, reason: 'The ghost armada is too close to rest' });
+    expect(caught.fogFront).toBe(front); expect(resolveMutiny(caught, e4.id, 'stand-firm').ok).toBe(true);
+
     const firm = onChart(); miserable(firm, ['rook']); const e2 = checkMutiny(firm)!, before = firm.player.crew[0].morale;
     expect(resolveMutiny(firm, e2.id, 'stand-firm')).toMatchObject({ ok: true, success: false });
     expect(firm.player.crew[0].morale).toBe(before - MUTINY.firmMorale);

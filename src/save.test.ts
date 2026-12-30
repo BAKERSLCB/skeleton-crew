@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCombat, seeded, step, type Combat } from './combat';
 import { BOSS, nodeAt, passages } from './chart';
-import { commitJump, completeVisit, createRun, encounters, initializePort, visitSeed } from './run';
+import { commitJump, completeVisit, createRun, encounters, initializePort, previewJump, visitSeed } from './run';
 import { routeRoomOrder, type FeatureAdapters, type RunState } from './contracts';
 import { finalizeBoarding, moveCrewById, queueBoard, queueRetreat, stepBoarding } from './boarding';
 import { createPortStock, isPortStock, purchase, quotePurchase } from './port';
@@ -216,6 +216,31 @@ describe('versioned voyage checkpoint (#21)', () => {
       const run = hydrateRun((result as { data: SaveData }).data);
       expect(run.journal.at(-1)).toBe('<img src=x onerror=alert(1)>'); expect(run.player.crew[0].name).toBe('<b>Rook</b>');
     });
+  });
+
+  // Until #20 the fog stayed at or past the ship after a first contact, so every next jump was the fatal second one.
+  it.each(['map', 'battle'] as const)('a voyage caught by the fog under the old rule loads from the %s and can still be won', at => {
+    const run = createRun(2), hop = () => passages(run.chart, run.currentNode).find(e => previewJump(run, e.to).ok && !(previewJump(run, e.to) as { damage: number }).damage)!.to;
+    const settle = (r: RunState) => {
+      const kind = nodeAt(r.chart, r.currentNode)!.kind, id = r.activeVisit!.id;
+      if (kind === 'encounter') return completeVisit(r, id, { kind: 'encounter', choice: 0 });
+      if (kind === 'port') return completeVisit(r, id, { kind: 'port' });
+      const c = battleFor(r); c.result = 'win'; return completeVisit(r, id, { kind: 'battle', combat: c });
+    };
+    sail(run, hop()); settle(run); sail(run, hop()); if (at === 'map') settle(run);
+    // What the old build wrote after two treacherous passages: depth 2, front 2, one contact.
+    const old = { ...snapshotRun(run)!, fogFront: 2, fogContacts: 1 }; delete old.memory; delete old.mutiny;
+    const loaded = parseSave(JSON.stringify(old)); if (loaded.status !== 'ok') throw new Error(JSON.stringify(loaded));
+    const restored = hydrateRun(loaded.data); expect(restored.fogFront).toBe(1); expect(restored.fogContacts).toBe(1);
+    if (at === 'battle') settle(restored);
+    while (!restored.terminalOutcome) {
+      const next = passages(restored.chart, restored.currentNode).find(e => e.jumpCost === 1)!;
+      expect(previewJump(restored, next.to)).toMatchObject({ damage: 0, fatal: false, separation: 1 });
+      sail(restored, next.to); settle(restored);
+    }
+    expect(restored.terminalOutcome).toBe('win');
+    // A voyage the fog has not caught keeps its front exactly.
+    expect(hydrateRun({ ...loaded.data, fogContacts: 0 }).fogFront).toBe(2);
   });
 
   describe('storage failures leave the game playable', () => {

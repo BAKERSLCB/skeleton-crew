@@ -302,18 +302,23 @@ async function victory(v, url) {
   await v.ended(/last word/, /Pale Sovereign is gone/, 65);
   await v.restart(7);
 }
-/** Seed 2: two treacherous passages, one survivable fog contact, then the warned and fatal second. */
+/** Seed 2: two treacherous passages, one fog contact and the escape from it, then a warned and fatal second. */
 async function fogDefeat(v, url) {
+  const marked = (node, label) => v.says(`[data-node="${node}"] small`, label, true);
   await v.open(url); await v.newVoyage(2);
-  await v.sail('sea-1-2', /Treacherous passage · Fog \+2 → front 0/); await v.answer(1, 20);
+  await v.sail('sea-1-2', /Treacherous passage · Fog \+2 → front 0, separation 1 · No hull damage$/); await v.answer(1, 20);
   await v.says('.status-strip', /WAYWARD 162\/180/);
-  await v.sail('sea-2-2', /Treacherous.*−30 hull$/); await v.opening(); await v.says('#player-hull', /^132\/180$/);
+  await marked('sea-2-2', '⚠ −30 HULL');
+  await v.sail('sea-2-2', /Treacherous.*−30 hull, then you slip clear → front 1, separation 1$/); await v.opening(); await v.says('#player-hull', /^132\/180$/);
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
   await v.resume(); await v.win(35);
-  await v.says('.status-strip', /CAUGHT: next jump fatal/);
+  await v.says('.status-strip', /Front 1 · Separation 1 · Next contact is fatal/);
   await v.reload();
-  await v.purse(); await v.says('.status-strip', /CAUGHT: next jump fatal/); await v.snap('caught');
-  await v.sail('sea-3-1', /FATAL: ghost armada defeat/);
+  await v.purse(); await v.says('.status-strip', /Separation 1 · Next contact is fatal/); await v.snap('caught');
+  await marked('sea-3-0', 'SAFE'); await marked('sea-3-1', '✖ FATAL'); await marked('sea-2-1', 'NO ROUTE'); await marked('sea-4-1', 'FARTHER ON');
+  await v.sail('sea-3-0', /^Widow’s Passage.*Normal passage · Fog \+1 → front 2, separation 1 · No hull damage$/); await v.answer(0, -20);
+  await v.says('.status-strip', /Front 2 · Separation 1/);
+  await v.sail('sea-4-1', /Treacherous.*front 4, separation 0 · −30 hull · FATAL: second contact$/);
   await v.ended(/keeps.*her secrets/, /Overtaken by the ghost armada/, 0);
   await v.restart(8);
 }
