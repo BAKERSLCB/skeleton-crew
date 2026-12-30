@@ -12,12 +12,13 @@ const CRUISE = 'skeleton-crew.fleet-cruise', LEG = 'skeleton-crew.fleet-cruise-b
 /** Every button outside a scrolling list is on the screen, big enough and not covered. */
 const onScreen = async page => assert.deepEqual(await page.evaluate(() => {
   const host = document.querySelector('dialog[open]') ?? document.querySelector('#port:not([hidden])');
-  return [...host.querySelectorAll('button')].filter(b => {
+  const hit = b => { const r = b.getBoundingClientRect(), top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return b.contains(top) ? '' : top?.id || top?.tagName || 'nothing'; };
+  return [...host.querySelectorAll('button,#port-hull')].filter(b => {
     const r = b.getBoundingClientRect();
     if (!r.width) return false;
-    if (r.width < 43.98 || r.height < 43.98 || r.left < -.1 || r.right > innerWidth + .1) return true;
-    return !b.closest('dialog,#port-offers') && (r.top < -.1 || r.bottom > innerHeight + .1 || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)));
-  }).map(b => b.id || b.textContent);
+    if (b.id !== 'port-hull' && (r.width < 43.98 || r.height < 43.98) || r.left < -.1 || r.right > innerWidth + .1) return true;
+    return !b.closest('dialog,#port-offers') && (r.top < -.1 || r.bottom > innerHeight + .1 || hit(b));
+  }).map(b => { const r = b.getBoundingClientRect(); return `${b.id || b.textContent} ${[r.x, r.y, r.width, r.height].map(Math.round)} under ${hit(b) || 'nothing'}`; });
 }), [], JSON.stringify(page.viewportSize()));
 
 async function play(browser, name, hull, ending) {
@@ -34,14 +35,18 @@ async function play(browser, name, hull, ending) {
   const reload = async () => { await page.reload(); await page.waitForSelector('#fleet svg', { state: 'attached' }); await settled(); };
   /** Leaves one ship a splinter from sinking and the other ready to fire, then lets the guns finish it. */
   const decide = async win => {
-    await page.evaluate(([key, win]) => {
-      dispatchEvent(new Event('pagehide'));
-      const s = JSON.parse(localStorage.getItem(key)), [safe, doomed] = win ? [s.player, s.enemy] : [s.enemy, s.player];
-      doomed.hull = .5; safe.hull = safe.maxHull; for (const g of safe.guns) g.charge = .97;
-      localStorage.setItem(key, JSON.stringify(s)); Storage.prototype.setItem = () => {};
-    }, [LEG, win]);
-    await reload(); await tap('#pause');
-    await page.waitForSelector('#result:not([hidden])', { timeout: 40000 });
+    // About one ready broadside in six misses, and a crew may take minutes over the next. So they are readied again.
+    for (let i = 0; i < 6; i++) {
+      if (i && await page.isVisible('#result')) return;
+      await page.evaluate(([key, win]) => {
+        dispatchEvent(new Event('pagehide'));
+        const s = JSON.parse(localStorage.getItem(key)), [safe, doomed] = win ? [s.player, s.enemy] : [s.enemy, s.player];
+        doomed.hull = .5; safe.hull = safe.maxHull; for (const g of safe.guns) g.charge = .97;
+        localStorage.setItem(key, JSON.stringify(s)); Storage.prototype.setItem = () => {};
+      }, [LEG, win]);
+      await reload(); await tap('#pause');
+      if (await page.waitForSelector('#result:not([hidden])', { timeout: i < 5 ? 8000 : 40000 }).then(() => true, e => { if (i === 5) throw e; })) return;
+    }
   };
 
   await page.goto(url.href); await page.waitForSelector('#offer-cruise[aria-pressed="true"]'); await check(); await snap('menu');
@@ -103,7 +108,7 @@ const slips = {
     await t.open(); await t.tap('#offer-fight'); await t.tap('[data-ship="galleon"]'); await t.run(500); await t.tap('#pause');
     const single = await t.saved(FIGHT); assert(single.elapsed > 0);
     await t.sail(); const before = await t.saved(CRUISE); await t.run(900); await t.tap('#help'); await t.tap('#reset'); assert.match(await t.text('dialog'), /voyage/i); await t.check();
-    await t.tap('#done'); assert(!await t.page.isVisible('dialog')); await t.tap('#help'); await t.tap('#reset'); await t.page.waitForTimeout(450); await t.tap('#confirm');
+    await t.tap('#done'); assert(!await t.page.isVisible('dialog')); await t.tap('#help'); await t.tap('#reset'); await t.page.waitForTimeout(650); await t.tap('#confirm');
     const fight = await t.saved(LEG); assert.equal(fight.elapsed, 0); assert.equal(fight.battleId, before.battle.id); assert.equal(fight.player.crew.length, 4);
     assert.deepEqual(await t.saved(CRUISE), before); assert.deepEqual(await t.saved(FIGHT), single);
     await t.reload(); assert.equal(await t.text('#name'), 'Wayward'); assert.equal(await t.page.evaluate(() => localStorage.getItem('skeleton-crew.fleet-mode')), 'cruise');
@@ -123,13 +128,13 @@ const slips = {
       for (const ship of ['sloop', 'frigate', 'galleon']) {
         await t.tap('#port-menu'); await t.twice(`[data-ship="${ship}"]`); assert.deepEqual(await t.saved(CRUISE), before, 'A double tap ended the voyage');
         if (!await t.page.isVisible('dialog')) { await t.tap('#port-menu'); await t.tap(`[data-ship="${ship}"]`); }
-        await t.check(); assert.match(await t.text('dialog'), /fight 5 of 6/); await t.page.waitForTimeout(450); await t.tap('#stay'); assert(await t.page.isVisible('#port'));
+        await t.check(); assert.match(await t.text('dialog'), /fight 5 of 6/); await t.page.waitForTimeout(650); await t.tap('#stay'); assert(await t.page.isVisible('#port'));
       }
     }
-    await t.tap('#port-menu'); await t.tap('#anew'); await t.page.waitForTimeout(450); await t.tap('#stay'); assert.deepEqual(await t.saved(CRUISE), before);
-    await t.tap('#port-menu'); await t.tap('#offer-fight'); await t.tap('[data-ship="frigate"]'); await t.run(500); await t.tap('#fleet'); await t.tap('[data-ship="sloop"]'); await t.check(); await t.page.waitForTimeout(450); await t.tap('#stay');
-    assert.equal((await t.saved(FIGHT)).player.hullClass, 'frigate'); await t.tap('#fleet'); await t.tap('[data-ship="sloop"]'); await t.page.waitForTimeout(450); await t.tap('dialog [data-sure]'); assert.equal((await t.saved(FIGHT)).player.hullClass, 'sloop');
-    await t.tap('#fleet'); await t.tap('#offer-cruise'); await t.tap('#anew'); await t.page.waitForTimeout(450); await t.tap('dialog [data-sure]'); assert.equal((await t.saved(CRUISE)).leg, 1); assert.equal((await t.saved(CRUISE)).hull, 'brigantine');
+    await t.tap('#port-menu'); await t.tap('#anew'); await t.page.waitForTimeout(650); await t.tap('#stay'); assert.deepEqual(await t.saved(CRUISE), before);
+    await t.tap('#port-menu'); await t.tap('#offer-fight'); await t.tap('[data-ship="frigate"]'); await t.run(500); await t.tap('#fleet'); await t.tap('[data-ship="sloop"]'); await t.check(); await t.page.waitForTimeout(650); await t.tap('#stay');
+    assert.equal((await t.saved(FIGHT)).player.hullClass, 'frigate'); await t.tap('#fleet'); await t.tap('[data-ship="sloop"]'); await t.page.waitForTimeout(650); await t.tap('dialog [data-sure]'); assert.equal((await t.saved(FIGHT)).player.hullClass, 'sloop');
+    await t.tap('#fleet'); await t.tap('#offer-cruise'); await t.tap('#anew'); await t.page.waitForTimeout(650); await t.tap('dialog [data-sure]'); assert.equal((await t.saved(CRUISE)).leg, 1); assert.equal((await t.saved(CRUISE)).hull, 'brigantine');
   },
   'A double tap in harbour pays once': async t => {
     for (const [w, h] of [[667, 320], [568, 320]]) for (const nth of [0, 1, 3]) {
@@ -142,12 +147,47 @@ const slips = {
     // The second tap on a dialog that has closed is not for the row that lay behind it.
     for (const [w, h] of [[667, 320], [844, 390]]) {
       await t.later({ gold: 200, worn: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }); await t.size(w, h); const before = await t.saved(CRUISE);
-      await t.tap('#port-log'); await t.page.evaluate(() => { document.querySelector('#port-offers').scrollTop = 600; }); await t.page.waitForTimeout(450); await t.twice('#done'); assert.deepEqual(await t.saved(CRUISE), before, `Done at ${w} also bought something`);
+      await t.tap('#port-log'); await t.page.evaluate(() => { document.querySelector('#port-offers').scrollTop = 600; }); await t.page.waitForTimeout(650); await t.twice('#done'); assert.deepEqual(await t.saved(CRUISE), before, `Done at ${w} also bought something`);
     }
     for (const [w, h] of [[667, 320], [568, 320], [844, 390]]) {
       await t.later({ gold: 100 }); await t.size(w, h); await t.tap('#port-sail'); await t.decide(LEG, true, true); const before = await t.saved(CRUISE); assert.equal(before.leg, 6);
       await t.twice('#onward'); assert.deepEqual(await t.saved(CRUISE), before, `Into harbour at ${w} also bought something`);
     }
+  },
+  'A slow double tap or a third tap ends and pays for nothing': async t => {
+    const times = async (s, waits) => { const b = await t.page.locator(s).boundingBox(), x = b.x + b.width * .3, y = b.y + b.height / 2; await t.page.touchscreen.tap(x, y); for (const ms of waits) { await t.page.waitForTimeout(ms); await t.page.touchscreen.tap(x, y); } await t.settled(); };
+    for (const waits of [[430], [160, 190], [160, 190, 300]]) for (const [w, h] of [[568, 320], [667, 320]]) {
+      await t.open(); await t.page.evaluate(() => localStorage.clear()); await t.reload(); await t.size(w, h); if (!await t.page.isVisible('dialog')) await t.tap('#fleet'); await t.tap('#offer-fight'); await t.tap('[data-ship="frigate"]'); await t.run(400);
+      await t.tap('#fleet'); await t.page.waitForTimeout(650); await times('[data-ship="brigantine"]', waits); assert.equal((await t.saved(FIGHT)).player.hullClass, 'frigate', `${waits} ms at ${w} ended the fight`);
+      await t.later({ gold: 200, worn: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] }); await t.size(w, h); const before = await t.saved(CRUISE);
+      await t.tap('#port-log'); await t.page.evaluate(() => { document.querySelector('#port-offers').scrollTop = 600; }); await t.page.waitForTimeout(650); await times('#done', waits); assert.deepEqual(await t.saved(CRUISE), before, `${waits} ms at ${w} paid for a room`);
+    }
+  },
+  'A double tap in the crew list sends nobody away': async t => {
+    for (const [w, h] of [[568, 320], [667, 320]]) {
+      await t.open(); await t.page.evaluate(() => localStorage.clear()); await t.reload(); await t.size(w, h); await t.tap('#offer-fight'); await t.tap('[data-ship="brigantine"]'); await t.tap('#home'); await t.tap('#home'); await t.leave();
+      const posts = async () => (await t.saved(FIGHT)).player.crew.map(p => p.destination), before = await posts(), ids = (await t.saved(FIGHT)).player.crew.map(p => p.id);
+      for (const id of ids) { await t.tap('#crew'); await t.page.waitForTimeout(650); await t.twice(`[data-mate="${id}"]`); await t.leave(); assert.deepEqual(await posts(), before, `Two taps on ${id} at ${w} gave an order`); if (await t.page.isVisible('dialog')) await t.tap('#done'); await t.page.waitForTimeout(650); await t.tap('#clear'); }
+    }
+  },
+  'Pause answers right after Done': async t => {
+    for (const [w, h] of [[568, 320], [667, 320]]) {
+      await t.open(); await t.page.evaluate(() => localStorage.clear()); await t.reload(); await t.size(w, h); await t.tap('#offer-fight'); await t.tap('[data-ship="brigantine"]'); await t.page.waitForTimeout(650); await t.tap('#pause');
+      await t.tap('#power'); await t.page.waitForTimeout(650); await t.tap('#done'); await t.page.waitForTimeout(150); await t.tap('#pause'); const at = (await t.saved(FIGHT)).elapsed; await t.page.waitForTimeout(500); await t.leave(); assert.equal((await t.saved(FIGHT)).elapsed, at, `Pause was not heard at ${w}`);
+    }
+  },
+  'Without storage the ship menu still asks': async t => {
+    await t.later({ gold: 61 }); await t.tap('#port-sail'); await t.decide(LEG, true); await t.page.evaluate(() => { for (const f of ['getItem', 'setItem', 'removeItem']) Storage.prototype[f] = () => { throw new Error('blocked'); }; });
+    await t.tap('#fleet'); assert(await t.page.isVisible('#resume')); await t.tap('[data-ship="sloop"]'); assert.match(await t.text('dialog'), /ends it/); await t.page.waitForTimeout(650); await t.tap('#stay');
+    await t.tap('#fleet'); await t.tap('#resume'); assert(await t.page.isVisible('#port')); assert.equal(await t.text('#port-leg'), 'Fight 6 of 6');
+  },
+  'A voyage whose save is gone still comes home at the first tap': async t => {
+    await t.later({ gold: 100 }); await t.tap('#port-sail'); await t.decide(LEG, true); await t.page.evaluate(() => localStorage.clear()); await t.tap('#onward'); assert(await t.page.isVisible('#port')); assert.equal(await t.text('#port-leg'), 'Fight 6 of 6');
+  },
+  'Fitting by keyboard keeps its place': async t => {
+    await t.later({ gold: 200, hull: 'galleon' }); const row = await t.page.locator('.offer', { hasText: 'Harpoon' }).first().getAttribute('data-offer'), enter = async s => { await t.page.focus(s); await t.page.keyboard.press('Enter'); await t.settled(); };
+    await enter(`[data-offer="${row}"]`); await enter('[data-take]'); const chip = '[data-item="harpoon"][aria-pressed="false"]:not([disabled])', bay = await t.page.locator(chip).first().getAttribute('data-socket'); await enter(chip);
+    assert.equal(await t.page.evaluate(() => `${document.activeElement.dataset.socket} ${document.activeElement.dataset.item}`), `${bay} harpoon`); await enter('#done'); assert.equal(await t.page.evaluate(() => document.activeElement.dataset.offer ?? document.activeElement.outerHTML.slice(0, 200)), row);
   },
   'A keyboard stays where it was after paying, and never sets sail': async t => {
     await t.later({ gold: 70, hull: 'galleon', health: 1, worn: [2, 4] });
@@ -213,7 +253,7 @@ const slips = {
   'People who stand up to the captain are heard and answered once': async t => {
     const rise = async (w, h) => {
       await t.later({ hull: 'frigate' }); await t.put(CRUISE, { ...await t.saved(CRUISE), survivors: [0, 1].map(i => ({ id: `fin-4-${i}`, health: 70, water: false })) }); await t.reload(); await t.size(w, h);
-      for (const i of [0, 1]) { await t.tap(`[data-captive="5:fin:${i}"]`); await t.page.waitForTimeout(450); await t.tap('[data-choice="hold"]'); await t.page.waitForTimeout(450); }
+      for (const i of [0, 1]) { await t.tap(`[data-captive="5:fin:${i}"]`); await t.page.waitForTimeout(650); await t.tap('[data-choice="hold"]'); await t.page.waitForTimeout(650); }
       await t.tap('#port-sail'); await t.leave(); const s = await t.saved(LEG), held = s.player.crew.filter(p => p.captivity); assert.equal(held.length, 2);
       for (const p of held) { p.captivity.story.push({ kind: 'refused', leg: 5, at: 0, why: 'held' }); p.captivity.refusing = 'held'; }
       await t.put(LEG, s); await t.reload(); await t.tap('#enemy'); await t.run(700); await t.tap('#pause'); return held.map(p => p.name);
@@ -221,8 +261,8 @@ const slips = {
     for (const [w, h] of [[568, 320], [667, 320], [844, 390]]) {
       const [a, b] = await rise(w, h); assert.match(await t.text('#uneasy'), /want to be free.*They stop work next · \d+s/); assert.match(await t.text('#spoken'), new RegExp(`${a} and ${b}|${b} and ${a}`));
       const box = await t.page.locator('#uneasy').boundingBox(); assert(box.height >= 44 && box.x >= 0 && box.x + box.width <= w);
-      await t.tap('#crew'); await t.check(); assert.match(await t.text('#standing'), /want to be free/); await t.page.waitForTimeout(450); await t.tap('#standing button'); await t.check(); assert.match(await t.text('#grievances'), new RegExp(a)); if (process.env.CAPTURES) await t.page.screenshot({ path: `${process.env.CAPTURES}/demands-${w}.png` });
-      assert.equal(await t.page.locator('#answers button').first().getAttribute('data-answer'), 'freed'); await t.page.waitForTimeout(450); await t.tap('[data-answer="freed"]'); assert(!await t.page.isVisible('dialog')); assert(!await t.page.isVisible('#uneasy'));
+      await t.tap('#crew'); await t.check(); assert.match(await t.text('#standing'), /want to be free/); await t.page.waitForTimeout(650); await t.tap('#standing button'); await t.check(); assert.match(await t.text('#grievances'), new RegExp(a)); if (process.env.CAPTURES) await t.page.screenshot({ path: `${process.env.CAPTURES}/demands-${w}.png` });
+      assert.equal(await t.page.locator('#answers button').first().getAttribute('data-answer'), 'freed'); await t.page.waitForTimeout(650); await t.tap('[data-answer="freed"]'); assert(!await t.page.isVisible('dialog')); assert(!await t.page.isVisible('#uneasy'));
     }
     // What was said is kept, and the end of the fight and the log tell it once.
     await t.reload(); assert(!await t.page.isVisible('#uneasy')); await t.decide(LEG, true); assert.match(await t.text('#ashore'), /You listened to/); if (process.env.CAPTURES) await t.page.screenshot({ path: `${process.env.CAPTURES}/demands-end.png` });
@@ -255,7 +295,15 @@ async function slip(browser, name, title, run) {
     sail: async () => { await t.tap('#fleet'); await t.tap('#offer-cruise'); await t.tap('[data-ship="brigantine"]'); await t.tap('#port-sail'); },
     /** Two quick touches on the same spot, as a hurried thumb makes. */
     twice: async s => { await page.locator(s).scrollIntoViewIfNeeded(); const b = await page.locator(s).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await page.touchscreen.tap(x, y); await page.waitForTimeout(180); await page.touchscreen.tap(x, y); await settled(); },
-    decide: async (key, win, worn) => { await t.leave(); const s = await t.saved(key), [safe, doomed] = win ? [s.player, s.enemy] : [s.enemy, s.player]; doomed.hull = .5; safe.hull = safe.maxHull; for (const g of safe.guns) g.charge = .97; if (worn) s.player.rooms.forEach((r, i) => { if (!s.player.guns.some(g => g.space === i)) r.health = 40; }); await t.put(key, s); await t.reload(); await page.focus('#pause'); await page.keyboard.press('Enter'); await page.waitForSelector('#result:not([hidden])', { timeout: 20000 }); },
+    decide: async (key, win, worn) => {
+      for (let i = 0; i < 4; i++) {
+        if (i && await page.isVisible('#result')) return;
+        await t.leave(); const s = await t.saved(key), [safe, doomed] = win ? [s.player, s.enemy] : [s.enemy, s.player]; doomed.hull = .5; safe.hull = safe.maxHull; for (const g of safe.guns) g.charge = .97;
+        if (worn) s.player.rooms.forEach((r, i) => { if (!s.player.guns.some(g => g.space === i)) r.health = 40; });
+        await t.put(key, s); await t.reload(); await page.focus('#pause'); await page.keyboard.press('Enter');
+        if (await page.waitForSelector('#result:not([hidden])', { timeout: i < 3 ? 8000 : 20000 }).then(() => true, e => { if (i === 3) throw e; })) return;
+      }
+    },
     /** The harbour before the fifth fight, by way of a save the page accepts. Seed 6 has a tavern, a wreck and a yard there, seed 2 a cove. */
     later: async ({ hull = 'brigantine', gold = 60, health, worn = [], seed = 6 }) => {
       await page.goto('about:blank'); await t.open();

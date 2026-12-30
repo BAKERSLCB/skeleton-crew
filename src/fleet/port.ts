@@ -24,10 +24,14 @@ const CHOICES: Record<CaptiveChoice, (cruise: Cruise, id: string) => Done> = { r
 
 export class Port {
   private cruise!: Cruise;
+  /** The offer last opened. Its row may be made again while a dialog lies over it. */
+  private row = '';
   constructor(private hooks: PortHooks) { new ResizeObserver(() => this.paint()).observe(el('mooring')); }
   get open() { return !el('port').hidden; }
   show(cruise: Cruise) { this.cruise = cruise; this.cover(true); el('port-offers').scrollTop = 0; this.render(); el('port-name').focus({ preventScroll: true }); }
   hide() { this.cover(false); }
+  /** Back to that row when a closing dialog leaves the keyboard nowhere. */
+  keep() { if (document.activeElement?.closest('#port')) return; (el('port-offers').querySelector<HTMLElement>(this.row || 'button') ?? el('port-name')).focus({ preventScroll: true }); }
   /** The battle behind the harbour is out of reach of a keyboard and a screen reader too. */
   private cover(on: boolean) {
     el('port').hidden = !on;
@@ -92,6 +96,7 @@ export class Port {
     if (b.getAttribute('aria-disabled') === 'true') return true;
     const { offer, take, salvage, decline: send, socket, item, shot, captive, choice, free } = b.dataset, { cruise } = this;
     if (offer) {
+      this.row = `[data-offer="${CSS.escape(offer)}"]`;
       const o = this.find(offer);
       if (!o) return true;
       if (o.action === 'repair') this.act(c => repair(c, offer));

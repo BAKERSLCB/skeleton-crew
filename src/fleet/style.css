@@ -88,8 +88,9 @@ main { position:relative }
 .coin { position:relative; display:inline-flex; align-items:center; gap:4px; color:var(--gold); font-weight:750; font-variant-numeric:tabular-nums }
 .coin svg { width:18px; height:18px }
 #port-gold { font-size:18px } #port-gold b { font-weight:800 }
-#mooring { grid-area:2/1; width:100%; height:100%; min-height:0 }
-#port-hull { grid-area:2/1; align-self:start; justify-self:start; margin:8px; padding:6px 10px; width:128px; border-radius:8px; background:#061628d9; display:grid; gap:4px; --side:var(--mint) }
+/* The picture never decides how big its place is: WebKit kept the old size when the screen shrank. */
+#berth { grid-area:2/1; position:relative; min-height:0; overflow:hidden } #mooring { position:absolute; inset:0; width:100%; height:100% }
+#port-hull { grid-area:2/1; position:relative; align-self:start; justify-self:start; margin:8px; padding:6px 10px; width:128px; border-radius:8px; background:#061628d9; display:grid; gap:4px; --side:var(--mint) }
 #port-hull small { color:var(--paper) }
 #port-offers { grid-area:2/2; overflow-y:auto; overscroll-behavior:contain; padding:0 8px 8px; border-left:1px solid var(--edge) }
 #port-offers h2 { position:sticky; top:0; z-index:1; font-size:15px; padding:9px 2px 6px; background:var(--ink); color:var(--soft) }

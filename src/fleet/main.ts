@@ -263,7 +263,8 @@ function describe(side: Side, space: number): string {
   return [spaceName(ship, space), ...state, crew.length ? crew.map(p => p.name).join(', ') : 'nobody here'].join(' · ');
 }
 function pick(p: Point) {
-  if (c.result || camera.moving) return;
+  const sea = canvas.getBoundingClientRect();
+  if (c.result || camera.moving || slipped(sea.x + p.x, sea.y + p.y, performance.now(), 400)) return;
   for (const side of sides) {
     const ship = vessels[side], local = camera.local(side, p), col = Math.floor(local.x / W), row = Math.floor(local.y / H) + 1;
     if (local.x < -235 || local.x > ship.cols * W + 235 || local.y < -ship.rise || local.y > ship.decks * H + 120) continue;
@@ -282,8 +283,8 @@ function pick(p: Point) {
 /** A rebuilt control keeps the keyboard. If it is gone or disabled, its neighbour takes over. */
 function refocus(host: Element, was: Element | null) {
   if (!(was instanceof HTMLElement) || was.isConnected && was.getClientRects().length) return;
-  const { power, mate, gun: g, helm: o } = was.dataset;
-  const same = was.id ? '#' + was.id : power ? `[data-power="${power}"][data-change="${was.dataset.change}"]` : mate ? `[data-mate="${CSS.escape(mate)}"]` : g ? `[data-gun="${g}"]` : o ? `[data-helm="${o}"]` : '';
+  const { power, mate, gun: g, helm: o, socket, shot } = was.dataset;
+  const same = was.id ? '#' + was.id : power ? `[data-power="${power}"][data-change="${was.dataset.change}"]` : mate ? `[data-mate="${CSS.escape(mate)}"]` : g ? `[data-gun="${g}"]` : o ? `[data-helm="${o}"]` : socket ? `[data-socket="${socket}"][data-item="${was.dataset.item}"]` : shot ? `[data-shot="${shot}"]` : '';
   const find = (q: string) => q ? [...host.querySelectorAll<HTMLElement>(q)].find(b => b.getClientRects().length && !(b as HTMLButtonElement).disabled) : undefined;
   (find(same) ?? (power ? find(`[data-power="${power}"]`) : undefined) ?? find('#guns button,#helm button,#locate,#actions button') ?? find('button') ?? canvas).focus({ preventScroll: true });
 }
@@ -300,7 +301,8 @@ const shown = (tours: boolean) => !!c && touring === tours && (tours ? tour.curr
 /** The voyage or fight that is still going, on the screen or in its save. */
 function going(tours: boolean): { hull: HullId; leg: number } | null {
   if (tours) {
-    const kept = shown(true) ? cruise! : (saved => saved.status === 'ok' ? saved.cruise : null)(restoreCruise(tour.peek()));
+    // A voyage on this page counts even where nothing can be saved.
+    const kept = touring && cruise && tour.current ? cruise : (saved => saved.status === 'ok' ? saved.cruise : null)(restoreCruise(tour.peek()));
     return kept && kept.phase !== 'over' ? kept : null;
   }
   const kept = shown(false) ? c : (saved => saved.status === 'ok' ? saved.combat : null)(restoreBattle(fight.peek()));
@@ -309,7 +311,8 @@ function going(tours: boolean): { hull: HullId; leg: number } | null {
 /** Carries on. What is on the screen already only needs the menu out of the way. */
 function resume() {
   dialog.close();
-  if (!shown(offered === 'cruise')) { if (offered === 'cruise') reload(); else resumeFight(); }
+  if (shown(offered === 'cruise')) return;
+  if (offered !== 'cruise') resumeFight(); else if (touring && cruise && cruise.phase !== 'sea' && tour.current) harbour(); else reload();
 }
 const setOut = (hull: HullId) => { if (offered === 'cruise') voyage(hull); else start(hull); };
 /** One tap never ends a voyage or a fight that is still going. */
@@ -501,14 +504,22 @@ function controls(threats: Threat[]) {
 /** What a tap was meant for: this dialog, the harbour or the battle. */
 const screenName = () => dialog.open ? el('heading').textContent!.split(' · ')[0] : port.open ? '#port' : '#sea';
 let tapped = { x: 0, y: 0, at: -1e9, on: '' };
+/**
+ * The rest of a double tap is not for whatever has taken the button's place: a row that pays, New voyage or the deck
+ * behind the crew list. Nor is it a second thought, where one is asked for. Nothing at that spot answers until the
+ * thumb has rested, so a third tap waits too.
+ */
+function slipped(x: number, y: number, at: number, wait = 600, near = 24, sure = false): boolean {
+  const slip = at - tapped.at < wait && Math.hypot(x - tapped.x, y - tapped.y) < near && (sure || screenName() !== tapped.on);
+  if (slip) tapped.at = at;
+  return slip;
+}
 document.addEventListener('click', e => {
   const b = (e.target as Element).closest('button');
-  // The second half of a double tap is not for whatever has taken the button's place: a row that pays, New voyage, or the next name on the list. Nor is it a second thought.
   if (b && e.detail) {
-    const on = screenName(), slip = e.timeStamp - tapped.at < 400 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 24 && (on !== tapped.on || !!b.dataset.free || !!b.dataset.sure);
-    // A third tap waits too.
-    if (slip) { tapped.at = e.timeStamp; return; }
-    tapped = { x: e.clientX, y: e.clientY, at: e.timeStamp, on };
+    // Pause lies beside Done on a small phone and is wanted in a hurry, so only a true double tap misses it.
+    if (b.id === 'pause' ? slipped(e.clientX, e.clientY, e.timeStamp, 280, 9) : slipped(e.clientX, e.clientY, e.timeStamp, 600, 24, !!(b.dataset.free || b.dataset.sure))) return;
+    tapped = { x: e.clientX, y: e.clientY, at: e.timeStamp, on: screenName() };
   }
   if (b && e.detail === 0 && !dialog.contains(b)) pressed = b;
   if (audio.status !== 'running') audio.unlock();
@@ -537,7 +548,7 @@ document.addEventListener('click', e => {
     case 'offer-cruise': case 'offer-fight': offered = b.id === 'offer-cruise' ? 'cruise' : 'fight'; shipsMenu(); break;
     case 'resume': resume(); break;
     case 'anew': askNew(b.dataset.hull as HullId); break;
-    case 'onward': if (tour.current) harbour(); else reload(); break;
+    case 'onward': if (tour.current || !reload()) harbour(); break;
     case 'crew': search = everyone(); roster(); break;
     case 'several': several = !several; roster(true); break;
     case 'shown': picked = pickMany(picked, found(c, search).filter(p => p.state !== 'down').map(p => p.id)); roster(true); break;
@@ -672,7 +683,7 @@ function frame(now: number) {
   if (pressed && !dialog.open && !camera.moving) { if (pressed instanceof HTMLElement && (pressed.dataset.bay !== undefined || pressed.id === 'again' || pressed.id === 'onward')) { if (!pressed.getClientRects().length) canvas.focus({ preventScroll: true }); else pressed.focus({ preventScroll: true }); } else refocus(footer, pressed); pressed = null; }
   drawn = now; dirty = sea.unfinished;
 }
-dialog.addEventListener('close', () => { last = 0; dirty = true; });
+dialog.addEventListener('close', () => { last = 0; dirty = true; if (port.open && !dialog.open) port.keep(); });
 document.addEventListener('visibilitychange', () => {
   cancel(); last = 0;
   // Coming back from a call should not drop the captain into a running fight.
