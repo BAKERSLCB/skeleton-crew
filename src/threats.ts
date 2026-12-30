@@ -36,6 +36,7 @@ const KIND_EFFECT: Record<string, Omit<Place, 'name'>> = {
   rigging: { system: 'Sails', effect: 'this canvas stops pulling' }, pumps: { system: 'Pumps', effect: 'these pumps stop draining' },
   harpoon: { system: 'Harpoon', effect: 'this harpoon stops loading and drops its line' },
   helm: { system: 'Helm', effect: 'your helm is out of your hands' },
+  oars: { system: 'Oars', effect: 'nobody can row there' },
   infirmary: { system: 'Healing', effect: 'your crew cannot heal there' },
 };
 /** A fleet space in words; undefined on the voyage ship, whose six rooms keep their own tables above. */
@@ -44,7 +45,7 @@ function placeOf(c: Combat, room: number): Place | undefined {
   const plan = planOf(c.player), name = spaceName(c.player, room);
   const { system, effect } = plan.sickBay === room ? KIND_EFFECT.infirmary : KIND_EFFECT[kindAt(c.player, room) ?? ''] ?? NOTHING;
   // Losing one of several leaves the others working, so the warning names the one.
-  const several = Object.values(plan.stations).some(all => all.includes(room) && all.length > 1);
+  const several = Object.values(plan.stations).some(all => all.includes(room) && all.length > 1) || (kindAt(c.player, room) === 'oars' && plan.spaces.filter(s => s.kind === 'oars').length > 1);
   return { name, system: several ? name : system, effect: several ? effect.replace(/^ward/, 'this ward') : effect };
 }
 const roomOf = (t: Threat) => t.place?.name ?? ROOM_NAMES[t.room];

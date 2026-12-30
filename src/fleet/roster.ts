@@ -9,6 +9,8 @@ import { conscious, engaged, occupants, stationary, type ShipId } from '../board
 import { postOf, type Combat, type Pirate, type Trait } from '../combat';
 import { taskOf, type Task } from '../duty';
 import { arrivalSeconds } from '../movement';
+import { pulling } from '../helm';
+import { tiredText } from '../oars';
 import { kindAt, planOf, spaceName } from '../plans';
 
 /** What someone's hands are doing; the job filter uses these. `away` is standing on the enemy ship without a fight. */
@@ -29,6 +31,8 @@ export interface CrewRow {
   /** The boarding order behind it, if any: "Boarding enemy Helm". */
   mission: string | null;
   job: JobKey; doing: string;
+  /** 0 fresh, 1 worn out by rowing (#77), and what the captain should know about it: "tired: rows at 64%". */
+  fatigue: number; note: string | null;
   post: number; postPlace: string; atPost: boolean;
 }
 
@@ -56,6 +60,7 @@ function jobKey(c: Combat, p: Pirate): JobKey {
   return p.transit && (!task || task === 'idle') ? 'board' : task ?? 'away';
 }
 function doing(c: Combat, p: Pirate, job: JobKey): string {
+  if (job === 'work' && kindAt(c[p.shipId], p.room) === 'oars' && pulling(c, p.shipId)) return 'Rowing';
   if (job === 'work') return STATION_WORK[kindAt(c[p.shipId], p.room) ?? ''] ?? WORDS.work;
   return job === 'board' && p.transit!.phase === 'attachment' ? 'Fixing the hook' : WORDS[job];
 }
@@ -75,7 +80,7 @@ export function crewRow(c: Combat, p: Pirate): CrewRow {
     state: !conscious(p) ? 'down' : crossing ? 'crossing' : t ? t.retreat ? 'returning' : 'boarding' : p.shipId === 'enemy' ? 'away' : 'aboard',
     space: crossing ? null : p.room, place: crossing ? 'Between the ships' : placeName(c, p.shipId, p.room),
     bound: bound(c, p), mission: t ? t.retreat ? 'Coming home' : `Boarding ${placeName(c, t.destinationShip, t.destinationRoom)}` : null,
-    job, doing: doing(c, p, job), post, postPlace: spaceName(c.player, post), atPost: p.shipId === 'player' && !crossing && p.room === post && p.travel === 0,
+    job, doing: doing(c, p, job), fatigue: p.fatigue ?? 0, note: conscious(p) ? tiredText(p) : null, post, postPlace: spaceName(c.player, post), atPost: p.shipId === 'player' && !crossing && p.room === post && p.travel === 0,
   };
 }
 

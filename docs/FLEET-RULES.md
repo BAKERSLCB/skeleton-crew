@@ -56,6 +56,25 @@ A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in tw
 - Someone has to walk to the bay and work there: 3 health a second, the same as any repair. Whoever is at the rigging mends before standing by. Both crews stop at the limit and go back to work. `Ship.patched` lists the bays that tore. Every battle opens in harbour trim, so nothing carries over yet.
 - The Black Fin moves one point from her ward to her sails: guns 2, ward 1, sails 2, pumps 1. Kestrel's plan already has three.
 
+## Oars
+
+[`src/oars.ts`](../src/oars.ts) is the one account of either ship's rowing ([#77](https://github.com/ch-leon/skeleton-crew/issues/77)). A bank is an Oars bay in the hold. Tempest has room for one and Crownfall for two. Kestrel and Wayward have none, and `oarSpace` says why.
+
+- `Ship.oars` says which banks are fitted. Without it every bank on the plan is. With it, a bank it leaves out has no oars, as in a `Look`. A bank without oars is an Empty hold: people can stand there or walk through, and nothing else.
+- Each bank seats two, the first two in the order every station uses: its own poster, then by id. Anyone else waits. Only people at a seat with nothing more urgent to do count, so a fight, a fire, a breach or a bank below half condition stops the oars. Nobody rows in the step in which they mend.
+- What they make is added to the thrust of the sails. It takes no power and gives no dodge. Without somebody at the wheel it moves nothing.
+
+| Fresh rowers, sound benches | Tempest | Crownfall |
+| --- | ---: | ---: |
+| One rower | 20% of full sail | 12½% |
+| One full bank | 40% (19 units a second) | 25% |
+| Two full banks | | 40% |
+
+- The better bank counts in full and the second for six tenths of it. Damage and water take their share of a bank. A captured bank makes nothing.
+- Rowing wears people out in 60 seconds and anything else rests them in 40. Worn out, they pull at 40%. Low spirits slow them as well. Being tired does no harm and slows no other work. `Pirate.fatigue` keeps it, and every battle opens with everyone rested.
+- They tire only while the helm has a use for them: closing, pulling away, or holding range against a push. Under Evade, holding still or lying as close as possible, they rest at the oars.
+- The Black Fin sends spare hands to her oars when all her canvas is gone and she is closing or running. Nobody leaves the wheel, a gun, a harpoon, the rigging or the rail for it, and fires come first. They go back when she has canvas again or stops.
+
 ## Deck mounts
 
 The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([#75](https://github.com/ch-leon/skeleton-crew/issues/75)): one on Kestrel, two on Wayward, three on Tempest and four on Crownfall. The helm and the rigging are never mounts.
@@ -88,7 +107,7 @@ The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([
 | Evade | Leaves the gap to the other ship and doubles her dodge, up to 30% |
 | Disengage | Pushes the gap out with all her thrust |
 
-- Thrust is 48 units a second × sails power ÷ 3 × [the state of her sails](#sails-and-canvas). No power or no canvas means no thrust, whoever is at the wheel. Oars ([#77](https://github.com/ch-leon/skeleton-crew/issues/77)) will add to the same sum.
+- Thrust is 48 units a second × sails power ÷ 3 × [the state of her sails](#sails-and-canvas). No power or no canvas means none from the sails, whoever is at the wheel. [Oars](#oars) add to the same sum.
 - An order acts only while somebody is really working the helm. Otherwise the ship drifts: no thrust, no resistance and half her usual dodge.
 - The order waits for the pirate it was given to. If anyone else takes the wheel it goes back to Maintain, at once, even while paused.
 - A hook can be thrown and a pirate can cross only within 600. Beyond that a hook lets go and its owner waits at the rail, someone on the rope turns back, and someone retreating waits at the enemy rail. A boarder waiting for range gives up the hook to anyone who wants to come home.
@@ -116,14 +135,14 @@ Boarders walk to their own rail, cross, land on the other ship's rail and walk t
 - A group order is the same order given to each person in the order they were picked. It plays out exactly like giving them one by one.
 - The orders are: go somewhere, go there and keep it as a post, back to posts, board, and come home. Each person gets a line saying what they do, or why not and what they go on doing instead. Nobody is swapped in.
 - One person holds the wheel. The first who can go does; the rest stay and are told who has it. Two exceptions, where more may stand there but still only one steers: the helm's own poster may come back, by recall or from the enemy ship, and takes the wheel from whoever is covering; and anyone may join the fight while a boarder stands there. The answer and the preview say who is left over, and they stay until sent elsewhere.
-- Elsewhere a crowd is allowed, with a warning: 2 can work at a gun, a harpoon or the rigging, 4 anywhere else and at the rail. The rest help with fires and repairs, or wait.
+- Elsewhere a crowd is allowed, with a warning: 2 can work at a gun, a harpoon, the rigging or the oars, 4 anywhere else and at the rail. The rest help with fires and repairs, or wait.
 - Back to posts breaks up no fight and no boarding party. A plain move does both. Come home also calls off a boarding that has not crossed yet, and leaves them where they are.
-- A preview gives the same answers without changing anything, plus the spaces left empty and what that costs.
+- A preview gives the same answers without changing anything, plus the spaces left empty and what that costs. It also warns when rowers would have nobody to steer, or when a ship without sails would lose her last rowers.
 - Picking people, and dropping the selection, never starts or cancels a job.
 
 ## Checkpoints
 
-`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds deck mounts, harpoons with their lines and shots, patched canvas and the ammunition. Older versions are refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
+`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds deck mounts, harpoons with their lines and shots, patched canvas, the ammunition, the fitted oars and how tired everyone is. Older versions are refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
 
 ## Not decided here
 

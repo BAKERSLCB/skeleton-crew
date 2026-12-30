@@ -1,7 +1,7 @@
 /**
  * A fleet battle saved where it stands (#85): both ships, everyone on their way somewhere, each gun's charge and
  * aim, shots in the air and the position of the random sequence. Version 2 adds the gap and both helms (#73), version 3
- * torn canvas, ammunition, deck mounts and harpoon lines (#74, #75). It lives under its own key and never touches a voyage.
+ * torn canvas, ammunition, deck mounts, harpoon lines, oars and tired rowers (#74, #75, #77). It lives under its own key and never touches a voyage.
  * The voyage still restarts a battle from its opening (#21, #49).
  *
  * A checkpoint is untrusted text. Everything is checked against the hull's own plan before a battle is built.
@@ -15,7 +15,8 @@ import type { Gun, Shot } from './gunnery';
 import { HARPOON, harpoonLines, type Harpoon } from './harpoon';
 import { BOARD_RANGE, ESCAPE_GAP, FULL_SPEED, HELM_ORDERS, lines, MIN_GAP, type HelmState } from './helm';
 import { STEP_SECONDS } from './movement';
-import { fittedPlan, hasSystem, isHullId, isLoadout, planDistance, planOf, type HullPlan, type Loadout } from './plans';
+import { OARS } from './oars';
+import { fittedPlan, hasSystem, isHullId, isLoadout, isOarFit, planDistance, planOf, type HullPlan, type Loadout, type OarFit } from './plans';
 import { PLAYTEST_CAPACITY } from './roster';
 
 export const BATTLE_KEY = 'skeleton-crew.fleet-battle';
@@ -95,6 +96,7 @@ function readPirate(v: unknown, faction: ShipId, plans: Record<ShipId, HullPlan>
     const job = object(p.job, 'bad job');
     pirate.job = { kind: one(job.kind, ['repel', 'fire', 'breach', 'repair', 'post', 'rest'] as const, 'bad job'), room: space(plans.enemy, job.room, 'bad job') };
   }
+  if (p.fatigue !== undefined) pirate.fatigue = num(p.fatigue, 0, 1, 'bad pirate');
   return pirate;
 }
 function readHarpoon(plan: HullPlan, v: unknown): Harpoon {
@@ -113,7 +115,7 @@ function readShip(v: unknown, side: ShipId, plans: Record<ShipId, HullPlan>): Sh
   need(isHullId(s.hullClass) && legalPower(s.power), 'bad ship');
   const power = Object.fromEntries(SYSTEMS.map(k => [k, (s.power as Record<string, number>)[k]])) as Ship['power'];
   const ship: Ship = {
-    expanded: true, hullClass: s.hullClass, ...(s.mounts === undefined ? {} : { mounts: { ...s.mounts as Loadout } }), hull: num(s.hull, Number.MIN_VALUE, maxHull, 'bad hull'), maxHull, ward: num(s.ward, 0, 100, 'bad ward'),
+    expanded: true, hullClass: s.hullClass, ...(s.mounts === undefined ? {} : { mounts: { ...s.mounts as Loadout } }), ...(s.oars === undefined ? {} : { oars: { ...s.oars as OarFit } }), hull: num(s.hull, Number.MIN_VALUE, maxHull, 'bad hull'), maxHull, ward: num(s.ward, 0, 100, 'bad ward'),
     charge: num(s.charge, 0, 1, 'bad ship'), hitAgo: num(s.hitAgo, 0, 1e6, 'bad ship'), power,
     rooms: list(s.rooms, plan.rooms, 'bad rooms').map(readRoom), crew: list(s.crew, PLAYTEST_CAPACITY, 'bad crew').map(p => readPirate(p, side, plans)),
   };
@@ -163,8 +165,10 @@ function readHelm(v: unknown, crew: Pirate[]): HelmState {
   };
   need(h.escaped === null && list(h.leftBehind, 0, 'bad helm'), 'bad helm');
   const player = side('player'), enemy = side('enemy');
+  // Full sails and full benches on both ships, and a little for rounding.
+  const top = 2 * FULL_SPEED * (1 + OARS.full) + 1e-6;
   return {
-    gap: num(h.gap, MIN_GAP, ESCAPE_GAP, 'bad gap'), trend: num(h.trend, -2 * (FULL_SPEED + HARPOON.wind * 3), 2 * FULL_SPEED, 'bad gap'), escaped: null, leftBehind: [],
+    gap: num(h.gap, MIN_GAP, ESCAPE_GAP, 'bad gap'), trend: num(h.trend, -top - 2 * HARPOON.wind * 3, top, 'bad gap'), escaped: null, leftBehind: [],
     orders: { player: player.order, enemy: enemy.order }, wheel: { player: player.id, enemy: enemy.id }, steering: { player: player.steering, enemy: enemy.steering },
   };
 }
@@ -182,10 +186,11 @@ export function restoreBattle(raw: string | null): BattleLoad {
     const v = object(JSON.parse(raw), 'not a battle');
     need(v.version === BATTLE_VERSION, 'incompatible version');
     const [ours, theirs] = SIDES.map(side => {
-      const { hullClass, mounts } = object(v[side], 'bad ship');
+      const { hullClass, mounts, oars } = object(v[side], 'bad ship');
       need(isHullId(hullClass), 'unknown hull');
       need(mounts === undefined || isLoadout(hullClass, mounts), 'bad mounts');
-      return fittedPlan(hullClass, mounts);
+      need(oars === undefined || isOarFit(hullClass, oars), 'bad oars');
+      return fittedPlan(hullClass, mounts, oars);
     });
     const plans = { player: ours, enemy: theirs };
     const player = readShip(v.player, 'player', plans), enemy = readShip(v.enemy, 'enemy', plans);

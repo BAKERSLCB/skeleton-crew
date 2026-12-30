@@ -10,7 +10,7 @@ import { batteryRate, incomingShots, stepGuns, type Gun, type Shot } from './gun
 import { stepHarpoons, type Harpoon } from './harpoon';
 import { DODGE, dodgeUnderHelm, escape, helmsman, stepHelm, type HelmState } from './helm';
 import { HELM, isDeck, ROOM_NAMES } from './locations';
-import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId, type Loadout } from './plans';
+import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId, type Loadout, type OarFit } from './plans';
 import { sailCondition, sailLosses } from './sails';
 export { ROOM_NAMES } from './locations';
 export type System = 'cannons' | 'ward' | 'sails' | 'pumps';
@@ -25,7 +25,9 @@ export interface Pirate { id: string; faction: Faction; shipId: ShipId; transit:
   /** A station the captain gave them for this voyage (#45); absent means their `homeStation`. */
   post?: number;
   /** Enemy pirates aboard their own ship: what they last decided to do (#47). Absent means on duty at their post. */
-  job?: Job }
+  job?: Job;
+  /** Fleet battles only: how worn out rowing has left them, 0 to 1 (#77). Absent while they are fresh. */
+  fatigue?: number }
 export interface Ship { expanded?: boolean;
   /** One of the four fleet hulls (#85). Absent on the voyage's six-room ship, whose rules and saves are unchanged. */
   hullClass?: HullId;
@@ -33,6 +35,8 @@ export interface Ship { expanded?: boolean;
   guns?: Gun[];
   /** Fleet hulls only: what stands on the mounts of the open deck (#75). Absent means the plan's own fittings. */
   mounts?: Loadout;
+  /** Fleet hulls only: which rowing banks have oars (#77). Absent means every bank on the plan; a bank it leaves out has none. */
+  oars?: OarFit;
   /** Fleet battles only: one entry per harpoon, with its reload and its line. */
   harpoons?: Harpoon[];
   /** Rigging bays whose canvas has torn since harbour and been sewn (#74), in order. Absent while there are none. */
@@ -112,7 +116,7 @@ export function musterPlayer(player: Ship, modifiers: CombatModifiers) {
     if (watches && (p.post === undefined || !validLocation(player, p.post))) p.post = watches[i % watches.length][0];
     if (!validLocation(player, postOf(p))) delete p.post;
     if (!validLocation(player, homeStation(p)) && p.post === undefined) p.post = RECRUIT_STATION;
-    p.room = postOf(p); stand(p); p.shipId = 'player'; p.faction = 'player'; p.transit = null;
+    p.room = postOf(p); stand(p); p.shipId = 'player'; p.faction = 'player'; p.transit = null; delete p.fatigue;
   });
   if (!legalPower(player.power)) player.power = { ...DEFAULT_POWER };
 }
@@ -164,13 +168,14 @@ export const isStation = (ship: Ship, id: number) => ship.hullClass ? STAFFED.ha
  * Derive the worker from the people actually there. Moving, boarding, a fight
  * or incapacitation immediately frees the position, even on a paused tick.
  */
-export function stationWorker(c: Combat, ship: ShipId, id: number): Pirate | null {
-  if (c.result || !isStation(c[ship], id)) return null;
+export function stationWorker(c: Combat, ship: ShipId, id: number): Pirate | null { return stationHands(c, ship, id)[0] ?? null; }
+/** Everyone ready at a station, whoever has first claim to it first. A rowing bank takes two of them (#77). */
+export function stationHands(c: Combat, ship: ShipId, id: number): Pirate[] {
+  if (c.result || !isStation(c[ship], id)) return [];
   const here = occupants(c, ship, id).filter(p => p.health > 0);
-  if (here.some(p => p.faction !== ship)) return null;
+  if (here.some(p => p.faction !== ship)) return [];
   const ready = here.filter(p => stationary(p) && !p.transit);
-  ready.sort((a, b) => stationPriority(id, a, b));
-  return ready[0] ?? null;
+  return ready.sort((a, b) => stationPriority(id, a, b));
 }
 export function efficiency(ship: Ship, index: number) {
   const r = ship.rooms[index];
@@ -309,7 +314,9 @@ function systems(c: Combat, ship: Ship, dt: number, enemy: boolean, fighting: Se
 }
 /** Water a pirate throws out by hand each second on a hull without pumps. */
 export const BAIL_RATE = .06;
-function crewWork(c: Combat, dt: number, fightingCrew: Set<Pirate>) {
+/** Returns everyone on a fleet hull whose hands went into a fire, a leak or a repair in this step. */
+function crewWork(c: Combat, dt: number, fightingCrew: Set<Pirate>): Set<Pirate> {
+  const spent = new Set<Pirate>();
   for (const p of [...c.player.crew, ...c.enemy.crew]) {
     if (p.health <= 0 || p.transit?.phase === 'crossing') continue;
     const fighting = fightingCrew.has(p);
@@ -322,6 +329,7 @@ function crewWork(c: Combat, dt: number, fightingCrew: Set<Pirate>) {
     const rate = moraleRate(p) * (1 - r.water * .55);
     const task = ship.hullClass ? taskOf(c, p, fightingCrew) : null;
     if (task) {
+      if (HANDS_FULL.has(task)) spent.add(p);
       const work = dt * rate * (p.trait === 'Mender' ? 1.8 : 1) * (p.faction === 'player' ? c.modifiers.damageControlMultiplier : 1);
       if (task === 'fire') r.fire = Math.max(0, r.fire - .20 * work);
       else if (task === 'breach') r.breach = Math.max(0, r.breach - .12 * work);
@@ -338,6 +346,7 @@ function crewWork(c: Combat, dt: number, fightingCrew: Set<Pirate>) {
     p.morale = clamp(p.morale - (r.fire > .1 || r.water > .6 ? .25 : 0) * dt, 0, 100);
     if (p.health <= 0) fall(c, p);
   }
+  return spent;
 }
 function settle(c: Combat) {
   if (c.player.hull <= 0) c.result = 'lose';
@@ -352,9 +361,10 @@ export function step(c: Combat, dt: number) {
   stepBoarding(c, dt);
   const fighting = new Set(allCrew(c).filter(p => p.health > 0 && p.transit?.phase !== 'crossing' && engaged(c, p)));
   melee(c, dt);
-  crewWork(c, dt, fighting);
+  const spent = crewWork(c, dt, fighting);
   updateCapture(c, dt);
-  if (c.helm) stepHelm(c, dt, fighting);
+  // Whoever has just finished a repair steers or rows from the next step on: one pair of hands, one job (#77).
+  if (c.helm) stepHelm(c, dt, new Set([...fighting, ...spent]));
   systems(c, c.player, dt, false, fighting);
   systems(c, c.enemy, dt, true, fighting);
   c.spreadClock += dt;

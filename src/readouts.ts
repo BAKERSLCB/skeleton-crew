@@ -8,6 +8,7 @@ import { engaged, stationary, type ShipId } from './boarding';
 import { UPKEEP } from './enemy-crew';
 import { roomDistance } from './movement';
 import { LOCATION_NAMES } from './locations';
+import { oarReport, type OarProblemKind } from './oars';
 
 export interface Readout {
   /** The effective value, such as "12.8s" or "4.5%"; "OFF" when the system does nothing. */
@@ -45,6 +46,16 @@ export function systemReadout(c: Combat, system: System): Readout {
   const output = systemOutput(c, c.player, system), worst = output.problems[0];
   const value = output.amount <= 0 ? 'OFF' : output.wait > 0 ? `in ${Math.ceil(output.wait)}s` : effective(system, output.amount);
   return { value, unit: output.amount <= 0 ? '' : output.wait > 0 ? 'to recharge' : UNITS[system], cause: worst ? { kind: worst.kind, word: causeWord(system, worst.kind) } : null, output };
+}
+
+const OAR_WORD: Record<OarProblemKind, string> = { unfitted: 'NONE', captured: 'CAPTURED', fighting: 'FIGHT', broken: 'BROKEN', busy: 'BUSY', empty: 'NO CREW', short: 'HALF CREW', damaged: 'DAMAGED', flooded: 'FLOODED', tired: 'TIRED' };
+/** The oars in the same short form (#77): their share of full sail and one cause. Null where no bank is fitted. */
+export function oarReadout(c: Combat, side: ShipId = 'player'): { value: string; unit: string; cause: { kind: OarProblemKind; word: string } | null } | null {
+  const report = oarReport(c, side);
+  if (!report?.banks.some(b => b.fitted)) return null;
+  // While one bank is at work, an empty one elsewhere is a choice and not a fault.
+  const problems = report.banks.filter(b => b.fitted && (b.rowers.length || !report.thrust)).flatMap(b => b.problems), [worst] = problems;
+  return { value: report.thrust > 0 ? `${Math.round(report.share * 100)}%` : 'OFF', unit: report.thrust > 0 ? 'of full sail' : '', cause: worst ? { kind: worst.kind, word: OAR_WORD[worst.kind] } : null };
 }
 
 const atHome = (p: Pirate) => p.health > 0 && p.shipId === 'player' && p.transit?.phase !== 'crossing';

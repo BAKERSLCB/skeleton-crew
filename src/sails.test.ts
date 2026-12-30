@@ -182,7 +182,8 @@ describe('a chase', () => {
   it('ends when the canvas goes: the Black Fin has sails worth shooting', () => {
     for (const hull of HULL_IDS) expect(makeBlackFin(hull).power.sails).toBeGreaterThanOrEqual(2);
     const chase = (shoot: boolean) => {
-      const c = fight('brigantine'); c.player.power.cannons = c.enemy.power.cannons = 0; c.enemy.hull = c.enemy.maxHull * .29;
+      // Without oars she has nothing else to run with (#77).
+      const c = fight('brigantine', { enemyOars: {} }); c.player.power.cannons = c.enemy.power.cannons = 0; c.enemy.hull = c.enemy.maxHull * .29;
       setHelm(c, 'maintain');
       for (let i = 0; i < 300 && !c.result; i++) { if (shoot) set(c, 'enemy', 0); step(c, .1); }
       return c.helm!.gap;

@@ -19,6 +19,8 @@ import { DECK_STATIONS, HELM, RAIL, ROOM_NAMES } from './locations';
 export type HullId = Vessel['id'];
 /** What stands on each mount of the open deck (#75), by bay id. A mount that is not listed keeps the fitting on the plan. */
 export type Loadout = Readonly<Record<number, Fitting>>;
+/** Which rowing banks have benches and oars (#77), by bay id. As in a `Look`, a bank it leaves out has none. */
+export type OarFit = Readonly<Record<number, boolean>>;
 export type SpaceKind = Kind | 'empty';
 export interface Space { id: number; row: number; col: number; kind: SpaceKind; name: string }
 export interface HullPlan {
@@ -39,6 +41,8 @@ export interface HullPlan {
   rail: number;
   /** The mounts that take a deck gun, a harpoon or nothing. The helm and the rigging are never among them, and no fitting blocks a walk. */
   sockets: readonly number[];
+  /** The bays built for rowing, fitted or not (#77). Two hulls have none. */
+  banks: readonly number[];
   /** Rescued crew gather here after a win. */
   haven: number;
   /** Where the captain's own hurt recover. */
@@ -57,7 +61,7 @@ function legacy(deck: boolean): HullPlan {
   return {
     id: deck ? 'working-decks' : 'voyage', cols: 3, rows: deck ? legacyGrid : [[], ...legacyGrid.slice(1)], spaces, rooms: ROOM_NAMES.length,
     stations: { cannons: [0], ward: [1], sails: [2], pumps: [3] },
-    helm: deck ? HELM : null, rail: 4, haven: 4, sickBay: 5, sockets: [], machinery: new Set([0, 1, 2, 3]),
+    helm: deck ? HELM : null, rail: 4, haven: 4, sickBay: 5, sockets: [], banks: [], machinery: new Set([0, 1, 2, 3]),
   };
 }
 export const VOYAGE_PLAN = legacy(false);
@@ -68,9 +72,12 @@ const SYSTEM_KINDS: Record<System, Kind[]> = {
   cannons: ['cannons', 'deckgun'], ward: ['ward'], sails: ['sails', 'rigging'], pumps: ['pumps'],
 };
 const MOUNT_NAMES: Record<Fitting, string> = { deckgun: labels.deckgun, harpoon: labels.harpoon, empty: 'Open deck' };
-function read(vessel: Vessel, mounts: Loadout = {}): HullPlan {
+const BARE_BANK = 'Empty hold';
+function read(vessel: Vessel, mounts: Loadout = {}, oars?: OarFit): HullPlan {
   const rail = vessel.cols - 1, sockets = vessel.rooms.filter(b => b.row === 0 && (b.kind === 'deckgun' || b.kind === 'harpoon')).map(b => b.id);
+  const banks = vessel.rooms.filter(b => b.kind === 'oars').map(b => b.id);
   const fitted = vessel.rooms.map(b => {
+    if (oars && b.kind === 'oars' && !oars[b.id]) return { ...b, kind: 'empty' as const, name: BARE_BANK };
     const kind = sockets.includes(b.id) ? mounts[b.id] : undefined;
     return kind ? { ...b, kind, name: kind === 'empty' && b.id === rail ? 'Rail' : MOUNT_NAMES[kind] } : b;
   });
@@ -86,7 +93,7 @@ function read(vessel: Vessel, mounts: Loadout = {}): HullPlan {
   const stations = Object.fromEntries(Object.entries(SYSTEM_KINDS).map(([system, kinds]) => [system, all(...kinds)])) as unknown as HullPlan['stations'];
   const helm = all('helm')[0];
   return {
-    id: vessel.id, vessel, cols: vessel.cols, spaces, rooms: spaces.length, stations, helm, rail, sockets,
+    id: vessel.id, vessel, cols: vessel.cols, spaces, rooms: spaces.length, stations, helm, rail, sockets, banks,
     rows: vessel.rows.map((_, row) => spaces.filter(s => s.row === row).map(s => s.id)),
     haven: all('cargo')[0], sickBay: all('infirmary')[0] ?? all('quarters')[0],
     machinery: new Set([helm, ...all('harpoon', 'oars'), ...Object.values(stations).flat()]),
@@ -98,22 +105,25 @@ export const isHullId = (id: unknown): id is HullId => typeof id === 'string' &&
 
 const refits = new Map<string, HullPlan>();
 /** The plan with these fittings on it. One object for each arrangement, and the hull's own plan while nothing differs from it. */
-export function fittedPlan(hull: HullId, mounts?: Loadout): HullPlan {
-  const plan = HULL_PLANS[hull];
-  if (!mounts || plan.sockets.every(id => (mounts[id] ?? plan.spaces[id].kind) === plan.spaces[id].kind)) return plan;
-  const key = hull + plan.sockets.map(id => mounts[id] ?? plan.spaces[id].kind).join();
+export function fittedPlan(hull: HullId, mounts?: Loadout, oars?: OarFit): HullPlan {
+  const plan = HULL_PLANS[hull], rowed = !oars || plan.banks.every(id => oars[id]);
+  if (rowed && (!mounts || plan.sockets.every(id => (mounts[id] ?? plan.spaces[id].kind) === plan.spaces[id].kind))) return plan;
+  const key = hull + plan.sockets.map(id => mounts?.[id] ?? plan.spaces[id].kind).join() + (rowed ? '' : plan.banks.map(id => oars![id] ? '+' : '-').join(''));
   let refit = refits.get(key);
-  if (!refit) refits.set(key, refit = read(plan.vessel!, mounts));
+  if (!refit) refits.set(key, refit = read(plan.vessel!, mounts, oars));
   return refit;
 }
 const FITTINGS: readonly unknown[] = ['empty', 'deckgun', 'harpoon'] satisfies Fitting[];
 /** Whether every entry names a mount of this hull and something that fits it. */
 export const isLoadout = (hull: HullId, mounts: unknown): mounts is Loadout => !!mounts && typeof mounts === 'object' && !Array.isArray(mounts)
   && Object.entries(mounts).every(([id, fitting]) => HULL_PLANS[hull].sockets.some(s => String(s) === id) && FITTINGS.includes(fitting));
+/** Whether every entry names a rowing bank of this hull and says yes or no. */
+export const isOarFit = (hull: HullId, oars: unknown): oars is OarFit => !!oars && typeof oars === 'object' && !Array.isArray(oars)
+  && Object.entries(oars).every(([id, on]) => HULL_PLANS[hull].banks.some(b => String(b) === id) && typeof on === 'boolean');
 
-type Hulled = Pick<Ship, 'hullClass' | 'expanded' | 'mounts'>;
+type Hulled = Pick<Ship, 'hullClass' | 'expanded' | 'mounts' | 'oars'>;
 export const planOf = (ship: Hulled): HullPlan =>
-  ship.hullClass ? fittedPlan(ship.hullClass, ship.mounts) : ship.expanded ? WORKING_PLAN : VOYAGE_PLAN;
+  ship.hullClass ? fittedPlan(ship.hullClass, ship.mounts, ship.oars) : ship.expanded ? WORKING_PLAN : VOYAGE_PLAN;
 export const validLocation = (ship: Hulled, id: number) => Number.isInteger(id) && planOf(ship).spaces[id] !== undefined;
 export const spaceName = (ship: Hulled, id: number) => planOf(ship).spaces[id]?.name ?? 'Unknown';
 export const kindAt = (ship: Hulled, id: number): SpaceKind | undefined => planOf(ship).spaces[id]?.kind;

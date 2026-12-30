@@ -9,9 +9,11 @@
 import { conscious, occupants } from './boarding';
 import { mendLimit } from './canvas';
 import { isStation, postOf, stationWorker, type Combat, type Pirate, type Room } from './combat';
+import { DUTY } from './duty';
 import { AVOID, roomDistance } from './movement';
 import { DECK_STATIONS, LOCATION_NAMES } from './locations';
-import { hasSystem, planOf } from './plans';
+import { hasSystem, kindAt, planOf } from './plans';
+import { sailCondition } from './sails';
 
 export type Duty = 'repel' | 'fire' | 'breach' | 'repair' | 'post';
 /** `rest` has no weight: it is what a badly hurt pirate does when their post is burning or flooded. */
@@ -64,6 +66,17 @@ function reliefHarpooner(c: Combat, crew: Pirate[], helmsman: Pirate | undefined
   return p && [p, bay!];
 }
 /**
+ * Who takes to the oars (#77) when her canvas is gone and she wants to close or run. Only spare hands: whoever keeps the
+ * wheel, a gun, a harpoon, the rigging or the rail stays there, and a fire or a leak still comes first. The choice
+ * depends only on who is fit, and they go back to their posts once she has canvas again or no reason to move.
+ */
+function reliefRowers(c: Combat, crew: Pirate[], taken: (Pirate | undefined)[]): Map<Pirate, number> {
+  const { banks, rail } = planOf(c.enemy), order = c.helm?.orders.enemy, seats = banks.filter(id => kindAt(c.enemy, id) === 'oars').flatMap(id => Array.from({ length: DUTY.seats }, () => id));
+  if (!seats.length || (order !== 'close' && order !== 'disengage') || sailCondition(c, 'enemy') > 0) return new Map();
+  const spare = crew.filter(p => !p.transit && !taken.includes(p) && p.health >= UPKEEP.hurt && postOf(p) !== rail && (seats.includes(postOf(p)) || !isStation(c.enemy, postOf(p))));
+  return new Map(spare.slice(0, seats.length).map((p, i) => [p, seats[i]]));
+}
+/**
  * One job for each conscious enemy pirate aboard their own ship. A pirate with a boarding order is left out
  * unless they are the best one to meet a boarder.
  */
@@ -73,7 +86,8 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
   const invaded = new Set(aboard.filter(p => p.faction === 'player').map(p => p.room));
   const current = new Map(crew.filter(p => !p.transit).map((p): [Pirate, Job] => [p, p.job ?? { kind: 'post', room: postOf(p) }]));
 
-  const relief = reliefHelmsman(c, crew), harpooner = reliefHarpooner(c, crew, relief), station = (p: Pirate) => p === relief ? plan.helm! : p === harpooner?.[0] ? harpooner[1] : postOf(p);
+  const relief = reliefHelmsman(c, crew), harpooner = reliefHarpooner(c, crew, relief), rowers = reliefRowers(c, crew, [relief, harpooner?.[0]]);
+  const station = (p: Pirate) => p === relief ? plan.helm! : p === harpooner?.[0] ? harpooner[1] : rowers.get(p) ?? postOf(p);
   const open: (Job & { kind: Duty; owner?: Pirate })[] = [], pumps = hasSystem(c.enemy, 'pumps');
   rooms.forEach((r, room) => {
     // A room with a boarder in it is a fight first; nobody can work there until it is won.

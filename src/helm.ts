@@ -2,7 +2,7 @@
  * The helm and the water between the ships (#73). Fleet battles only: both ships' orders meet in one gap, measured
  * rail to rail in the world units of `horizon/camera.ts`. Guns, boarding, escape and the picture all read it.
  *
- * Sails give thrust (`sails.ts`), the wheel gives it direction. A ship with nobody steering, or nothing to steer with, drifts:
+ * Sails and oars give thrust (`sails.ts`, `oars.ts`), the wheel gives it direction. A ship with nobody steering, or nothing to steer with, drifts:
  * she cannot close, get away or resist. Everything here is a pure read except `stepHelm`, `steer`, `cutLine` and
  * `enemyHelm`.
  */
@@ -11,6 +11,7 @@ import type { Combat, Pirate } from './combat';
 import { operator, taskOf } from './duty';
 import { cuttingLine, harpoonLines, HARPOON, rivalHarpoon, startCut, stopCut, windOf } from './harpoon';
 import { arrivalSeconds } from './movement';
+import { oarNote, rowing, tire } from './oars';
 import { planOf } from './plans';
 import { sailCondition, sailsHeld } from './sails';
 export { sailCondition } from './sails';
@@ -59,10 +60,12 @@ export function orderOf(c: Combat, side: ShipId, fighting?: Set<Pirate>): HelmOr
 }
 
 // ---- thrust and dodge -------------------------------------------------------------
-/** Units a second from rowing. Nobody can row yet (#77). */
-export const oars = (_c: Combat, _side: ShipId) => 0;
+/** Units a second from rowing (#77). */
+export const oars = (c: Combat, side: ShipId, fighting?: Set<Pirate>) => rowing(c, side, fighting);
+/** Units a second from canvas. */
+export const sailThrust = (c: Combat, side: ShipId) => FULL_SPEED * c[side].power.sails / 3 * sailCondition(c, side);
 /** Units a second this ship could make with someone steering. The wheel itself adds nothing. */
-export const thrustOf = (c: Combat, side: ShipId) => FULL_SPEED * c[side].power.sails / 3 * sailCondition(c, side) + oars(c, side);
+export const thrustOf = (c: Combat, side: ShipId, fighting?: Set<Pirate>) => sailThrust(c, side) + oars(c, side, fighting);
 /** The chance to dodge a shot, from what the sails alone would give. `systemOutput` is the only caller, so every readout agrees with `impact`. */
 export function dodgeUnderHelm(c: Combat, side: ShipId, sails: number, fighting?: Set<Pirate>): number {
   if (!helmsman(c, side, fighting)) return sails * DODGE.adrift;
@@ -89,14 +92,32 @@ export interface Motion { net: number;
   thrust: Record<ShipId, number>;
   /** A line is stopping the gap from opening. */
   held: boolean }
+/** What her helmsman can use: nothing at all with nobody at the wheel. */
+const crewed = (c: Combat, side: ShipId, fighting?: Set<Pirate>) => helmsman(c, side, fighting) ? thrustOf(c, side, fighting) : 0;
+/** How this ship pushes the gap by herself, before the other answers. A crewed harpoon hauls on the line as well as whatever drives her. */
+function pushOf(c: Combat, side: ShipId, thrust: number, fighting?: Set<Pirate>): number {
+  const order = orderOf(c, side, fighting);
+  return (order === 'close' ? -thrust : order === 'disengage' ? thrust : 0) - windOf(c, side, fighting);
+}
+/**
+ * Whether this ship has a use for her oars now (#77): somebody steers, and the order pulls against the water or the
+ * other ship. Rowers rest while she holds range with nothing pushing, dodges, or lies as close as she can get.
+ */
+export function pulling(c: Combat, side: ShipId, fighting?: Set<Pirate>): boolean {
+  if (!c.helm || c.result || !helmsman(c, side, fighting)) return false;
+  const order = orderOf(c, side, fighting), against = other(side);
+  if (order === 'disengage') return true;
+  if (order === 'evade') return false;
+  if (order === 'close' && c.helm.gap > MIN_GAP) return true;
+  const push = pushOf(c, against, crewed(c, against, fighting), fighting);
+  return order === 'close' ? push > 0 : push !== 0;
+}
 /** Both orders against each other. The simulation applies this and the helm panel shows it. */
 export function motion(c: Combat, fighting?: Set<Pirate>): Motion {
   const orders = { player: orderOf(c, 'player', fighting), enemy: orderOf(c, 'enemy', fighting) };
-  const crewed = (side: ShipId) => helmsman(c, side, fighting) ? thrustOf(c, side) : 0;
-  const thrust = { player: crewed('player'), enemy: crewed('enemy') };
+  const thrust = { player: crewed(c, 'player', fighting), enemy: crewed(c, 'enemy', fighting) };
   const push = (side: ShipId) => {
-    // A crewed harpoon hauls on the line as well as whatever her sails do.
-    const own = (orders[side] === 'close' ? -thrust[side] : orders[side] === 'disengage' ? thrust[side] : 0) - windOf(c, side, fighting), against = other(side);
+    const own = pushOf(c, side, thrust[side], fighting), against = other(side);
     // A ship holding her range answers the other's push with all the thrust she has, never more.
     return orders[against] === 'maintain' ? Math.sign(own) * Math.max(0, Math.abs(own) - thrust[against]) : own;
   };
@@ -123,9 +144,11 @@ export function stepHelm(c: Combat, dt: number, fighting: Set<Pirate>) {
     else if (h.steering[side]) say(c, side, 'Nobody is steering: we drift.', 'Nobody is steering the enemy ship: she drifts.');
     h.steering[side] = !!p;
   }
-  const { net } = motion(c, fighting), free = h.gap + net * dt, gap = Math.max(MIN_GAP, Math.min(ESCAPE_GAP, free));
+  // Whoever pulled for this step is the more tired for it.
+  const { net } = motion(c, fighting), rowed = SIDES.filter(side => pulling(c, side, fighting)), free = h.gap + net * dt, gap = Math.max(MIN_GAP, Math.min(ESCAPE_GAP, free));
   h.trend = gap === free ? net : (gap - h.gap) / dt;
   h.gap = gap;
+  for (const side of SIDES) tire(c, side, dt, rowed.includes(side), fighting);
 }
 /** Ends the battle for a ship steered clear away. True once, when it happens. If both are running, the faster one got away; a tie is ours. */
 export function escape(c: Combat): boolean {
@@ -209,6 +232,8 @@ export interface HelmStatus {
   gap: number; inBoardingRange: boolean;
   /** What she can make with someone steering, and the state of her sails from 0 to 1. */
   thrust: number; sails: number;
+  /** The part of `thrust` that comes from rowing (#77). */
+  oars: number;
   /** A line `cutLine` would cut now, or start on. */
   canCut: boolean;
   /** Seconds until the harpoon line being cut parts, or null while nobody cuts. */
@@ -267,14 +292,14 @@ function problemsOf(c: Combat, side: ShipId, { net, thrust, held }: Motion): Hel
 export function helmStatus(c: Combat, side: ShipId): HelmStatus | null {
   const h = c.helm;
   if (!h) return null;
-  const base = { order: orderOf(c, side), gap: h.gap, inBoardingRange: inBoardingRange(c), thrust: thrustOf(c, side), sails: sailCondition(c, side) };
+  const base = { order: orderOf(c, side), gap: h.gap, inBoardingRange: inBoardingRange(c), thrust: thrustOf(c, side), sails: sailCondition(c, side), oars: oars(c, side) };
   if (c.result) return { ...base, operator: null, onTheWay: null, trend: 'holding', speed: 0, canCut: false, cutting: null, problems: [], text: h.escaped ? escapeText(c) : 'The battle is over.' };
   const pirate = helmsman(c, side), m = motion(c), stopped = (m.net < 0 && h.gap <= MIN_GAP) || (m.net > 0 && h.gap >= ESCAPE_GAP), speed = stopped ? 0 : m.net;
   const problems = problemsOf(c, side, m), trend = speed > 0 ? 'opening' : speed < 0 ? 'closing' : 'holding';
   const doing = pirate ? `${pirate.name} is ${DOING[base.order]}` : null, cutting = cuttingLine(c, side);
   return {
     ...base, operator: pirate, onTheWay: walkingToHelm(c, side), trend, speed, canCut: !!pirate && (severable(c, side).length > 0 || (harpoonLines(c, other(side)).length > 0 && !cutting)), cutting: cutting ? HARPOON.cut - cutting.cut! : null, problems,
-    text: `${[doing, ...problems.map(p => p.text)].filter(Boolean).join('. ')}.`,
+    text: `${[doing, ...problems.map(p => p.text), oarNote(c, side)].filter(Boolean).join('. ')}.`,
   };
 }
 /** Who would be lost if the captain got away now, for a warning beforehand; null while everyone is aboard. */
