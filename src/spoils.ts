@@ -58,6 +58,6 @@ export function openBattle(run: RunState, boss: boolean): Combat {
   const spoil = spoilOf(run); if (spoil) c.events.push(`${spoil.name}: ${spoil.effect[0].toLowerCase()}${spoil.effect.slice(1)}`);
   return c;
 }
-/** What the port should say about a charm beside these spoils, or ''. Only the Knot does similar work. */
+/** What the port should say about a charm beside these spoils, or ''. One short line: only the Knot does similar work. */
 export const charmNote = (run: Pick<RunState, 'spoils'>, item: string) => item === 'shipwrights-knot' && run.spoils?.taken === 'drowned-hands'
-  ? 'You get both: the Knot speeds your crew, the drowned hands work in empty rooms.' : '';
+  ? 'You get both: the drowned hands tend the empty rooms.' : '';

@@ -19,6 +19,7 @@ import { mountSpoils } from './spoils-view';
 import { recapOf } from './recap';
 import { endScreen, pastVoyages } from './end-view';
 import { openVoyage, VoyageHistory } from './history';
+import { ignoreLeftovers } from './leftover';
 import { allHands, awayFromPost, chooseBoard, chooseCancel, chooseRetreat, commandPrompt, createCommandUI, makePost, roomLabel, selectCrew, selectSystem, syncCommands, tapRoom, type CommandUI, type Outcome } from './commands';
 import { firstVisibleHook, hookTipText } from './threats';
 import { systemLabel, systemReadout } from './readouts';
@@ -325,6 +326,7 @@ export function createApp(env: AppEnv): AppHandle {
     for (const key of warningKeys(run)) audio.play('mutiny', key);
     const rebels = run.player.crew.filter(p => e.mutineers.includes(p.id));
     overlay(`<p class="eyebrow mutiny-eyebrow">⚠ ${e.kind === 'refusal' ? 'CREW REFUSAL' : 'MUTINY'}</p><h2 id="dialog-title"></h2><p class="story" id="mutiny-story"></p><ul class="mutiny-crew" aria-label="Mutineers">${rebels.map(p => `<li>${markSvg(markOf(p.id, p.name), 20)}<span class="mutiny-name"></span><small>☺ ${Math.round(p.morale)} · ⚑ ${Math.round(loyaltyOf(run!, p.id))} loyalty</small></li>`).join('')}</ul><div class="choices">${mutinyOptions(run).map(o => `<button class="choice" data-mutiny="${o.id}" ${o.available ? '' : 'disabled'}><strong>${esc(o.title)}</strong><small>${esc(o.effect)}${o.available ? '' : ` · ${esc(o.reason)}`}</small></button>`).join('')}</div>`, null, 'mutiny-modal');
+    ignoreLeftovers($('#modal')!);
     $('#dialog-title')!.textContent = e.kind === 'refusal' ? `${leader?.name ?? 'A pirate'} refuses to sail.` : `${leader?.name ?? 'The crew'} leads a mutiny.`;
     $('#mutiny-story')!.textContent = e.kind === 'refusal'
       ? `“Not another league until we see coin or sleep, captain.” The crew watches to see what you do. The Wayward can’t sail until you answer.`
@@ -613,7 +615,7 @@ export function createApp(env: AppEnv): AppHandle {
     store.clear(); audio.setLoop('fire', false);
     if (!victory) audio.play('defeat', `defeat:${run.seed}:${run.arrival}`);
     app.innerHTML = header() + endScreen(recapOf(run)!, run.journal);
-    bindHeader();
+    bindHeader(); ignoreLeftovers($('.end-screen')!);
     $('#restart')!.addEventListener('click', startNew);
     $('#end-title')!.addEventListener('click', () => renderStart());
   }

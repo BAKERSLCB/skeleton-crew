@@ -16,6 +16,8 @@ const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage', PAST_KEY = 's
 const dist = resolve(root, process.env.DIST || 'dist'), failures = resolve(root, 'work/browser-failures'), captures = process.env.CAPTURES;
 const phone = (width, height) => ({ width, height, touch: true }), desktop = (width, height) => ({ width, height, touch: false });
 const LIMIT = 180_000, SETTLE = 500;
+/** A mutiny and the end screen ignore presses for this long after they open (src/leftover.ts, 700 ms). */
+const LEFTOVER = 750;
 const COMPACT = phone(667, 320), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
 
 // ---- static server: dist/ at the Pages path, nothing anywhere else -------------------
@@ -296,6 +298,9 @@ class Voyage {
     await this.says('.port-message', /^Purchased /);
     await this.purse(-price);
   }
+  async middle(selector) { const b = await (await this.reachable(selector)).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }
+  /** The enabled button at this point, by its answer or its ID. */
+  under([x, y]) { return this.page.evaluate(([x, y]) => { const b = document.elementFromPoint(x, y)?.closest('button:not(:disabled)'); return b ? b.dataset.mutiny ?? b.id : ''; }, [x, y]); }
   past() { return this.page.evaluate(key => JSON.parse(localStorage.getItem(key))?.voyages ?? [], PAST_KEY); }
   /** The ending, why it came to that and who to remember, with the way to sail again already in reach. */
   async ended(ending, title, reason, gold, why, memory) {
@@ -322,7 +327,7 @@ class Voyage {
     assert(await inside(), 'the dialog did not take focus');
     for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) { await this.key(key); assert(await inside(), `${key} left the dialog`); }
   }
-  async restart(seed) { await this.press('#restart', { scrolls: true }); await this.fresh(seed); }
+  async restart(seed) { await this.page.waitForTimeout(LEFTOVER); await this.press('#restart', { scrolls: true }); await this.fresh(seed); }
 }
 const ROOMS = ['Cannons', 'Ward-witch', 'Sails', 'Bilge pumps', 'Cargo hold', 'Quarters'];
 
@@ -337,7 +342,7 @@ async function victory(v, url) {
   await v.keep('drowned-hands');
   await v.press('[data-crew-roster]'); await v.says('.crew-spoils', /^The drowned hands\. Fires and leaks/, true); await v.snap('crew'); await v.press('#close', { scrolls: true });
   await v.sail('sea-3-0'); await v.says('.port-balances', /The drowned hands$/);
-  await v.press('[data-item="shipwrights-knot"]', { scrolls: true }); await v.says('.port-note', /^You get both: /, true); await v.snap('knot');
+  await v.press('[data-item="shipwrights-knot"]', { scrolls: true }); await v.says('.port-effect', /^You get both: /); await v.reachable('.port-buy'); await v.snap('knot');
   await v.buy('recruit-gunner', 40);
   await v.reload();
   await v.purse(); await v.says('[data-item="recruit-gunner"]', /Sold out/, true);
@@ -382,8 +387,11 @@ async function sunk(v, url) {
   await v.sail('sea-1-1'); await v.answer(1, -10);
   await v.sail('sea-2-1'); await v.opening();
   for (const system of ['cannons', 'cannons', 'ward', 'ward', 'sails']) await v.power(system, -1);
-  await v.says('.power-budget', /5\/6/); await v.resume();
+  await v.says('.power-budget', /5\/6/); const cannons = await v.middle('[data-select-system="cannons"]'); await v.resume();
   assert.equal(await v.play(), 'over');
+  // An order for the guns, given just as she sank.
+  await v.page.touchscreen.tap(...cannons); assert.equal(await v.save(), null, 'a late order in battle sailed another voyage');
+  await v.$('.end-screen').waitFor(); assert.equal(await v.under(cannons), 'restart', 'nothing lies under the late order: this route needs another look');
   await v.ended('Sunk in battle', /keeps.*her secrets/, /The Wayward sank to The Black Fin/, 0, /^She went in with 180 of 180 hull and held out for \d+:\d\d\./);
   // Neither a reload nor the title offers it again, and it stays recorded once.
   const [ended] = await v.past(); await v.page.reload();
@@ -502,6 +510,32 @@ async function still(v, url) {
   assert(now - then <= 2, `the clock jumped from ${then}s to ${now}s`);
   await v.press('#help'); await v.press('#to-title', { scrolls: true }); await v.press('#continue'); await v.opening(); await quiet('starting again');
 }
+/** Seed 22 with a mutiny behind the spoils: the second half of a double tap on Keep must not answer it. */
+async function doubleTap(v, url) {
+  const { page } = v;
+  await v.open(url); await v.newVoyage(22);
+  await v.sail('sea-1-0'); await v.answer(0, 25); await v.sail('sea-2-0'); await v.opening();
+  await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume();
+  assert.equal(await v.play(), 'over'); await v.reachable('[data-spoil]:first-child');
+  // The whole crew rises on the same arrival. A hard voyage can bring that about, but no short route does.
+  await page.evaluate(key => {
+    const save = JSON.parse(localStorage.getItem(key)), ids = save.ship.crew.map(p => p.id);
+    for (const p of save.ship.crew) p.morale = 20; for (const r of save.memory.crew) r.loyalty = 20;
+    Object.assign(save.mutiny, { lastArrival: save.arrival, pending: { id: `${save.seed}:${save.arrival}:mutiny`, arrival: save.arrival, kind: 'showdown', ringleader: ids[0], mutineers: ids } });
+    localStorage.setItem(key, JSON.stringify(save));
+  }, SAVE_KEY);
+  await v.reload(); const before = await v.save();
+  await v.press('[data-spoil="drowned-hands"]'); const keep = await v.middle('#take-spoils'); v.note('keep, twice');
+  await page.touchscreen.tap(...keep); await page.touchscreen.tap(...keep);
+  const after = await v.save(); assert.equal(after.spoils.taken, 'drowned-hands');
+  assert.deepEqual([after.gold, after.mutiny], [before.gold, before.mutiny], 'the second tap answered the mutiny');
+  await v.reachable('.mutiny-modal [data-mutiny="bribe"]'); await v.snap('mutiny');
+  assert.equal(await v.under(keep), 'bribe', 'no bribe lies under the second tap: this route needs another look');
+  // Once the captain has seen it, the same tap counts, once.
+  await page.waitForTimeout(LEFTOVER); await page.touchscreen.tap(...keep); await page.touchscreen.tap(...keep);
+  await v.$('.mutiny-modal').waitFor({ state: 'detached' }); const paid = await v.save();
+  assert.deepEqual([paid.gold, paid.mutiny.pending], [before.gold - 45, null]);
+}
 /** Seed 22 with an uneasy crew: the mutiny warning sounds once for each arrival, however often the page is reloaded. */
 async function warnedOnce(v, url) {
   const growls = () => v.page.evaluate(() => window.voyageTally.growls);
@@ -569,6 +603,8 @@ const scenarios = [
   { name: 'still', size: REGULAR, seeds: [22], run: still, realTime: true },
   { name: 'still', size: COMPACT, seeds: [22], run: still, realTime: true },
   { name: 'warned-once', size: COMPACT, seeds: [22], run: warnedOnce, realTime: true },
+  { name: 'double-tap', size: COMPACT, seeds: [22], run: doubleTap },
+  { name: 'double-tap', size: REGULAR, seeds: [22], run: doubleTap },
   { name: 'insets', size: COMPACT, seeds: [22], run: insets },
   { name: 'keyboard', size: DESKTOP, seeds: [22], run: keyboard },
 ];
