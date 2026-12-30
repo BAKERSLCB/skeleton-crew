@@ -1,0 +1,87 @@
+# Fleet cruise
+
+Six linked battles on one of the four fleet hulls, with a harbour before each ([#71](https://github.com/ch-leon/skeleton-crew/issues/71)). It is separate from the public voyage: `src/run.ts`, its saves and its rules are unchanged. The rules live in `src/fleet/cruise*.ts` and have no page of their own yet.
+
+| Module | What it holds |
+| --- | --- |
+| [`cruise.ts`](../src/fleet/cruise.ts) | The state and every action in harbour |
+| [`cruise-chart.ts`](../src/fleet/cruise-chart.ts) | Waters, harbours, people and the Black Fin on each leg, all from the seed |
+| [`cruise-fittings.ts`](../src/fleet/cruise-fittings.ts) | Sockets, spares and ammunition |
+| [`cruise-battle.ts`](../src/fleet/cruise-battle.ts) | Making the next battle and folding the result back in |
+| [`cruise-view.ts`](../src/fleet/cruise-view.ts) | A harbour in words, for a page |
+| [`cruise-save.ts`](../src/fleet/cruise-save.ts) | The save |
+| [`cruise-sim.ts`](../src/fleet/cruise-sim.ts) | Simple captains for the report and tests |
+
+## The course
+
+- Every cruise starts with Kit, Rook, Nell and Vesper and 25 gold, on a hull the captain picks and keeps. Berths: Kestrel 8, Wayward 12, Tempest 18, Crownfall 24.
+- A leg is a harbour, then a battle. The first harbour comes before the first battle.
+- The seed decides the waters, the harbours, who is there and the Black Fin's size. She starts with two or three hands and grows. The last leg is her flagship. On every hull but the Kestrel the flagship has her best gun crews, which load faster and hit harder.
+- The Kestrel has one gun and no ward, so she meets each size a leg later.
+- How a captain gets a larger hull is not decided, so there is no way to.
+
+## Harbours
+
+Each has two or three stops. There are always people, and always something for the ship. A wreck comes at least every second leg. There is a yard at the first harbour and at every one from the fourth.
+
+| Stop | What it offers |
+| --- | --- |
+| Tavern | Two or three people. An untrained hand costs about 18 gold, a gunner, mender or ward hand about 30, less if hurt. At the first harbour somebody always costs less than the opening gold. |
+| Wreck | One survivor, free but hurt, or 15 to 30 gold of salvage. Not both. |
+| Yard | 30 hull for 15 gold, a room for 3 gold a quarter, deck gun 60, harpoon 45, rowing benches 40, chain shot 30 |
+| Quiet cove | Once, for nothing: 20 hull, 25 condition in every room, 30 health and 10 morale for everyone |
+
+- Every offer has an id and is settled once, ever. A second tap, a reload or a later harbour cannot charge again or bring a second copy of anyone. Each lot of timber has its own id.
+- Somebody turned down is gone. Nobody met on a cruise shares a name with anyone else on it.
+- A newcomer gets a post: the wheel or main battery if nobody has it, then a free station that suits them, a gun nobody works, or the next watch. They take single and group orders like anyone else.
+- Fittings are bought into the spares and then placed. Only mounts on the plan take a deck gun or harpoon. Benches go in an oar bay, or the cargo bay on a hull without one. The rail starts bare.
+
+## After a battle
+
+- A win pays gold and one prize: 45 gold; 45 and chain shot; 50 and a deck gun; 60 and healing for everyone; 70 and up to 60 hull; 120 and her flag. Chain shot already aboard is sold for 30.
+- Getting away pays nothing, and so does letting her get away. Anyone on the wrong ship is left behind. On the last leg it ends the cruise with the flagship afloat.
+- Sinking ends the cruise. So does having nobody left.
+- When the guns stop, each person on their feet can save one who is down, and a mender two. Those saved wake with 20 health. The rest die. This is a proposal: nothing in the game killed anyone before.
+- Hull, room condition, health, morale, posts, power, bonds and memories carry over. Fires, holes and water do not, but what they broke stays broken.
+- If the helm or main battery loses its owner, someone else takes the post.
+
+## Save
+
+The cruise is kept under `skeleton-crew.fleet-cruise`, version 1. Its battle has its own checkpoint in the format of `battle-save.ts`, under `skeleton-crew.fleet-cruise-battle`, which is not the single fleet battle's key. While at sea the cruise records the id of the battle it waits for. A battle carries that id and what each pirate has been through, so a result counts once and a reload mid-battle ends the same way. A missing or foreign checkpoint starts the same battle from its opening.
+
+A save has to add up. Everyone who joined must be aboard or lost, every fitting must have been bought or won, and every battle so far must have a result.
+
+## What the numbers say
+
+`npx vite-node scripts/cruise-report.ts` takes about a minute. The captains only differ in what they buy first. All of them take free survivors, except the last.
+
+People aboard as they sail, mean of seeds 1 to 200. Battles are replaced by a stand-in that always wins:
+
+| Hull | Captain | Leg 1 | 2 | 3 | 4 | 5 | 6 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Kestrel | Hires first | 5.7 | 7.6 | 8.0 | 8.0 | 8.0 | 8.0 |
+| Wayward | Hires first | 5.7 | 7.8 | 10.1 | 11.8 | 12.0 | 12.0 |
+| Wayward | Guns first | 5.7 | 7.8 | 9.6 | 10.8 | 11.7 | 12.0 |
+| Crownfall | Hires first | 5.7 | 7.8 | 10.1 | 12.7 | 15.1 | 17.7 |
+| Any | Pays nobody | 4.7 | 5.3 | 6.0 | 6.6 | 7.2 to 7.3 | 7.7 to 8.0 |
+
+Cruises won out of 3, seeds 1 to 3, every battle fought on the real engine. Every loss came on the fifth or sixth leg:
+
+| Captain | Kestrel | Wayward | Tempest | Crownfall |
+| --- | ---: | ---: | ---: | ---: |
+| Hires first, repairs first or guns first | 3 | 2 | 3 | 3 |
+| Pays nobody | 2 | 2 | 3 | 3 |
+| Stays at four | 2 | 0 | 0 | 0 |
+
+- The first hire was affordable at the first harbour on all 200 seeds. A trained one was on 107 of them.
+- That hire competes with a second hand or, a leg later, with timber or half a deck gun.
+- A free crew is enough. Paying hands fill the Kestrel by leg 3 and the Wayward by leg 4 or 5, and put about 12 aboard the larger two by leg 4.
+
+### Limits
+
+- Three seeds is a check that a cruise can be finished, not a win rate.
+- The simple captain never boards, never leaves a fight and never places power. In these runs hardly anybody was hurt, so nothing here tests deaths, escapes or hiring to replace the lost.
+- Hiring first and repairing first came out almost the same, because money for both was usually there.
+- The Kestrel can still be won with four.
+- Deck guns, harpoons, benches and chain shot are bought, stored and handed to the engine, but it does not use them yet (#74, #75, #77). The extra gun in "guns first" did nothing in these battles.
+- Prices, prizes and the Black Fin's growth are first guesses for [#81](https://github.com/ch-leon/skeleton-crew/issues/81).

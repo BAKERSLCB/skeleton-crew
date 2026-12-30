@@ -5,6 +5,7 @@
  */
 import { BOARDING, createBoarding } from './boarding';
 import { DEFAULT_COMBAT_MODIFIERS, musterPlayer, seeded, soundRooms, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Rng, type Ship, type System } from './combat';
+import { createLedger } from './crew-memory';
 import { beginCues } from './cues';
 import { mountGuns } from './gunnery';
 import { createHelm } from './helm';
@@ -62,8 +63,10 @@ export function makeBlackFin(hull: HullId, count = HULL_PLANS[hull].vessel!.crew
   if (hasSystem(ship, 'ward')) ship.ward = 12;
   return ship;
 }
-export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; modifiers?: CombatModifiers }
-export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS }: FleetOptions = {}): Combat {
+export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; modifiers?: CombatModifiers;
+  /** For a battle whose result somebody is waiting for (#71). It also keeps a ledger for crew memories. */
+  battleId?: string }
+export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS, battleId }: FleetOptions = {}): Combat {
   if (!player.hullClass) throw new Error('Not a fleet hull');
   const enemy = makeBlackFin(hull, enemyCrew);
   musterPlayer(player, modifiers);
@@ -73,6 +76,7 @@ export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player
     paused: true, elapsed: 0, target: planOf(enemy).stations.cannons[0], ghost: false, result: null,
     events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, shots: [], helm: createHelm(),
   };
+  if (battleId) { c.battleId = battleId; c.ledger = createLedger(c); }
   beginCues(c);
   return c;
 }
