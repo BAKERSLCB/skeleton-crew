@@ -123,8 +123,18 @@ export function sickroom(c: Ctx) {
   path('M265 33H284V47H300V65H284V80H265V65H249V47H265Z', paper, null);
 }
 
-export function galley(c: Ctx) {
-  const { group, pop, path, fill, line, seg, dot, halo } = brushes(c);
+export function cauldron(c: Ctx) {
+  const { path, fill, line, seg } = brushes(c);
+  path('M-45 10Q-77 -13 -49 -12H46Q75 -13 44 9Z', gold, black, 5);
+  path('M-44 -13H44Q55 33 0 27Q-52 28 -44 -13Z', wood, black, 6);
+  fill('M-35 -10H-15L-14 15Q-39 14 -35 -10Z', gold);
+  line('M-50 -13H50M-35 7Q4 15 33 7', black, 5);
+  seg(-47, -14, 47, -14, gold, 5);
+}
+
+/** A cold galley has lost its fire, its glow and the pot from the hob. */
+export function galley(c: Ctx, lit = true) {
+  const { group, pop, path, line, seg, dot, halo } = brushes(c);
   seg(126, 32, 389, 32, black, 12);
   seg(128, 30, 390, 30, wood, 5);
   for (const [x, y] of [[165, 73], [204, 60], [365, 69]]) {
@@ -135,7 +145,7 @@ export function galley(c: Ctx) {
     dot(x, y, 8, oak);
     line('M' + (x - 9) + ' ' + y + 'q0 -8 10 -9', gold, 3);
   }
-  halo(274, 138, 106, '#ff641f8c');
+  if (lit) halo(274, 138, 106, '#ff641f8c');
   // Brick hearth with glowing coals, iron grate and a copper cauldron.
   path('M200 175L209 113H336L346 175Z', oak, black, 7);
   for (const y of [123, 143, 163]) {
@@ -143,20 +153,18 @@ export function galley(c: Ctx) {
     for (let i = 0; i < 4; i++) seg(210 + i * 33, y, 237 + i * 33, y, y === 143 ? oak : wood, 14);
   }
   path('M221 175V144Q265 108 323 144V175Z', black, black, 5);
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; lit && i < 7; i++) {
     const x = 234 + 13 * i;
     dot(x, 161 - i % 2 * 5, 9, red);
     dot(x, 158 - i % 2 * 5, 6, gold, 4);
   }
   seg(225, 165, 319, 165, slate, 5);
   seg(198, 113, 352, 113, black, 14);
-  group(273, 84);
-  path('M-45 10Q-77 -13 -49 -12H46Q75 -13 44 9Z', gold, black, 5);
-  path('M-44 -13H44Q55 33 0 27Q-52 28 -44 -13Z', wood, black, 6);
-  fill('M-35 -10H-15L-14 15Q-39 14 -35 -10Z', gold);
-  line('M-50 -13H50M-35 7Q4 15 33 7', black, 5);
-  seg(-47, -14, 47, -14, gold, 5);
-  pop();
+  if (lit) {
+    group(273, 84);
+    cauldron(c);
+    pop();
+  }
   keg(c, 374, 174, .75);
   for (const [x, y] of [[359, 105], [376, 101], [390, 105]]) {
     dot(x, y, 11, black);

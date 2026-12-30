@@ -23,6 +23,8 @@ The top-left ship button switches between four fights. Each keeps its own crew p
 
 This is a stand-alone comparison of hull sizes and controls. The Black Fin uses a brigantine or frigate with dark sails. Fighting uses a short duel with equal starting hull health and a scripted boarding party. The voyage, earlier playtests and their saves stay separate.
 
+[Fleet rooms](FLEET-ROOMS.md) covers the damage, hazards and room numbers drawn for these four hulls. This page does not use them yet.
+
 ## Verify
 
 Run `npm test` and `npm run build`. Serve the Ink output with `python3 -m http.server 4972 --bind 127.0.0.1 --directory work/ink-preview`. With Playwright, Chromium and WebKit installed, use a second terminal for the phone checks.

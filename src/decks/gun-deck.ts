@@ -46,6 +46,17 @@ export function powderRack(c: Ctx) {
   line('M125 151Q109 149 110 168L116 175', '#cf9851', 3);
 }
 
+export function books(c: Ctx) {
+  const { group, pop, path, fill, seg } = brushes(c);
+  for (const [i, accent] of [sea, rust, oak].entries()) {
+    group(349 + i * 4, 167 - i * 14, i === 2 ? -.08 : 0);
+    path('M-28 -7H25V7H-28Q-37 0 -28 -7Z', accent, black, 4);
+    fill('M-15 -4H23V3H-14Z', '#e5ac64');
+    seg(-24, -6, -24, 6, gold, 3);
+    pop();
+  }
+}
+
 export function reliquary(c: Ctx) {
   const { group, pop, dot, path, seg, line, fill, halo } = brushes(c);
   const { x, y } = fittings.focus;
@@ -77,13 +88,7 @@ export function reliquary(c: Ctx) {
   // Books chained to a shelf and pendant charms above. Leave the centre
   // of the right wall dark behind the witch's head and raised hands.
   halo(358, 149, 64, '#669dcd54');
-  for (const [i, accent] of [sea, rust, oak].entries()) {
-    group(349 + i * 4, 167 - i * 14, i === 2 ? -.08 : 0);
-    path('M-28 -7H25V7H-28Q-37 0 -28 -7Z', accent, black, 4);
-    fill('M-15 -4H23V3H-14Z', '#e5ac64');
-    seg(-24, -6, -24, 6, gold, 3);
-    pop();
-  }
+  books(c);
   seg(337, 11, 337, 60, black, 4);
   seg(376, 11, 376, 80, black, 4);
   path('M337 44Q353 69 329 72Q347 84 354 62Z', gold, black, 3);
