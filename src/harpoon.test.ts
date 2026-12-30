@@ -9,7 +9,7 @@ import { workersAt } from './fleet/orders';
 import { crewRow } from './fleet/roster';
 import { createFleetCombat, makeBlackFin, makeFleetShip, type FleetOptions } from './fleet-battle';
 import { fireHarpoon, HARPOON, harpoonAt, harpoonLines, harpoonStatus, releaseHarpoon } from './harpoon';
-import { BOARD_RANGE, cutLine, flightTime, FULL_SPEED, helmStatus, holds, motion, setHelm, steer } from './helm';
+import { BOARD_RANGE, cutLine, flightTime, FULL_SPEED, helmStatus, holds, MIN_GAP, motion, setHelm, steer } from './helm';
 import { planRoute } from './movement';
 import { HULL_IDS, HULL_PLANS, isLoadout, neighbours, planOf, spaceName, type HullId, type Loadout } from './plans';
 import { playerThreats, threatBadge, threatText } from './threats';
@@ -99,6 +99,27 @@ describe('what stands on the open deck (#75)', () => {
     expect(ship.crew.map(p => p.post)).toEqual(before.map(post => post === 3 ? 1 : post));
     expect([spaceName(ship, 1), spaceName(ship, 3), spaceName(ship, 4)]).toEqual(['Harpoon', 'Open deck', 'Rail']);
     expect(operator(c, 'player', 1)).not.toBe(null);
+  });
+  it('posts nobody to an empty mount, however the ship came by it and whether or not they had a post', () => {
+    const mounts: Loadout = { 1: 'empty', 3: 'empty' }, fresh = makeFleetShip('frigate', undefined, mounts, {}).crew.map(p => p.post);
+    const bare = (c: Combat) => c.player.crew.filter(p => planOf(c.player).spaces[p.post!].kind === 'empty' && p.post !== planOf(c.player).rail).map(p => p.name);
+    for (const posted of [true, false]) for (const own of [true, false]) {
+      const ship = makeFleetShip('frigate');
+      if (!posted) for (const p of ship.crew) delete p.post;
+      if (own) Object.assign(ship, { mounts: { ...mounts }, oars: {} });
+      const c = createFleetCombat(ship, own ? {} : { mounts, oars: {} }), posts = ship.crew.map(p => p.post);
+      expect([posted, own, bare(c), new Set(posts).size]).toEqual([posted, own, [], ship.crew.length]);
+      // Without posts of their own they get those of a ship built that way.
+      if (!posted) expect(posts).toEqual(fresh);
+    }
+    // One lost post among chosen ones, and more hands than spaces.
+    const some = makeFleetShip('frigate'), kept = some.crew.map(p => p.post); delete some.crew[2].post; some.mounts = { 1: 'empty' };
+    createFleetCombat(some);
+    expect(some.crew.filter((p, i) => p.post !== kept[i]).length).toBeLessThanOrEqual(1);
+    const crowd = makeFleetShip('sloop', 24); for (const p of crowd.crew.slice(12)) delete p.post;
+    expect(bare(createFleetCombat(crowd, { mounts: { 2: 'empty' } }))).toEqual([]);
+    const packed = makeFleetShip('brigantine', 24); for (const p of packed.crew.slice(3)) delete p.post;
+    expect(bare(createFleetCombat(packed, { mounts: { 2: 'empty' } }))).toEqual([]);
   });
 });
 
@@ -238,6 +259,26 @@ describe('lines together', () => {
     until(c, () => nell.shipId === 'enemy', 20);
     expect(c.helm!.gap).toBeLessThanOrEqual(BOARD_RANGE);
   });
+  it.each(SIDES)('blames the harpoon and not the other ship while the %s winds her in', side => {
+    const { c } = caught(side, 2, 0), them = other(side), told = () => helmStatus(c, side)!, winding = side === 'player' ? 'Our harpoon is winding them in' : 'Their harpoon is winding us in';
+    steer(c, side, 'maintain');
+    expect(told()).toMatchObject({ trend: 'closing', problems: [{ kind: 'line', text: winding }] });
+    // Dodging, or running with less than the winch and the sails together, changes nothing.
+    sails(c, them, 3); steer(c, them, 'evade');
+    expect(told().problems).toEqual([{ kind: 'line', text: winding }]);
+    steer(c, them, 'disengage');
+    expect(told()).toMatchObject({ trend: 'closing', problems: [{ kind: 'line', text: winding }] });
+    // Closing harder than she can answer is the other ship's doing.
+    steer(c, them, 'close');
+    expect(told().problems).toMatchObject([{ kind: 'matched' }]);
+    sails(c, side, 3);
+    expect(told().problems).toEqual([{ kind: 'line', text: winding }]);
+    // Nothing to explain once she lies alongside, or once the other ship holds against the winch.
+    c.helm!.gap = MIN_GAP; steer(c, them, 'evade');
+    expect(told()).toMatchObject({ trend: 'holding', problems: [] });
+    c.helm!.gap = 1000; steer(c, them, 'maintain');
+    expect(told()).toMatchObject({ trend: 'holding', problems: [] });
+  });
   it('cuts two harpoons one after the other, and winds with half as much again', () => {
     const c = calm(fight('brigantine', { enemy: 'brigantine', enemyMounts: { 2: 'harpoon' } }));
     sails(c, 'player', 0); sails(c, 'enemy', 0); c.helm!.gap = 1200;
@@ -296,6 +337,21 @@ describe('the Black Fin’s harpoon', () => {
 });
 
 describe('checkpoints', () => {
+  it.each(SIDES)('keep a line that bit as far off as both ships could get, whoever shot it (%s)', side => {
+    const c = calm(fight('galleon', { enemy: 'galleon' })), bay = c[side].harpoons![0].space, h = harpoonAt(c, side, bay)!;
+    for (const s of SIDES) {
+      const { banks, helm } = planOf(c[s]), hands = c[s].crew.filter(p => p.room !== helm && p.room !== bay);
+      sails(c, s, 3); banks.forEach((bank, i) => { for (const p of hands.slice(2 * i, 2 * i + 2)) p.room = p.destination = bank; });
+      expect(steer(c, s, 'disengage')).toEqual({ ok: true });
+    }
+    c.rng = seeded(3); c.helm!.gap = HARPOON.range; h.charge = 1;
+    expect(fireHarpoon(c, side, bay)).toEqual({ ok: true });
+    for (let i = 0; i < 20 && h.shot; i++) { step(c, .1); expect(restoreBattle(snapshotBattle(c))).toMatchObject({ status: 'ok' }); }
+    expect(h.line).not.toBe(null);
+    expect(c.helm!.gap).toBeGreaterThan(HARPOON.range + 130);
+    const copy = restore(c); copy.paused = false; run(c, 10); run(copy, 10);
+    expect(JSON.parse(snapshotBattle(copy)!)).toEqual(JSON.parse(snapshotBattle(c)!));
+  });
   it('keep the fittings and refuse what cannot be', () => {
     const c = fight('galleon', { mounts: { 2: 'harpoon', 5: 'empty', 6: 'deckgun' } }); run(c, 5);
     expect(restore(c).player).toMatchObject({ mounts: { 2: 'harpoon', 5: 'empty', 6: 'deckgun' }, harpoons: [{ space: 2 }] });
@@ -305,6 +361,9 @@ describe('checkpoints', () => {
       ['a line loaded', v => { Object.assign(v.player.harpoons[0], { charge: 1, line: 1 }); }], ['two irons at once', v => { Object.assign(v.player.harpoons[0], { charge: 0, line: 1, shot: { left: .5, flight: 1 } }); }],
       ['an endless line', v => { Object.assign(v.player.harpoons[0], { charge: 0, line: 99 }); }], ['cutting nothing', v => { v.player.harpoons[0].cut = 1; }],
       ['a line across open water', v => { Object.assign(v.player.harpoons[0], { charge: 0, line: 1 }); v.helm.gap = 2000; }],
+      ['a line further off than any iron bites', v => { Object.assign(v.player.harpoons[0], { charge: 0, line: 1 }); v.helm.gap = HARPOON.range + 136; }],
+      ['an iron over open water', v => { Object.assign(v.player.harpoons[0], { charge: 0, shot: { left: .5, flight: .9 } }); v.helm.gap = 2000; }],
+      ['an iron that never comes down', v => { Object.assign(v.player.harpoons[0], { charge: 0, shot: { left: 20, flight: 20 } }); }],
       ['an iron that lands before it is shot', v => { Object.assign(v.player.harpoons[0], { charge: 0, shot: { left: 2, flight: 1 } }); }],
     ];
     for (const [what, change] of spoil) { const v = JSON.parse(snapshotBattle(c)!); change(v); expect([what, restoreBattle(JSON.stringify(v)).status]).toEqual([what, 'invalid']); }

@@ -12,8 +12,8 @@ import { CANVAS } from './canvas';
 import { legalPower, seeded, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Room, type Ship } from './combat';
 import { beginCues } from './cues';
 import type { Gun, Shot } from './gunnery';
-import { HARPOON, harpoonLines, type Harpoon } from './harpoon';
-import { BOARD_RANGE, ESCAPE_GAP, FULL_SPEED, HELM_ORDERS, lines, MIN_GAP, type HelmState } from './helm';
+import { HARPOON, type Harpoon } from './harpoon';
+import { BOARD_RANGE, ESCAPE_GAP, flightOver, FULL_SPEED, HELM_ORDERS, lines, MIN_GAP, type HelmState } from './helm';
 import { STEP_SECONDS } from './movement';
 import { OARS } from './oars';
 import { fittedPlan, hasSystem, isHullId, isLoadout, isOarFit, planDistance, planOf, type HullPlan, type Loadout, type OarFit } from './plans';
@@ -22,6 +22,10 @@ import { PLAYTEST_CAPACITY } from './roster';
 export const BATTLE_KEY = 'skeleton-crew.fleet-battle';
 export const BATTLE_VERSION = 3;
 export const BATTLE_LIMIT = 200_000;
+/** Units a second with full sails and full benches on both ships, and a little for rounding. */
+const TOP = 2 * FULL_SPEED * (1 + OARS.full) + 1e-6;
+/** The longest a harpoon flies, and the widest gap it can bite across: both ships may run until the step in which it lands. */
+const FLIGHT = flightOver(HARPOON.range), REACH = HARPOON.range + TOP * STEP_SECONDS * Math.ceil(FLIGHT / STEP_SECONDS - 1e-6);
 type Saved = Omit<Combat, 'rng'> & { version: number; rng: number };
 
 export function snapshotBattle(c: Combat): string | null {
@@ -101,7 +105,7 @@ function readPirate(v: unknown, faction: ShipId, plans: Record<ShipId, HullPlan>
 }
 function readHarpoon(plan: HullPlan, v: unknown): Harpoon {
   const h = object(v, 'bad harpoon'), maybe = (n: unknown, max: number) => n === null ? null : num(n, 0, max, 'bad harpoon');
-  const shot = h.shot === null ? null : object(h.shot, 'bad harpoon'), flight = shot && num(shot.flight, .01, 30, 'bad harpoon');
+  const shot = h.shot === null ? null : object(h.shot, 'bad harpoon'), flight = shot && num(shot.flight, .01, FLIGHT + 1e-6, 'bad harpoon');
   const harpoon: Harpoon = {
     space: space(plan, h.space, 'bad harpoon'), charge: num(h.charge, 0, 1, 'bad harpoon'),
     shot: shot && { left: num(shot.left, 0, flight!, 'bad harpoon'), flight: flight! }, line: maybe(h.line, HARPOON.hold), cut: maybe(h.cut, HARPOON.cut),
@@ -165,10 +169,8 @@ function readHelm(v: unknown, crew: Pirate[]): HelmState {
   };
   need(h.escaped === null && list(h.leftBehind, 0, 'bad helm'), 'bad helm');
   const player = side('player'), enemy = side('enemy');
-  // Full sails and full benches on both ships, and a little for rounding.
-  const top = 2 * FULL_SPEED * (1 + OARS.full) + 1e-6;
   return {
-    gap: num(h.gap, MIN_GAP, ESCAPE_GAP, 'bad gap'), trend: num(h.trend, -top - 2 * HARPOON.wind * 3, top, 'bad gap'), escaped: null, leftBehind: [],
+    gap: num(h.gap, MIN_GAP, ESCAPE_GAP, 'bad gap'), trend: num(h.trend, -TOP - 2 * HARPOON.wind * 3, TOP, 'bad gap'), escaped: null, leftBehind: [],
     orders: { player: player.order, enemy: enemy.order }, wheel: { player: player.id, enemy: enemy.id }, steering: { player: player.steering, enemy: enemy.steering },
   };
 }
@@ -211,8 +213,7 @@ export function restoreBattle(raw: string | null): BattleLoad {
     const { hooks } = combat.boarding;
     need(allCrew(combat).every(p => !p.transit || hooks[p.faction].active === p.id || hooks[p.faction].queue.includes(p.id)), 'bad hook');
     need(!lines(combat).length || combat.helm!.gap <= BOARD_RANGE, 'a line across open water');
-    // The gap can still open while the iron flies, by a few ship lengths at most.
-    need(SIDES.every(side => !harpoonLines(combat, side).length) || combat.helm!.gap <= HARPOON.range + 100, 'a line across open water');
+    need(!SIDES.some(side => combat[side].harpoons!.some(h => h.shot || h.line !== null)) || combat.helm!.gap <= REACH, 'a line across open water');
     // A fresh cue log starts from this state, so nothing already seen or heard repeats.
     beginCues(combat);
     return { status: 'ok', combat };

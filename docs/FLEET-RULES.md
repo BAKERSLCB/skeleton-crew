@@ -82,7 +82,7 @@ The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([
 - `Ship.mounts` says what stands on each: `deckgun`, `harpoon` or `empty`. A bay it leaves out keeps the fitting on the plan. Anything else is refused.
 - `planOf` returns the plan as fitted, so guns, names, stations, duties, repairs and checkpoints all follow it. Guns and harpoons are known by their bay.
 - No fitting changes a walk. Boarders muster and land at the rail, the last bay, whatever is there.
-- Nobody is posted to an empty mount except at the rail. There are more mounts than hands on the larger hulls: a gun or harpoon without anyone at it does nothing.
+- Nobody opens a battle posted to an empty mount except at the rail, whether the ship was refitted for this battle or came that way. Someone whose place has gone takes the first post nobody has; someone without a post takes what a ship built that way would give them. There are more mounts than hands on the larger hulls: a gun or harpoon without anyone at it does nothing.
 
 ## Harpoons
 
@@ -90,7 +90,7 @@ The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([
 
 - A harpoon loads in 14 seconds while somebody works it. It takes no power. `fireHarpoon` is an order; it never shoots by itself.
 - It reaches 1300. The iron flies as long as a ball would, can be dodged, does no damage and is not stopped by the ward.
-- When it bites, neither ship can open the gap. Someone at the mount winds in at 20 units a second, and each further crewed harpoon adds half as much. The other ship's sails work against that. With nobody there the line holds but does not wind.
+- When it bites, neither ship can open the gap. Someone at the mount winds in at 20 units a second, and each further crewed harpoon adds half as much. The other ship's sails work against that. With nobody there the line holds but does not wind. When only that closes the gap under Maintain, the helm says so instead of calling the other ship faster.
 - Nobody crosses on it. Boarding still takes the hook, within 600.
 - A line ends in one of four ways: four unbroken seconds of cutting at the held ship's helm, the owner letting go (`releaseHarpoon`, which needs nobody there), the mount captured or below half condition, or 25 seconds. Then it loads again from nothing.
 - The helmsman goes on steering while cutting. A fire, a fight or a change of hands at the wheel stops the cutting, and it has to be ordered again. Several lines are cut one after another, the oldest first.
@@ -142,7 +142,7 @@ Boarders walk to their own rail, cross, land on the other ship's rail and walk t
 
 ## Checkpoints
 
-`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds deck mounts, harpoons with their lines and shots, patched canvas, the ammunition, the fitted oars and how tired everyone is. Older versions are refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
+`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds deck mounts, harpoons with their lines and shots, patched canvas, the ammunition, the fitted oars and how tired everyone is. Older versions are refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused, and so is a harpoon line further off than an iron shot at 1300 can bite with both ships running flat out (about 1434).
 
 ## Not decided here
 
