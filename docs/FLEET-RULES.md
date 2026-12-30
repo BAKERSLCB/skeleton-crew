@@ -46,7 +46,50 @@ A space has a condition when the ship holds a room for it (`ship.rooms[id]`). Ev
 - A hook can be thrown and a pirate can cross only within 600. Beyond that a hook lets go and its owner waits at the rail, someone on the rope turns back, and someone retreating waits at the enemy rail. A boarder waiting for range gives up the hook to anyone who wants to come home.
 - A hook that is biting or a pirate on the rope holds the ships together: the gap can close but not open. A ship with someone at the wheel can cut it. That costs the boarders their 12 second hook cooldown. A ship that cuts her own biting hook has called that boarder off, and they go back to their post; if the other ship cuts it, they wait at the rail to throw again. Nobody cuts a line that is bringing their own crew home.
 - Reaching 3000 under a staffed Disengage ends the battle as `escaped`. If both are running, the one with more thrust got away. Nobody wins and nothing is paid. Anyone still on the wrong ship is listed in `helm.leftBehind` for [#78](https://github.com/ch-leon/skeleton-crew/issues/78). Sinking on the same tick counts first.
-- The Black Fin follows the same rules. She holds her range, closes to 600 when she has a raider to send (1200 when she has not), and below 30% hull stops raiding, calls her people home and runs. She cuts every line that brings a boarder over, but lets our people leave: their crossing holds her until they land. If her helmsman falls, someone else takes the wheel.
+- The Black Fin follows the same rules. What she orders is in [her plan](#the-black-fins-plan). She cuts lines only when she runs, and then every line that brings a boarder over, but she lets our people leave: their crossing holds her until they land. If her helmsman falls, someone else takes the wheel.
+
+## The Black Fin's plan
+
+[`src/rival.ts`](../src/rival.ts) is her captain ([#80](https://github.com/ch-leon/skeleton-crew/issues/80)) and [`src/rival-crew.ts`](../src/rival-crew.ts) says where her people belong. She decides every 2 seconds, from the battle alone. The camera, the facing of a ship and the size of the screen never reach her.
+
+| Plan | Helm | People | Guns aim at |
+| --- | --- | --- | --- |
+| Stand off | Pulls away inside 800 until 1100, comes back beyond 1800 until 1500, otherwise evades | Wheel and every gun | Any room, evenly |
+| Board | Closes to 600, then on to 360, then holds | Wheel, one in three at the rail (3 at most), one gun | Our sails, helm and rail |
+| Run | Pulls away with three points in her sails | Wheel and one gun | Any room, evenly |
+
+- **Choosing.** Below 30% hull she runs. Otherwise she boards a smaller company that she can catch, and stands off from anyone else.
+- **Keeping to it.** A plan stands until it has made no progress for 24 seconds, and each change makes the next one 12 seconds slower. Closing or opening by 40 counts as progress. So does a raid under way, or a gun working out of hook range. A raid that cannot close becomes a stand-off. A stand-off pinned in hook range becomes a raid if she has the hands. If she cannot get clear when she runs, she turns and fights.
+- **Power.** Six points: guns 2, ward 1, sails 2, pumps 1, whichever way she fights. The plans differ in where her people stand.
+- **Boarding.** Only from hook range, with a sound rail and a fit pirate standing at it. One goes at a time. The hook's 2 seconds, the crossing's 3 and the 12 second cooldown are ours too.
+- **Repairs.** Whoever goes to a fire, a leak, a repair or a boarder leaves their station empty and nobody is moved up behind them. The nearest goes, and the helmsman last. At most one in three mend at once. The helm comes first, then what the plan needs: sails to board or run, guns to stand off. A job is kept until it is done, and only something more urgent takes anyone off it.
+- **Losing the means.** With her sails down or nobody steering she stops where she is. Nothing moves her but a hand at the wheel and mended rigging.
+
+### Where she differs from us, on purpose
+
+- She knows at once which of our guns are manned, and raids those first. We have to look at her decks, or post a lookout to have the empty stations named.
+- She steers and mends by rule, and thinks only every 2 seconds. We can pause at any moment.
+- Her guns choose a room about 4 seconds before they fire, and we are told which. Ours give no warning.
+- She always keeps somebody aboard. With three in five of her company fit or fewer, she sends nobody else.
+- She has no sick bay, so her hurt do not recover.
+- She sends one raider at a time. We may send as many as we like, though they still queue for the hook.
+
+### What was there before, and what was measured
+
+Before this, the Black Fin held her range, came to 600 whenever she could spare a raider, and sent whoever kept the rail over alone. The voyage's opener of two defenders was tried on the fleet hulls as well, 20 fights to a pairing against a ship that gave no orders. It lost every one, and nobody was at her wheel for 39 to 74% of the fight: two people cannot steer, load, mend and raid, and soon one of them is down. So the voyage keeps its two and a fleet hull sails with the full company on its plan. A company of two will never raid.
+
+The full company was better but had no intent. It beat a ship that gave no orders only from a Frigate, against a Kestrel (13 of 20) or a Wayward (3 of 20). One to three raiders landed in fights of three to seven minutes, and nothing showed what she wanted.
+
+The new plans were played 12 times in each of the 16 pairings, with a scripted captain who tends fires, leaks and boarders:
+
+| Against her | Result over the 16 |
+| --- | --- |
+| Close in and shoot her guns | Never lost. Won most fights in every hull but the Kestrel, from which she got away. |
+| Evade and shoot her guns | Lost 9 of 192, all to her Frigate. She usually got away in the end. |
+| Hold range and shoot her guns | Won or drew off, but a Kestrel or Wayward loses about four in ten to her Frigate |
+| Shoot only her sails, all fight | Slows her, and leaves her guns whole: a Kestrel or Wayward nearly always loses to her Frigate |
+
+Three points in her guns were tried first. Then a Wayward lost to her Frigate whatever it did, unless it closed at once.
 
 ## Crew
 
@@ -75,7 +118,7 @@ Boarders walk to their own rail, cross, land on the other ship's rail and walk t
 
 ## Checkpoints
 
-`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 adds the gap and both helms; version 1 is refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
+`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 adds the gap and both helms; version 1 is refused. The Black Fin's plan is an optional part of version 2: a battle saved without one loads as it is, and she makes a plan from where things stand. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
 
 ## Not decided here
 
