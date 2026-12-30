@@ -7,6 +7,7 @@
  */
 import { loaded, loadFor } from './ammo';
 import { shipId, type ShipId } from './boarding';
+import { isBound, paceOf } from './captives';
 import { BROADSIDE, bracingPirate, efficiency, enemyReload, impact, SPECIALIST, type Broadside, type Combat, type Pirate, type Ship, type SystemModifier } from './combat';
 import { emitCue } from './cues';
 import { operator } from './duty';
@@ -44,9 +45,9 @@ export interface GunReading { rate: number; worker: Pirate | null; problems: Sys
 export function readGun(c: Combat, side: ShipId, gun: Gun, dt = 1, fighting?: Set<Pirate>, crewed = crewedGuns(c, side, fighting)): GunReading {
   const ship = c[side], room = ship.rooms[gun.space], captured = c.boarding.capture[side][gun.space].captured;
   const worker = operator(c, side, gun.space, fighting), power = ship.power.cannons;
-  const boost = worker?.trait === SPECIALIST.cannons!.trait ? SPECIALIST.cannons!.boost : 1;
+  const boost = worker?.trait === SPECIALIST.cannons!.trait && !isBound(worker) ? SPECIALIST.cannons!.boost : 1, pace = worker ? paceOf(worker) : 1;
   const share = crewed > 1 ? (1 + GUNNERY.extraGun * (crewed - 1)) / crewed : 1;
-  const rate = captured || !worker ? 0 : dt / gunReload(c, side, gun.space) * power / 2 * efficiency(ship, gun.space) * boost * share;
+  const rate = captured || !worker ? 0 : dt / gunReload(c, side, gun.space) * power / 2 * efficiency(ship, gun.space) * boost * share * pace;
   const problems: SystemModifier[] = [];
   if (captured) problems.push({ kind: 'captured', loss: 1 });
   if (power <= 0) problems.push({ kind: 'unpowered', loss: 1 });

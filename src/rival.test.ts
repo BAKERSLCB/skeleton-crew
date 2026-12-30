@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { restoreBattle, snapshotBattle } from './battle-save';
+import { BATTLE_VERSION, restoreBattle, snapshotBattle } from './battle-save';
 import { BOARDING, moveCrewById, queueBoard } from './boarding';
 import { createCombat, makeShip, postOf, seeded, step, systemOutput, type Combat } from './combat';
 import { cuesSince } from './cues';
@@ -372,6 +372,13 @@ describe('choosing and changing her mind', () => {
     run(forced, 400);
     expect(landings(forced)).toBe(0); expect(forced.result).not.toBe(null);
   });
+  it('does not count people held aboard as company (#78)', () => {
+    const c = fight('brigantine', { enemy: 'brigantine' }); c.player.power.sails = 0; c.player.crew.push(...['a', 'b', 'c'].map(id => ({ ...c.player.crew[1], id })));
+    for (const p of c.player.crew.slice(4, 6)) p.health = 0;
+    expect(herChoice(c)).toBe('guns');
+    for (const p of c.player.crew.slice(6)) p.captivity = { state: 'held', story: [{ kind: 'taken', leg: 2 }], strain: 0 };
+    expect(herChoice(c)).toBe('board');
+  });
   it('gives up a chase that is not closing, and holds out longer each time', () => {
     expect([0, 1, 2].map(turns => patience({ ...fight('sloop').rival!, turns }))).toEqual([24, 36, 48]);
     const c = fight('sloop', { opening: 'board' }); c.player.power.cannons = c.enemy.power.cannons = 0;
@@ -456,7 +463,7 @@ describe('saves and the voyage', () => {
     expect(c.helm!.gap).toBe(before.helm.gap);
     // Her plan is kept if she had one. If not, she carries on with what she was doing.
     if (before.rival) expect(c.rival).toEqual(before.rival); else { expect(name).toContain('no plan'); expect(c.rival!.turns).toBe(0); }
-    const raw = snapshotBattle(c)!; expect(JSON.parse(raw).version).toBe(3); expect(restoreBattle(raw).status).toBe('ok');
+    const raw = snapshotBattle(c)!; expect(JSON.parse(raw).version).toBe(BATTLE_VERSION); expect(restoreBattle(raw).status).toBe('ok');
     c.paused = false; run(c, 900); expect(c.result).not.toBe(null);
   });
   it('refuses a version 2 battle that does not add up', () => {
@@ -465,10 +472,16 @@ describe('saves and the voyage', () => {
     expect(bad(v => { v.boarding.hooks.enemy.active = 'nobody'; })).toBe('invalid'); expect(bad(v => { v.player.hullClass = 'raft'; })).toBe('invalid');
     expect(bad(v => { v.helm.gap = 900; })).toBe('invalid'); expect(bad(v => { v.boarding.hooks.enemy.active = null; })).toBe('invalid'); expect(bad(v => { v.rival.tactic = 'ram'; })).toBe('invalid');
   });
+  it.each([3, 4])('loads a battle of version %i, with her plan or without one', version => {
+    const c = fight('frigate', { opening: 'board' }); run(c, 30); const v = JSON.parse(snapshotBattle(c)!); v.version = version;
+    const planned = restoreBattle(JSON.stringify(v)); if (planned.status !== 'ok') throw new Error(JSON.stringify(planned));
+    expect(JSON.parse(snapshotBattle(planned.combat)!)).toEqual({ ...v, version: BATTLE_VERSION });
+    delete v.rival; expect(restoreBattle(JSON.stringify(v))).toMatchObject({ status: 'ok', combat: { rival: { turns: 0 } } });
+  });
   it('gives a plan to a battle saved without one, from what she was doing', () => {
     const old = (change: (c: Combat) => void, opening: Opening = 'guns') => {
       const c = fight('brigantine', { opening, gap: 540 }); change(c);
-      const v = JSON.parse(snapshotBattle(c)!); expect(v.version).toBe(3); delete v.rival;
+      const v = JSON.parse(snapshotBattle(c)!); expect(v.version).toBe(BATTLE_VERSION); delete v.rival;
       const loaded = restoreBattle(JSON.stringify(v));
       if (loaded.status !== 'ok') throw new Error(JSON.stringify(loaded));
       expect(loaded.combat.player).toEqual(JSON.parse(JSON.stringify(c.player)));

@@ -321,7 +321,7 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
     // Only playing on writes it back.
     const was = JSON.parse(await page.evaluate(() => window.name)).elapsed; await tab.tap('#pause'); await tab.waitForTimeout(600); await tab.tap('#pause');
     const kept = await tab.evaluate(key => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem(key)); }, KEY);
-    assert.equal(kept.version, 3); assert(Math.abs(kept.helm.gap - 1100) < 60); assert(kept.elapsed > was && kept.rival.tactic); await tab.close();
+    assert.equal(kept.version, 5); assert(Math.abs(kept.helm.gap - 1100) < 60); assert(kept.elapsed > was && kept.rival.tactic); await tab.close();
   }
   // Held by her harpoon with a party on the way: the card, two warnings, the longest notice and the helm all have room (#74 to #77).
   {

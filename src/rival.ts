@@ -9,6 +9,7 @@
  * `captain` and `rivalHelm` act on the 2 s decision in `boarding.ts`. Everything else here is a pure read.
  */
 import { conscious, engaged, occupants } from './boarding';
+import { isBound } from './captives';
 import { SYSTEMS, type Combat, type Pirate, type Ship, type System } from './combat';
 import { DUTY, operator } from './duty';
 import { incomingShots } from './gunnery';
@@ -69,9 +70,9 @@ const canRaid = (c: Combat) => [...stationsOf(c, 'board')].some(([p, space]) => 
 const speedWith = (c: Combat, sails: number) => FULL_SPEED * sails / 3 * sailCondition(c, 'enemy') + oars(c, 'enemy');
 /** What the captain is making of the water now: nothing at all with nobody at the wheel. */
 const chase = (c: Combat) => helmsman(c, 'player') ? thrustOf(c, 'player') : 0;
-/** She boards a smaller company she can catch, and keeps her distance from anyone else. */
+/** She boards a smaller company she can catch, not counting anybody it holds (#78), and keeps her distance from anyone else. */
 export function herChoice(c: Combat): Opening {
-  const ours = c.player.crew.filter(conscious).length;
+  const ours = c.player.crew.filter(p => conscious(p) && !isBound(p)).length;
   return canRaid(c) && hands(c).length > ours && speedWith(c, planPower(c.enemy, 'board').sails) > thrustOf(c, 'player') ? 'board' : 'guns';
 }
 function adopt(c: Combat, tactic: Tactic, turns: number, atBay: boolean) {

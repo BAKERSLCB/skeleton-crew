@@ -3,6 +3,7 @@
  * when, and how far they get. It uses only the actions and orders a player has. `scripts/cruise-report.ts` prints it.
  */
 import { conscious, occupants } from '../boarding';
+import { isBound } from '../captives';
 import { allocate, postOf, type Combat, type Pirate } from '../combat';
 import { cutLine, helmStatus, setHelm } from '../helm';
 import { HULL_PLANS, planDistance, planOf, type HullId } from '../plans';
@@ -68,7 +69,7 @@ function react(c: Combat) {
   for (const room of trouble) {
     const fight = boarders(room) || landing.has(room), near = (p: Pirate) => planDistance(plan, p.room, room);
     let need = (fight ? 2 : 1) - crew.filter(p => p.destination === room).length;
-    for (const p of crew.filter(p => !trouble.includes(p.destination) && (!vital(p) || boarders(room)) && (!fight || p.health > 35)).sort((a, b) => Number(vital(a)) - Number(vital(b)) || near(a) - near(b))) {
+    for (const p of crew.filter(p => !trouble.includes(p.destination) && (!vital(p) || boarders(room)) && (!fight || (p.health > 35 && !isBound(p)))).sort((a, b) => Number(vital(a)) - Number(vital(b)) || near(a) - near(b))) {
       if (need-- <= 0) break;
       move(p, room);
     }

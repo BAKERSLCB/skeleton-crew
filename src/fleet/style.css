@@ -7,8 +7,12 @@
 }
 #alerts small { color:#ffb9a6; font-weight:650 }
 #alerts span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* People standing up to the captain keep a line of their own, so no shot or boarder hides them. */
+#uneasy { position:absolute; top:5px; left:6px; max-width:min(calc(100% - 70px),440px); padding:0 12px; justify-content:flex-start; text-align:left; line-height:1.15; font-size:13px; background:#4a3208f2; color:#ffeccb; box-shadow:inset 0 0 0 1px var(--gold) }
+#uneasy[hidden] { display:none } #alerts:not(:empty) ~ #uneasy { top:54px }
+#uneasy small { color:#ffd68f; font-weight:650 } #uneasy span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 /* In the sky from Sea. On a deck it sits along the bottom, clear of room names and warnings. */
-#notice.low,#alerts:not(:empty) ~ #notice { top:auto; bottom:7px; max-width:calc(100% - 124px) }
+#notice.low,#alerts:not(:empty) ~ #notice,#uneasy:not([hidden]) ~ #notice { top:auto; bottom:7px; max-width:calc(100% - 124px) }
 /* What the Black Fin means to do, in the sky over her. Warnings and notices keep clear of it. */
 #intent {
   position:absolute; top:5px; right:6px; width:176px; padding:0 10px; text-align:left; justify-content:flex-start; line-height:1.15;
@@ -19,8 +23,8 @@
 #intent[data-state=moving],#intent[data-state=ready] { box-shadow:inset 0 0 0 1px var(--gold) } #intent[data-state=moving] strong,#intent[data-state=ready] strong { color:var(--gold) }
 #intent[data-state=acting] { box-shadow:inset 0 0 0 1px #ff7a60 } #intent[data-state=acting] strong { color:var(--red) }
 #intent[data-state=stopped] { box-shadow:inset 0 0 0 1px #247673 } #intent[data-state=stopped] small { color:var(--mint) }
-#field.sea #alerts { right:188px }
-#field.sea #alerts:empty ~ #notice { max-width:calc(100% - 376px) }
+#field.sea #alerts { right:188px } #field.sea #alerts:empty ~ #uneasy { max-width:min(calc(100% - 200px),440px) }
+#field.sea #alerts:empty ~ #uneasy[hidden] ~ #notice { max-width:calc(100% - 376px) }
 #commands,#guns { grid-column:3 }
 #commands button,#guns button { flex:1 }
 #commands button,#helm button { white-space:normal; line-height:1.05 }
@@ -32,7 +36,7 @@
 #guns #sails { color:var(--mint) } #guns #sails,#guns [data-gun=all] { white-space:normal; width:min-content; min-width:52px; line-height:1.15 }
 #foes,#openings { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:7px } #choices ~ h3 { font:700 14px system-ui; margin:12px 0 0 }
 #guns .ready { color:var(--gold) } #guns [data-iron] svg { width:20px; height:20px } #guns [data-iron] small { min-width:70px }
-#ashore { margin:0 0 9px }
+#ashore { margin:0 0 9px; white-space:pre-line; box-sizing:border-box; max-width:min(62ch,100%); padding:0 16px; text-align:center; }
 /* The card keeps one width, so nothing beside it moves while somebody works. */
 footer.picked { grid-template-columns:auto minmax(0,1fr) auto }
 #locate { width:clamp(122px,20cqw,176px); min-width:0 } #locate > span { min-width:0 } #locate small,#locate strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -58,7 +62,7 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #roster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #roster button > span { min-width:0; flex:1 }
 @container (max-width:700px) { #guns button { padding-inline:5px } }
-@container (max-width:640px) { #intent { width:150px; padding-inline:7px } #field.sea #alerts { right:160px } #field.sea #alerts:empty ~ #notice { top:54px; max-width:90% } }
+@container (max-width:640px) { #intent { width:150px; padding-inline:7px } #field.sea #alerts { right:160px } #field.sea #alerts:empty ~ #uneasy { max-width:calc(100% - 170px) } #field.sea #alerts:empty ~ #uneasy[hidden] ~ #notice { top:54px; max-width:90% } }
 @container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px }
   /* The six helm buttons and four decks need the whole width. */
   footer.aiming #crew { display:none } footer.aiming { grid-template-columns:minmax(0,184px) minmax(0,1fr) } footer.aiming #decks { grid-column:1 } footer.aiming #decks button { font-size:11px; white-space:normal; padding-inline:0; min-width:44px } footer.aiming #helm,footer.aiming #guns { grid-column:2; min-width:0 } footer.aiming #helm { gap:1px } #helm button { padding-inline:1px; font-size:11px } }
@@ -139,3 +143,24 @@ main { position:relative }
 #roster > div { display:flex; gap:8px; align-items:center; padding:6px; border-radius:7px; background:var(--panel); min-width:0 }
 #roster > div > span { min-width:0; flex:1 }
 #port-offers #log { padding:12px 6px }
+
+/* Somebody held aboard, or free and waiting for a harbour. The word is always there; the colour only helps. */
+.status { font-size:10.5px; font-weight:750; padding:1px 5px; border-radius:4px; background:var(--edge); color:var(--gold); vertical-align:1px }
+.status[data-status=freed] { color:var(--mint) }
+#unrest { margin:0 0 9px; padding:8px 10px; border-radius:7px; background:var(--panel) }
+#unrest[data-level=rising] strong,#unrest[data-level=high] strong { color:var(--gold) } #unrest[data-level=high] strong { color:var(--red) }
+#unrest ul { list-style:none; margin:4px 0 0; padding:0; display:grid; gap:2px; font-size:13px }
+#roster > div:has([data-free]) { grid-column:span 2 }
+#roster [data-free] { flex:none; padding-inline:10px; background:var(--edge); color:var(--mint) }
+#choices-made { list-style:none; margin:0; padding:0; display:grid; gap:9px }
+#choices-made li { display:grid; grid-template-columns:minmax(150px,auto) minmax(0,1fr); gap:12px; align-items:center }
+#choices-made button { background:var(--panel); color:var(--paper); padding-inline:12px } #choices-made button.primary { background:var(--gold); color:#0b1423 } #choices-made .coin { color:inherit }
+#standing { display:flex; align-items:center; gap:10px; margin:0 0 9px; padding:6px 6px 6px 10px; border-radius:7px; background:#4a3208; color:#ffeccb } #standing > span { flex:1; min-width:0 } #standing small { color:#ffd68f }
+#standing button { flex:none; background:var(--gold); color:#0b1423; padding-inline:12px }
+.status[data-status=defies] { background:var(--gold); color:#0b1423 }
+#grievances { list-style:none; margin:0 0 10px; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(250px,1fr)); gap:3px 14px; font-size:14px } #grievances small { display:inline; margin-left:4px }
+#answers { list-style:none; margin:0; padding:0; display:grid; gap:7px }
+#answers li { display:grid; grid-template-columns:172px minmax(0,1fr); gap:12px; align-items:center }
+#answers button { background:var(--panel); color:var(--paper); padding-inline:12px } #answers button.primary { background:var(--gold); color:#0b1423 }
+#answers small { white-space:normal; font-size:13px; line-height:1.35 }
+#choices-made small { white-space:normal; font-size:13px; line-height:1.35 }

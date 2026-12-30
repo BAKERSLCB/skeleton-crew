@@ -8,6 +8,8 @@ Six linked battles on one of the four fleet hulls, with a harbour before each ([
 | [`cruise-chart.ts`](../src/fleet/cruise-chart.ts) | Waters, harbours, people and the Black Fin on each leg, all from the seed |
 | [`cruise-fittings.ts`](../src/fleet/cruise-fittings.ts) | Sockets, spares and ammunition |
 | [`cruise-battle.ts`](../src/fleet/cruise-battle.ts) | Making the next battle and folding the result back in |
+| [`cruise-captives.ts`](../src/fleet/cruise-captives.ts) | Where people who are held come from, and how they go free |
+| [`captives.ts`](../src/captives.ts) | What somebody held does in a battle, what they have against us, and unrest |
 | [`cruise-view.ts`](../src/fleet/cruise-view.ts) | A harbour in words, for a page |
 | [`cruise-save.ts`](../src/fleet/cruise-save.ts) | The save |
 | [`cruise-sim.ts`](../src/fleet/cruise-sim.ts) | Simple captains for the report and tests |
@@ -51,13 +53,86 @@ Each has two or three stops. There are always people, and always something for t
 - The log keeps 80 lines. How each battle ended and who was lost are never dropped from it.
 - If the helm or main battery loses its owner, someone else takes the post.
 
+## People held aboard
+
+People can be held against their will ([#78](https://github.com/ch-leon/skeleton-crew/issues/78)). It is never needed, and nothing in the game rewards it. The page says plainly what is done to them. Letting somebody go is always possible, at once and for nothing.
+
+**Where it can happen**
+
+| Where | Who | Choices |
+| --- | --- | --- |
+| A dealer, at one or two harbours from the second to the fifth, from the seed | Two people | Pay and set free, walk away, pay and hold |
+| The harbour after a win | Her own hands from the battle just fought | Put ashore, ask to join, hold |
+
+- A dealer asks more than the same person would cost to hire. Paying for somebody to go free needs no berth.
+- Everyone on their feet gets off the beaten ship, as hurt as the fight left them. Whoever is down needs one of our hands to pull them out, after our own are seen to, and wakes with 20 health. The rest drown, and the log names them. Nobody comes off her after the last battle or when she gets away.
+- Somebody asked to join answers from the seed, about three in ten with a yes. A yes costs a berth and 18 gold like any hand. A no means they go ashore free.
+- Whoever has had no word when we sail goes ashore free.
+- Each person has one id and is settled once, like any offer. Names, health, memories and bonds stay with that id whatever they are called. People off the same ship know each other.
+
+**Aboard**
+
+- Somebody held takes a berth and is on the crew list with a tag. They start in the hold and stand no watch.
+- They row, mend, bail and fight fires at 60% of a free hand's pace, with nobody's craft. They load a gun only while one of the crew is in the room. They never get the wheel, the armoury, a harpoon, the ward or a boarding line. They carry no arms, nobody strikes them, and they hold no room.
+- They refuse. How long they work depends on what was done to them and on the battle, never on its dice: about two minutes at most, less in fire or water, hurt, tired or grieving. Nobody with a grievance of 75 starts at all. They say so 15 seconds before and give the reason. Then they stop for the rest of that battle, and what they gave stops with them.
+- An order to somebody held is answered like any other, with what is forbidden and what they will not do. In a group everyone answers for themselves.
+
+**Going free**
+
+- In harbour: *Set free* on the crew list. They say what they want there and then. Somebody who has not been to sea with us always goes: holding them for a minute is no way to get a yes for nothing.
+- At sea: the same button in place of *Board*. They stop work, go below, and decide at the next harbour.
+- Whoever was at sea with us may stay. The chance starts at one in two and falls with everything on their list, to none. It is never certain, pays nothing, and they say why in their own words. When the cruise ends, everyone still held goes free.
+- Their story stays with them, or with their name in `ashore` or `lost`.
+
+**The crew.** Everybody aboard minds. A mender, a ward hand, anybody who was held themselves and anybody who sailed with the person minds most. Each leg with somebody held costs a free hand 3 morale for each of them, or 6, and leaves a memory. Paying a dealer to let somebody go, or freeing somebody we held, is remembered once a harbour. Putting survivors ashore is only what is done, and earns nothing.
+
+**Unrest** is a number from 0 to 100 with every cause named, on the crew list and above *Set sail*. It adds up what the people held have against us, who has stopped work and who in the crew minds. It is 0 while nobody is held. What it can lead to is [below](#when-people-stand-up-to-the-captain).
+
+**For a revolt.** `captives.ts` keeps one list per person, `captivity.story`, and works everything else out from it.
+
+| Call | What it gives |
+| --- | --- |
+| `captiveEvents(crew, leg?)` | Every deed so far in order, with who, the leg, the second and the reason |
+| `grievancesOf(story)`, `grievance(story)` | What somebody has against us, with words and weights, and the sum |
+| `unrest(crew, memory)` | The number, its level and its causes, free crew included |
+| `minding(p, crew, memory)` | Whether a free hand minds deeply, and why |
+| `refuseWork(c, p, why)` | Stops one person for the battle. Call it for each when several stop together |
+| `willingFor(c, p)`, `warningOf(p)` | Seconds until they stop, and what they have said |
+| `freeAtSea(c, id)`, `setFree(cruise, id)` | Letting somebody go |
+
+`Captivity` is replaced, never changed in place, because an order preview shares it. A new deed goes in `DEEDS` and in `stateOf`, which both saves check a story against.
+
+## When people stand up to the captain
+
+People who are held and kept at work can stand up together in a battle, and so can crew who have been treated badly for a long time ([#79](https://github.com/ch-leon/skeleton-crew/issues/79)). [Fleet battle rules](FLEET-RULES.md#people-who-stand-up-to-the-captain) has the steps and the answers. This is what the cruise brings to it and keeps from it.
+
+**What the crew bring.** `mindsOf` tells each battle who of the free crew minds people being held, who would stand with them, and who has had enough on their own account. The last needs a mutinous mood and a wrong that is newer than the last time they had it out with the captain. While nobody is held and nobody is that far gone the list is empty and nothing can start.
+
+**What stays**
+
+| How it ended | People held | What is remembered |
+| --- | --- | --- |
+| `peaceful` | Free, or still held after a promise of rest | They were heard |
+| `contested` | Still held, with one more thing against us | They were turned back, but not somebody who had been set free by then |
+| `faded`: too few of them were left, because of her guns or because one was set free | Still held, except for whoever was set free. One more thing against us only if they had come to blows with us | They stood together, if they had stopped work. Those we had beaten back were turned back |
+| `boat` | Gone, with any crew who went along | The rest saw people take the boat to get away |
+| `wheel` | Free | The rest saw the wheel change hands |
+| `ashore`: the guns stopped while they were taking the ship | Whoever was in it is free | They stood together |
+| `open`: the guns stopped before they had an answer | Still held | They stood together, if they had stopped work |
+
+- Everybody who stopped work together keeps a bond. Two who came to blows keep a grudge.
+- Whoever left in the boat is under `ashore`, or under `lost` as gone if they were crew. They do not come back.
+- Giving the boat is remembered well by the others only if nobody we freed is still aboard. Holding somebody is never a way to earn that.
+- The log gets one line that is never dropped, and `revolts` one entry: the leg, what they wanted, how it ended, the answer and who was in it. `settle` writes it with the battle's result, so once.
+- A new battle can see a new one only for a new reason.
+
 ## Save
 
-The cruise is kept under `skeleton-crew.fleet-cruise`, version 1. Its battle has its own checkpoint in the format of `battle-save.ts`, under `skeleton-crew.fleet-cruise-battle`, which is not the single fleet battle's key. While at sea the cruise records the id of the battle it waits for. A battle carries that id and what each pirate has been through, so a result counts once and a reload mid-battle ends the same way. A missing or foreign checkpoint starts the same battle from its opening.
+The cruise is kept under `skeleton-crew.fleet-cruise`, version 3. Version 1, from before anybody could be held, and version 2, from before anybody stood up to the captain, still load. Its battle has its own checkpoint in the format of `battle-save.ts`, under `skeleton-crew.fleet-cruise-battle`, which is not the single fleet battle's key. While at sea the cruise records the id of the battle it waits for. A battle carries that id and what each pirate has been through, so a result counts once and a reload mid-battle ends the same way. A missing or foreign checkpoint starts the same battle from its opening.
 
 Two cruises can have the same seed and hull. `createCruise(seed, hull, start)` takes a number that tells them apart, and it is part of every battle id. A page should pass a new `start` or a new seed for each cruise, and clear the battle key when one starts. A checkpoint is also refused if that ship sailed with a different hull.
 
-A save has to add up. Everyone who joined must be aboard or lost, every fitting must have been bought or won, and every battle so far must have a result. Each offer has one spelling and must have been made: lots of timber count up from 1, at most six at a yard. Fees and prices are taken off what each harbour had to spend, so nothing can be bought on credit or before the money came in. What a repair cost is not kept, so it counts for the least it can.
+A save has to add up. Everyone who joined must be aboard, lost or ashore, every fitting must have been bought or won, and every battle so far must have a result. Each offer has one spelling and must have been made: lots of timber count up from 1, at most six at a yard. Fees and prices are taken off what each harbour had to spend, so nothing can be bought on credit or before the money came in. What a repair cost is not kept, so it counts for the least it can.
 
 ## What the numbers say
 
