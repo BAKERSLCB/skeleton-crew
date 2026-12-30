@@ -1,3 +1,4 @@
+import { live } from './alerts';
 import type { ShipId } from '../boarding';
 import type { Combat, Pirate } from '../combat';
 import { ocean } from '../decks/tide';
@@ -112,11 +113,11 @@ export class Sea {
       const { left, top, width, height } = bounds(cam, side, b);
       if (width < 42 || height < 35) continue;
       const r = v.c[id].rooms[b.id], taken = v.c.boarding.capture[id][b.id].captured;
-      const threat = side === 0 ? v.threats.find(t => t.room === b.id && !t.passing) : undefined;
+      const threat = side === 0 ? v.threats.find(t => t.room === b.id && live(t)) : undefined;
       const target = side === 1 && v.aimed.has(b.id), choosing = side === 1 && (v.aiming || v.boarding);
       if (target || choosing || threat) {
         c.strokeStyle = threat ? '#ff7a60' : target ? '#ffb84d' : '#ffdc9599'; c.lineWidth = target || threat ? 2.5 : 1;
-        if (threat && !v.quiet) c.globalAlpha = .6 + .4 * Math.sin(performance.now() / 180);
+        if (threat && !v.quiet && !v.c.paused) c.globalAlpha = .75 + .25 * Math.sin(v.now * 5.5);
         c.strokeRect(left + 1, top + 1, width - 2, height - 2); c.globalAlpha = 1;
       }
       const marks = [r.fire > .01 && 'Fire', r.breach > .01 ? 'Leak' : r.water > .15 && 'Flooded', taken && (side ? 'Yours' : 'Taken')].filter(Boolean) as string[];
@@ -145,7 +146,7 @@ export class Sea {
     const c = this.c;
     c.save();
     for (const side of sides) for (const b of v.vessels[side].rooms) {
-      const id = SHIP[side], r = v.c[id].rooms[b.id], threat = side === 0 && v.threats.some(t => t.room === b.id && !t.passing);
+      const id = SHIP[side], r = v.c[id].rooms[b.id], threat = side === 0 && v.threats.some(t => t.room === b.id && live(t));
       const color = threat ? '#ff5f45' : r.fire > .01 ? '#ff9b3d' : r.breach > .01 || r.water > .4 ? '#6fd9ee' : side === 1 && v.aimed.has(b.id) ? '#ffd27a' : '';
       if (!color) continue;
       const p = cam.screen(side, { x: (b.col + .5) * W, y: (b.row - .5) * H });

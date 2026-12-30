@@ -41,10 +41,12 @@ export class Places {
       const groups = new Map<number, Pirate[]>();
       for (const p of aboard) groups.set(p.destination, [...groups.get(p.destination) ?? [], p]);
       for (const [space, here] of groups) {
-        const [tool] = this.tool(ship, space), worker = stationWorker(c, ship, space);
+        // Whoever is about to cross waits at the rail itself, next to the line, and leaves the harpoon to others.
+        const leaving = here.filter(p => p.health > 0 && p.transit && space === planOf(c[ship]).rail && p.transit.originShip === ship);
+        const [tool] = this.tool(ship, space), working = stationWorker(c, ship, space), worker = working && !leaving.includes(working) ? working : null;
         const old = (p: Pirate) => { const s = this.spots.get(this.key(ship, p)); return s?.space === space ? s : undefined; };
         // The tool belongs to whoever works it. An invader stands off to one side.
-        const holder = worker ?? here.find(p => old(p)?.x === tool && p.health > 0) ?? here.find(p => p.faction === ship && p.health > 0);
+        const holder = worker ?? here.find(p => old(p)?.x === tool && p.health > 0 && !leaving.includes(p)) ?? here.find(p => p.faction === ship && p.health > 0 && !leaving.includes(p));
         const taken = new Set<number>(holder ? [tool] : []);
         const free = () => LANES.find(x => [...taken].every(t => Math.abs(t - x) > 44)) ?? LANES.find(x => !taken.has(x)) ?? 158;
         for (const p of here) if (p !== holder) { const spot = old(p); if (spot && !taken.has(spot.x)) taken.add(spot.x); }
@@ -52,7 +54,8 @@ export class Places {
         for (const p of here) {
           const key = this.key(ship, p), spot = old(p); seen.add(key);
           let x = tool;
-          if (p !== holder) { x = spot && !kept.has(spot.x) ? spot.x : free(); taken.add(x); kept.add(x); }
+          if (leaving.includes(p)) x = LANDING - 52 * (leaving.indexOf(p) % 6);
+          else if (p !== holder) { x = spot && !kept.has(spot.x) ? spot.x : free(); taken.add(x); kept.add(x); }
           this.spots.set(key, { space, x });
           if (p.travel > 0) continue;
           const at = this.stood.get(p.id);
@@ -114,7 +117,12 @@ export class Cast {
     let last = this.strides.get(p.id);
     if (p.travel <= 0) {
       // Coming in at the ladder, a pirate walks the rest of the way to a place of their own.
-      if (last) { this.places.arrive(ship, p, last.next === p.room ? last.nextX : last.x); this.strides.delete(p.id); }
+      if (last) {
+        // Someone who falls half way lies where they were last seen, inside the room the engine puts them in.
+        const seen = p.health <= 0 && last.next !== p.room ? this.poses.find(q => q.id === p.id) : undefined, edge = plan.spaces[p.room].col * W;
+        const fell = seen?.ship === ship ? seen.action === 'climb' ? hatch : Math.max(60, Math.min(390, seen.x - edge)) : last.x;
+        this.places.arrive(ship, p, last.next === p.room ? last.nextX : fell); this.strides.delete(p.id);
+      }
       const { x: spot, sliding, tool } = this.places.spot(ship, p), task = taskOf(c, p);
       const facing = tool && p.faction === ship ? station(plan.vessel!.rooms[p.room])[1] : spot > W / 2 ? -1 : 1;
       const action: Action = p.health <= 0 ? 'down' : engaged(c, p) ? 'fight' : sliding ? 'walk' : task && task !== 'idle' && task !== 'heal' ? 'work' : 'idle';

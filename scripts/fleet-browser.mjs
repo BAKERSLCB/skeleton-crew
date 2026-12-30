@@ -128,6 +128,33 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await more.tap(); await settled(); assert.equal((await state()).player.power[system], had + 1); await tap('#done');
   assert.equal(Object.values((await state()).player.power).reduce((a, b) => a + b), 6);
 
+  // The wheel: nobody steers until someone is there. The ships close on one shared gap, whatever the camera shows.
+  await tap('#wheel');
+  const manned = (await state()).player.crew.some(p => p.room === 0 && p.travel === 0);
+  assert.equal(await page.isDisabled('[data-helm="close"]'), !manned, 'Only a manned wheel takes orders'); await tap('#back');
+  await tap('#posts'); await tap('#crew'); await tap('[data-mate="kit"]'); await tap('#home'); await tap('[data-deck="0"]');
+  for (let i = 0; i < 4 && !await page.isVisible(bay(0, 0)); i++) { const sea = await page.locator('#sea').boundingBox(); await drag([sea.x + 200, sea.y + 90], [sea.x + 440, sea.y + 90], 30); }
+  await touch(bay(0, 0)); await tap('#clear'); await tap('#pause');
+  await page.waitForFunction(() => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem('skeleton-crew.fleet-battle')).player.crew.find(p => p.id === 'kit').room === 0; }, null, { timeout: 15000 });
+  await tap('#wheel'); await page.waitForSelector('[data-helm="close"]:enabled'); await check(); await tap('[data-helm="evade"]'); await selected('[data-helm="evade"]');
+  assert.equal((await state()).helm.orders.player, 'evade'); await snap('helm');
+  await tap('[data-helm="maintain"]'); await tap('#back'); await tap('#pause');
+
+  // A finger held on a room while the camera follows someone still means that room.
+  await tap('#crew'); await tap('[data-mate="kit"]'); await tap('[data-deck="0"]');
+  const far = await page.evaluate(() => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)).at(-1));
+  await touch(bay(0, far)); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, far));
+  await tap('#locate'); await tap('#pause'); await page.waitForTimeout(500);
+  const still = await page.evaluate(async () => {
+    const sea = document.querySelector('#sea'), r = sea.getBoundingClientRect(), at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    const under = () => Number([...document.querySelectorAll('[data-side="0"]:not([hidden])')].find(b => { const q = b.getBoundingClientRect(); return at.x > q.x && at.x < q.right && at.y > q.y && at.y < q.bottom; })?.dataset.bay ?? -1);
+    const fire = type => sea.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, button: 0, clientX: at.x, clientY: at.y }));
+    sea.setPointerCapture = () => {};
+    const down = under(); fire('pointerdown'); await new Promise(done => setTimeout(done, 200)); const up = under(); fire('pointerup'); return { down, up };
+  });
+  assert.equal(still.down, still.up, 'The deck moved under a finger');
+  await tap('#pause'); await tap('#clear'); await tap('#posts');
+
   // Send a boarder and watch from Sea. The view stays where the captain left it.
   await tap('#crew'); await tap('[data-mate="nell"]'); await tap('#board'); await selected('#enemy');
   const goalRoom = await page.evaluate(() => Number(document.querySelector('[data-side="1"][aria-label^="Board"]:not([hidden])').dataset.bay));
@@ -146,8 +173,15 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const back = await state(); assert.deepEqual(back, left);
   for (const [w, h] of [[480, 300], [568, 320], [667, 320], [740, 323], [844, 390], [932, 430], [1024, 768]]) {
     await size(w, h); await check(); await tap('#home'); await check(); await tap('#enemy'); await check();
-    await tap('#crew'); await tap('[data-mate]'); await check(); await tap('#clear'); await tap('#aim'); await check(); await tap('#cancel'); await tap('#wide'); await check();
+    await tap('#crew'); await tap('[data-mate]'); await check(); await tap('#clear'); await tap('#aim'); await check(); await tap('#cancel'); await tap('#wheel'); await check(); await tap('#back'); await tap('#wide'); await check();
   }
+  // An old address or an old tab never replaces the battle in progress.
+  const other2 = ships.find(ship => ship[0] !== id)[0], address = new URL(url); address.searchParams.set('ship', other2);
+  const tab = await context.newPage(); await tab.setViewportSize({ width: 844, height: 390 }); tab.setDefaultTimeout(9000); await tab.goto(address.href); await tab.waitForSelector('#stay');
+  assert.equal(await tab.evaluate(key => JSON.parse(localStorage.getItem(key)).player.hullClass, KEY), id);
+  await tab.tap(`dialog [data-ship="${other2}"]`); await tab.waitForTimeout(150);
+  await tab.evaluate(() => dispatchEvent(new Event('pagehide')));
+  assert.equal((await state()).player.hullClass, other2, 'An old tab wrote over a newer battle'); await tab.close();
   await tap('#help'); await tap('#reset'); await tap('#confirm'); await selected('#wide');
   assert.equal((await state()).elapsed, 0);
   assert.equal(await page.evaluate(() => localStorage.getItem('skeleton-crew.voyage')), 'preserve');

@@ -84,12 +84,13 @@ export function effects(c: Brush, cam: Camera, v: View) {
     else if (b.kind === 'shimmer' || b.kind === 'shatter') ward(c, p, t, size, b.kind === 'shatter', quiet);
     else { c.save(); c.globalAlpha = 1 - t; c.strokeStyle = b.kind === 'spark' ? paper : gold; c.lineWidth = Math.max(2, 9 * z); for (let i = 0; i < 6; i++) { const r = size * (.25 + .5 * (quiet ? .6 : t)); c.beginPath(); c.moveTo(p.x + Math.cos(i * 1.05) * r * .5, p.y + Math.sin(i * 1.05) * r * .5); c.lineTo(p.x + Math.cos(i * 1.05) * r, p.y + Math.sin(i * 1.05) * r); c.stroke(); } c.restore(); }
   }
-  c.font = `800 ${Math.round(Math.max(12, Math.min(19, 44 * z)))}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
+  const type = Math.round(Math.max(12, Math.min(19, 44 * z)));
+  c.font = `800 ${type}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
   const stacked = new Map<string, number>();
   for (const p of shows.vfx.popups) {
     if (now < p.born) continue;
     const key = p.ship + p.room, stack = stacked.get(key) ?? 0; stacked.set(key, stack + 1);
-    const at = spot(SIDE[p.ship], p.room), { dy, alpha } = popupMotion(p, now, quiet, stack);
+    const at = spot(SIDE[p.ship], p.room), { dy: lift, alpha } = popupMotion(p, now, quiet, 0), dy = lift - stack * (type + 5);
     c.globalAlpha = alpha; c.lineWidth = 4; c.strokeStyle = ink; c.strokeText(p.text, at.x, at.y + dy); c.fillStyle = TONES[p.tone]; c.fillText(p.text, at.x, at.y + dy);
   }
   c.restore();
@@ -103,10 +104,12 @@ function lines(c: Brush, cam: Camera, v: View) {
   for (const p of [...v.c.player.crew, ...v.c.enemy.crew]) {
     const t = p.transit; if (!t || (t.phase !== 'attachment' && t.phase !== 'crossing')) continue;
     const from = SIDE[t.originShip], a = railOf(cam, v.vessels, from), b = railOf(cam, v.vessels, other(from));
+    // A line that parted still hangs from the ship they are going back to.
+    const start = t.turned ? 1 - (t.remaining + v.c.elapsed - v.now) / BOARDING.cross : 0;
     const lag = v.c.elapsed - v.now, end = t.phase === 'attachment' ? Math.min(1, 1 - (t.remaining + lag) / BOARDING.attach) : 1;
     const at = (k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k + (t.phase === 'crossing' ? 64 : -78) * z * Math.sin(k * Math.PI) });
-    c.beginPath(); c.moveTo(a.x, a.y);
-    for (let i = 1; i <= 24; i++) { const q = at(i * end / 24); c.lineTo(q.x, q.y); }
+    c.beginPath();
+    for (let i = 0; i <= 24; i++) { const q = at(start + i * (end - start) / 24); c.lineTo(q.x, q.y); }
     c.lineWidth = Math.max(4, 20 * z); c.strokeStyle = ink; c.stroke();
     c.lineWidth = Math.max(2, 11 * z); c.strokeStyle = p.faction === 'enemy' ? '#ff9075' : gold; c.stroke();
     if (t.phase === 'attachment') {

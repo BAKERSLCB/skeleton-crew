@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { moveCrewById, queueBoard } from '../boarding';
-import { step } from '../combat';
+import { moveCrewById, queueBoard, queueRetreat } from '../boarding';
+import { step, type Combat } from '../combat';
 import { H, W } from '../explore/ships';
 import { createFleetCombat, makeFleetShip } from '../fleet-battle';
 import { HULL_IDS, planOf, type HullId } from '../plans';
@@ -11,6 +11,7 @@ const setup = (hull: HullId, crew?: number) => {
   c.boarding.aiEnabled = false; c.player.power.cannons = c.enemy.power.cannons = 0;
   return { c, cast: new Cast({ player: planOf(c.player).vessel!, enemy: planOf(c.enemy).vessel! }) };
 };
+const who = (c: Combat, id: string) => c.player.crew.find(p => p.id === id)!;
 const find = (poses: Pose[], id: string) => poses.find(p => p.id === id)!;
 
 describe.each(HULL_IDS)('%s crew on deck', hull => {
@@ -59,6 +60,36 @@ describe.each(HULL_IDS)('%s crew on deck', hull => {
       if (seen.at(-1) !== at) seen.push(at);
     }
     expect(seen).toEqual(['player', 'line', 'enemy']);
+  });
+  it('starts and ends a crossing at the rail, on both ships', () => {
+    const { c, cast } = setup(hull), rail = { player: planOf(c.player).cols * W - 63, enemy: planOf(c.enemy).cols * W - 63 };
+    c.boarding.aiEnabled = true;
+    cast.update(c, 0);
+    queueBoard(c, 'nell', planOf(c.enemy).rail);
+    let last = new Map(cast.poses.map(p => [p.id, p])), crossings = 0;
+    for (let i = 0; i < 900; i++) {
+      step(c, .1);
+      if (who(c, 'nell').shipId === 'enemy' && !who(c, 'nell').transit) queueRetreat(c, 'nell');
+      const now = new Map(cast.update(c, .1).map(p => [p.id, p]));
+      for (const [id, p] of now) {
+        const was = last.get(id)!, leaving = p.action === 'cross' && was.action !== 'cross', landing = p.action !== 'cross' && was.action === 'cross' && p.action !== 'down';
+        if (leaving || landing) { crossings++; const deck = leaving ? was : p; expect(rail[deck.ship] - deck.x).toBeLessThan(130); }
+      }
+      last = now;
+    }
+    expect(crossings).toBeGreaterThan(1);
+  });
+  it('leaves someone who falls where they were', () => {
+    const { c, cast } = setup(hull), plan = planOf(c.player);
+    cast.update(c, 0);
+    moveCrewById(c, 'kit', 'player', plan.rail);
+    for (let i = 0; i < 17; i++) { step(c, .1); cast.update(c, .1); }
+    const was = find(cast.poses, 'kit');
+    who(c, 'kit').health = 0;
+    step(c, .1);
+    const now = find(cast.update(c, .1), 'kit');
+    expect(now.action).toBe('down');
+    expect(Math.hypot(now.x - was.x, now.y - was.y)).toBeLessThan(150);
   });
 });
 
