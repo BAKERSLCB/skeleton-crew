@@ -41,6 +41,16 @@ function needed(duty: 'fire' | 'breach' | 'repair', r: Room, machinery: boolean,
 }
 
 /**
+ * Who stands in at a fleet ship's wheel (#73) when nobody posted there is aboard and on their feet. Guns and the
+ * rail give up their hand last. The choice depends only on who is fit, so it holds until that changes.
+ */
+function reliefHelmsman(c: Combat, crew: Pirate[]): Pirate | undefined {
+  const { vessel, helm, rail, stations } = planOf(c.enemy);
+  if (!vessel || crew.length < 2 || crew.some(p => postOf(p) === helm)) return undefined;
+  const busy = (p: Pirate) => postOf(p) === rail || stations.cannons.includes(postOf(p));
+  return crew.find(p => !p.transit && !busy(p)) ?? crew.find(p => !p.transit);
+}
+/**
  * One job for each conscious enemy pirate aboard their own ship. A pirate with a boarding order is left out
  * unless they are the best one to meet a boarder.
  */
@@ -50,6 +60,7 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
   const invaded = new Set(aboard.filter(p => p.faction === 'player').map(p => p.room));
   const current = new Map(crew.filter(p => !p.transit).map((p): [Pirate, Job] => [p, p.job ?? { kind: 'post', room: postOf(p) }]));
 
+  const relief = reliefHelmsman(c, crew), station = (p: Pirate) => p === relief ? plan.helm! : postOf(p);
   const open: (Job & { kind: Duty; owner?: Pirate })[] = [];
   rooms.forEach((r, room) => {
     // A room with a boarder in it is a fight first; nobody can work there until it is won.
@@ -63,7 +74,7 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
   if (c.enemy.expanded && !plan.vessel) for (const { id } of DECK_STATIONS) {
     if (invaded.has(id)) open.push({ kind: 'repel', room: id });
   }
-  for (const p of crew) open.push({ kind: 'post', room: postOf(p), owner: p });
+  for (const p of crew) open.push({ kind: 'post', room: station(p), owner: p });
 
   const hurt = (p: Pirate) => p.health < UPKEEP.hurt;
   const can = (p: Pirate, job: typeof open[number]) => (!job.owner || job.owner === p)

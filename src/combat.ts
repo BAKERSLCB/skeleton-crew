@@ -5,6 +5,7 @@ import type { Job } from './enemy-crew';
 import { AVOID, stand, walkTo } from './movement';
 import { taskOf } from './duty';
 import { batteryRate, incomingShots, stepGuns, type Gun, type Shot } from './gunnery';
+import { DODGE, dodgeUnderHelm, escape, helmsman, stepHelm, type HelmState } from './helm';
 import { HELM, isDeck, ROOM_NAMES } from './locations';
 import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId } from './plans';
 export { ROOM_NAMES } from './locations';
@@ -30,11 +31,15 @@ export interface Ship { expanded?: boolean;
 /** Structural snapshot seam: C derives these values; no equipment catalog logic lives here. */
 export interface CombatModifiers { weapon: { damage: number; reload: number; roomMultiplier: number }; damageControlMultiplier: number; wardCapacity: number }
 export const DEFAULT_COMBAT_MODIFIERS: CombatModifiers = { weapon: { damage: 10, reload: 16, roomMultiplier: 2 }, damageControlMultiplier: 1, wardCapacity: 12 };
-export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; player: Ship; enemy: Ship; paused: boolean; elapsed: number; target: number; ghost: boolean; result: 'win' | 'lose' | null; events: string[]; effects: Effect[]; rng: Rng; spreadClock: number;
+export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; player: Ship; enemy: Ship; paused: boolean; elapsed: number; target: number; ghost: boolean;
+  /** `escaped` ends fleet battles only (#73): one ship got away, nobody won and nothing is paid. */
+  result: 'win' | 'lose' | 'escaped' | null; events: string[]; effects: Effect[]; rng: Rng; spreadClock: number;
   /** Player room the enemy's loading broadside is aimed at; null until the warning window opens. */
   incoming: number | null;
   /** Fleet battles only: cannonballs crossing the water. */
-  shots?: Shot[] }
+  shots?: Shot[];
+  /** Fleet battles only: the water between the ships and both helms (#73). */
+  helm?: HelmState }
 export interface Effect { fromEnemy: boolean; room: number; kind: 'hit' | 'ward' | 'dodge'; life: number }
 /** The enemy commits to a room for the last `warning` seconds of a full-rate reload (#43). */
 export const BROADSIDE = { warning: 4, reload: 19, bossReload: 16.5, hazardChance: .3, braceMultiplier: .5 } as const;
@@ -198,12 +203,13 @@ export function systemOutput(c: Combat, ship: Ship, system: System, dt = 1, figh
   const boost = expert && specialist ? expert.boost : 1;
   const amount = system === 'cannons' && ship.guns ? batteryRate(c, ship, dt, fighting) : system === 'cannons' ? dt / (id === 'enemy' ? enemyReload(c) : c.modifiers.weapon.reload) * power / 2 * condition * boost
     : system === 'ward' ? .18 * power * condition * boost * dt
-    : system === 'sails' ? power * .05 * condition
+    : system === 'sails' ? c.helm ? dodgeUnderHelm(c, id, power * .05 * condition, fighting) : power * .05 * condition
     : power * .035 * condition * dt;
   const problems: SystemModifier[] = [];
   if (captured) problems.push({ kind: 'captured', loss: 1 });
   if (power <= 0) problems.push({ kind: 'unpowered', loss: 1 });
   else if (system === 'cannons' && ship.guns && !captured && amount <= 0) problems.push({ kind: 'unmanned', loss: 1 });
+  else if (system === 'sails' && c.helm && !captured && !helmsman(c, id, fighting)) problems.push({ kind: 'unmanned', loss: 1 - DODGE.adrift });
   const damage = 1 - mean(index => ship.rooms[index].health) / 100, flood = mean(index => ship.rooms[index].water) * .65;
   if (damage >= NOTICEABLE) problems.push({ kind: 'damaged', loss: damage });
   if (flood >= NOTICEABLE) problems.push({ kind: 'flooded', loss: flood });
@@ -316,6 +322,7 @@ function crewWork(c: Combat, dt: number, fightingCrew: Set<Pirate>) {
 function settle(c: Combat) {
   if (c.player.hull <= 0) c.result = 'lose';
   else if (c.enemy.hull <= 0) c.result = 'win';
+  else if (c.helm && escape(c)) c.result = 'escaped';
   if (c.result) { c.paused = true; c.incoming = null; if (c.result === 'win') finalizeBoarding(c); }
 }
 export function step(c: Combat, dt: number) {
@@ -327,6 +334,7 @@ export function step(c: Combat, dt: number) {
   melee(c, dt);
   crewWork(c, dt, fighting);
   updateCapture(c, dt);
+  if (c.helm) stepHelm(c, dt, fighting);
   systems(c, c.player, dt, false, fighting);
   systems(c, c.enemy, dt, true, fighting);
   c.spreadClock += dt;

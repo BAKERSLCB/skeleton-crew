@@ -15,7 +15,7 @@ export type CueKind =
   | 'cannon' | 'impact' | 'ward-hit' | 'ward-break' | 'dodge'
   | 'ignite' | 'extinguish' | 'sealed'
   | 'hook' | 'land' | 'clash' | 'down' | 'captured' | 'recaptured'
-  | 'victory' | 'defeat';
+  | 'victory' | 'defeat' | 'escaped';
 export interface Cue {
   seq: number; kind: CueKind;
   /** Ship the event happens on (for `cannon`, the ship that fired). */
@@ -40,7 +40,7 @@ function baseline(c: Combat): Baseline {
     breached: rooms((s, i) => c[s].rooms[i].breach > .01),
     captured: rooms((s, i) => !!c.boarding.capture[s][i]?.captured),
     down: new Set([...c.player.crew, ...c.enemy.crew].filter(p => p.health <= 0).map(p => p.id)),
-    hooked: new Set([...c.player.crew, ...c.enemy.crew].filter(p => p.transit && p.transit.phase !== 'queued' && p.transit.phase !== 'staging' && !p.transit.retreat).map(p => p.id)),
+    hooked: new Set([...c.player.crew, ...c.enemy.crew].filter(p => p.transit && p.transit.phase !== 'queued' && p.transit.phase !== 'staging' && !p.transit.retreat && !p.transit.turned).map(p => p.id)),
     contested: contestedRooms(c),
     settled: !!c.result,
   };
@@ -84,7 +84,7 @@ export function sweepCues(c: Combat) {
   for (const p of [...c.player.crew, ...c.enemy.crew]) {
     if (p.health <= 0 && !b.down.has(p.id)) emitCue(c, { kind: 'down', ship: p.shipId, room: p.room, who: p.name, faction: p.faction });
     if (p.health <= 0) b.down.add(p.id); else b.down.delete(p.id);
-    const t = p.transit, biting = !!t && !t.retreat && (t.phase === 'attachment' || t.phase === 'crossing');
+    const t = p.transit, biting = !!t && !t.retreat && !t.turned && (t.phase === 'attachment' || t.phase === 'crossing');
     if (biting && !b.hooked.has(p.id)) emitCue(c, { kind: 'hook', ship: t!.destinationShip, room: t!.destinationRoom, who: p.name, faction: p.faction });
     if (!biting && b.hooked.has(p.id) && p.health > 0 && p.shipId !== p.faction) emitCue(c, { kind: 'land', ship: p.shipId, room: p.room, who: p.name, faction: p.faction });
     if (biting) b.hooked.add(p.id); else b.hooked.delete(p.id);
@@ -92,7 +92,7 @@ export function sweepCues(c: Combat) {
   const contested = contestedRooms(c);
   for (const key of contested) if (!b.contested.has(key)) { const [ship, room] = key.split(':'); emitCue(c, { kind: 'clash', ship: ship as ShipId, room: Number(room) }); }
   b.contested = contested;
-  if (c.result && !b.settled) { b.settled = true; emitCue(c, { kind: c.result === 'win' ? 'victory' : 'defeat', ship: 'player', room: 0 }); }
+  if (c.result && !b.settled) { b.settled = true; emitCue(c, { kind: c.result === 'win' ? 'victory' : c.result === 'escaped' ? 'escaped' : 'defeat', ship: c.helm?.escaped ?? 'player', room: 0 }); }
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
  * A fleet battle saved where it stands (#85): both ships, everyone on their way somewhere, each gun's charge and
- * aim, shots in the air and the position of the random sequence. It lives under its own key and never touches a
+ * aim, shots in the air and the position of the random sequence. Version 2 adds the gap and both helms (#73). It lives under its own key and never touches a
  * voyage. The voyage still restarts a battle from its opening (#21, #49).
  *
  * A checkpoint is untrusted text. Everything is checked against the hull's own plan before a battle is built.
@@ -9,11 +9,12 @@ import { allCrew, BOARDING, type BoardingState, type Capture, type Hook, type Sh
 import { legalPower, seeded, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Room, type Ship } from './combat';
 import { beginCues } from './cues';
 import type { Gun, Shot } from './gunnery';
+import { BOARD_RANGE, ESCAPE_GAP, FULL_SPEED, HELM_ORDERS, lines, MIN_GAP, type HelmState } from './helm';
 import { hasSystem, HULL_PLANS, isHullId, planDistance, planOf, type HullPlan } from './plans';
 import { PLAYTEST_CAPACITY } from './roster';
 
 export const BATTLE_KEY = 'skeleton-crew.fleet-battle';
-export const BATTLE_VERSION = 1;
+export const BATTLE_VERSION = 2;
 export const BATTLE_LIMIT = 200_000;
 type Saved = Omit<Combat, 'rng'> & { version: number; rng: number };
 
@@ -40,15 +41,18 @@ function readRoom(v: unknown): Room {
   const r = object(v, 'bad room');
   return { health: num(r.health, 0, 100, 'bad room'), fire: num(r.fire, 0, 1, 'bad room'), water: num(r.water, 0, 1, 'bad room'), breach: num(r.breach, 0, 1, 'bad room') };
 }
-function readTransit(v: unknown, faction: ShipId, plans: Record<ShipId, HullPlan>): Transit | null {
+function readTransit(v: unknown, faction: ShipId, shipId: ShipId, plans: Record<ShipId, HullPlan>): Transit | null {
   if (v === null) return null;
   const t = object(v, 'bad crossing'), retreat = t.retreat === true;
   const originShip = one(t.originShip, SIDES, 'bad crossing'), destinationShip = one(t.destinationShip, SIDES, 'bad crossing');
   need(originShip !== destinationShip && (destinationShip === faction) === retreat, 'bad crossing');
+  // Until they land they belong to the ship they left. One who has turned back is headed for it.
+  const turned = t.turned === true;
+  need(shipId === (turned ? destinationShip : originShip) && (!turned || t.phase === 'crossing'), 'bad crossing');
   return {
     originShip, destinationShip, retreat, phase: one(t.phase, ['queued', 'staging', 'attachment', 'crossing'] as const, 'bad crossing'),
     originRoom: space(plans[originShip], t.originRoom, 'bad crossing'), destinationRoom: space(plans[destinationShip], t.destinationRoom, 'bad crossing'),
-    remaining: num(t.remaining, 0, Math.max(BOARDING.attach, BOARDING.cross), 'bad crossing'),
+    remaining: num(t.remaining, 0, Math.max(BOARDING.attach, BOARDING.cross), 'bad crossing'), ...(turned ? { turned } : {}),
   };
 }
 function readRoute(plan: HullPlan, from: number, v: unknown): number[] {
@@ -61,7 +65,7 @@ function readPirate(v: unknown, faction: ShipId, plans: Record<ShipId, HullPlan>
   const room = space(plan, p.room, 'bad pirate'), destination = space(plan, p.destination, 'bad pirate');
   const pirate: Pirate = {
     id: text(p.id, 64, 'bad pirate'), name: text(p.name, 24, 'bad pirate'), faction: one(p.faction, SIDES, 'bad pirate'), shipId,
-    trait: one(p.trait, ['Gunner', 'Mender', 'Witch-touched', 'None'] as const, 'bad pirate'), transit: readTransit(p.transit, faction, plans),
+    trait: one(p.trait, ['Gunner', 'Mender', 'Witch-touched', 'None'] as const, 'bad pirate'), transit: readTransit(p.transit, faction, shipId, plans),
     room, destination, travel: num(p.travel, 0, 60, 'bad pirate'), morale: num(p.morale, 0, 100, 'bad pirate'), health: num(p.health, 0, 100, 'bad pirate'),
     post: space(plans[faction], p.post, 'bad pirate'),
   };
@@ -114,6 +118,21 @@ function readBoarding(v: unknown, plans: Record<ShipId, HullPlan>, crew: Pirate[
   return { hooks: { player: hook('player'), enemy: hook('enemy') }, capture: { player: rooms('player'), enemy: rooms('enemy') },
     aiClock: num(b.aiClock, 0, BOARDING.aiInterval, 'bad boarding'), aiEnabled: b.aiEnabled !== false, finalized: false };
 }
+function readHelm(v: unknown, crew: Pirate[]): HelmState {
+  const h = object(v, 'bad helm'), orders = object(h.orders, 'bad helm'), wheel = object(h.wheel, 'bad helm'), steering = object(h.steering, 'bad helm');
+  const side = (s: ShipId) => {
+    const id = wheel[s] === null ? null : text(wheel[s], 64, 'bad helm'), order = one(orders[s], HELM_ORDERS, 'bad helm');
+    // An order belongs to whoever was given it.
+    need(id === null ? order === 'maintain' && steering[s] === false : crew.some(p => p.id === id && p.faction === s) && typeof steering[s] === 'boolean', 'bad helm');
+    return { id, order, steering: steering[s] as boolean };
+  };
+  need(h.escaped === null && list(h.leftBehind, 0, 'bad helm'), 'bad helm');
+  const player = side('player'), enemy = side('enemy');
+  return {
+    gap: num(h.gap, MIN_GAP, ESCAPE_GAP, 'bad gap'), trend: num(h.trend, -2 * FULL_SPEED, 2 * FULL_SPEED, 'bad gap'), escaped: null, leftBehind: [],
+    orders: { player: player.order, enemy: enemy.order }, wheel: { player: player.id, enemy: enemy.id }, steering: { player: player.steering, enemy: enemy.steering },
+  };
+}
 function readModifiers(v: unknown): CombatModifiers {
   const m = object(v, 'bad equipment'), w = object(m.weapon, 'bad equipment');
   return { weapon: { damage: num(w.damage, 0, 100, 'bad equipment'), reload: num(w.reload, 1, 120, 'bad equipment'), roomMultiplier: num(w.roomMultiplier, 0, 20, 'bad equipment') },
@@ -142,9 +161,11 @@ export function restoreBattle(raw: string | null): BattleLoad {
         return { side, gun: space(plans[side], s.gun, 'bad shots'), room: space(plans[side === 'player' ? 'enemy' : 'player'], s.room, 'bad shots'),
           damage: num(s.damage, 0, 100, 'bad shots'), roomMultiplier: num(s.roomMultiplier, 0, 20, 'bad shots'), left: num(s.left, 0, flight, 'bad shots'), flight };
       }),
+      helm: readHelm(v.helm, crew),
     };
     const { hooks } = combat.boarding;
     need(allCrew(combat).every(p => !p.transit || hooks[p.faction].active === p.id || hooks[p.faction].queue.includes(p.id)), 'bad hook');
+    need(!lines(combat).length || combat.helm!.gap <= BOARD_RANGE, 'a line across open water');
     // A fresh cue log starts from this state, so nothing already seen or heard repeats.
     beginCues(combat);
     return { status: 'ok', combat };
