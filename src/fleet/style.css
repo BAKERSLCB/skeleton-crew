@@ -42,7 +42,9 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #roster { grid-template-columns:repeat(auto-fill,minmax(164px,1fr)) }
 #roster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #roster button > span { min-width:0; flex:1 }
-@container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px } }
+@container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px }
+  /* The six helm buttons and four decks need the whole width. */
+  footer.aiming #crew { display:none } footer.aiming { grid-template-columns:minmax(0,184px) minmax(0,1fr) } footer.aiming #decks { grid-column:1 } footer.aiming #decks button { font-size:11px; white-space:normal; padding-inline:0; min-width:44px } footer.aiming #helm,footer.aiming #guns { grid-column:2; min-width:0 } footer.aiming #helm { gap:1px } #helm button { padding-inline:1px; font-size:11px } }
 
 #duties { list-style:none; margin:10px 0; padding:0; display:flex; flex-wrap:wrap; gap:6px 18px } #duties strong { margin-right:4px }
 #notice { white-space:pre-line }
