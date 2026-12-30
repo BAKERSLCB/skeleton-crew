@@ -16,3 +16,7 @@ node art/prepare.cjs
 ```
 
 For a side-by-side check, `node art/prepare.cjs work/art-check` writes the same files to a separate directory. The regular game build uses the checked-in textures directly.
+
+## Licence
+
+The two paintings in `source/` were generated with ImageGen for this game, and the WebP files are cut from them. The ships, emblems, marks and symbols drawn in code are original to this project, and the sounds are synthesised in the browser. The repository has no licence file, so none of it carries a licence for reuse elsewhere. If one is added, name it here.

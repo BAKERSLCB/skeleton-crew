@@ -17,6 +17,9 @@ import menderPortrait from './assets/hollow-sea/portrait-recruit-mender.webp';
 
 const portraits = [rookPortrait, nellPortrait, vesperPortrait, raiderPortrait, gunnerPortrait, menderPortrait];
 const images = new Map<string, HTMLImageElement>();
+let arrived = 0;
+/** How many paintings have finished loading. Until one has, a plain drawing stands in for it. */
+export const artLoaded = () => arrived;
 
 /** Each of these identities occupies the same slot in the sprite sheet and portrait list. */
 function crewSlot(pirate: Pirate) {
@@ -44,6 +47,7 @@ function loaded(url: string) {
   if (!image) {
     image = new Image();
     images.set(url, image);
+    image.onload = () => { arrived++; };
     image.src = url;
   }
   return image.complete && image.naturalWidth > 0 ? image : undefined;
