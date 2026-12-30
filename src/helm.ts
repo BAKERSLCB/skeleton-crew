@@ -78,8 +78,9 @@ export function dodgeUnderHelm(c: Combat, side: ShipId, sails: number, fighting?
 // ---- the gap ----------------------------------------------------------------------
 /** The voyage has no gap: her ships always lie close enough. */
 export const inBoardingRange = (c: Combat) => !c.helm || c.helm.gap <= BOARD_RANGE;
-/** Seconds a ball fired now spends in the air. */
-export const flightTime = (c: Combat) => .7 + (c.helm?.gap ?? START_GAP) / 4500;
+/** Seconds a ball spends in the air across this gap, and across the gap now. */
+export const flightOver = (gap: number) => .7 + gap / 4500;
+export const flightTime = (c: Combat) => flightOver(c.helm?.gap ?? START_GAP);
 const hasLine = (c: Combat, side: ShipId) => !!c.boarding.hooks[side].line;
 /** A line joins the ships from the moment it is thrown until it is gone, whoever is on it. */
 export const joined = (c: Combat) => SIDES.some(side => hasLine(c, side));
@@ -278,8 +279,13 @@ function lineProblem(c: Combat, side: ShipId, order: HelmOrder): string | null {
   if (severable(c, side).length) return 'A line holds the ships together: cut it';
   return harpoonLines(c, side).length ? `${side === 'player' ? 'Our' : 'Their'} own harpoon holds the ships together: let it go` : joined(c) ? 'Our own line holds us until they are home' : null;
 }
-function problemsOf(c: Combat, side: ShipId, { net, thrust, held }: Motion): HelmProblem[] {
-  const problems: HelmProblem[] = [], order = orderOf(c, side), staffed = !!helmsman(c, side);
+/** Whether the gap closes under Maintain because this ship's own harpoon winds, and not because the other one closes harder than she can answer. */
+function windingIn(c: Combat, side: ShipId, { net, thrust }: Motion): boolean {
+  const against = other(side);
+  return net < 0 && orderOf(c, side) === 'maintain' && windOf(c, side) > 0 && pushOf(c, against, thrust[against]) >= -thrust[side];
+}
+function problemsOf(c: Combat, side: ShipId, m: Motion): HelmProblem[] {
+  const { net, thrust, held } = m, problems: HelmProblem[] = [], order = orderOf(c, side), staffed = !!helmsman(c, side);
   if (!staffed) problems.push(unattended(c, side));
   if (oars(c, side) <= 0) {
     if (c[side].power.sails <= 0) problems.push({ kind: 'no-power', text: 'No power in the sails' });
@@ -289,6 +295,7 @@ function problemsOf(c: Combat, side: ShipId, { net, thrust, held }: Motion): Hel
   }
   const line = staffed ? lineProblem(c, side, order) : null;
   if (line) problems.push({ kind: 'line', text: line });
+  else if (staffed && windingIn(c, side, m)) { if (c.helm!.gap > MIN_GAP) problems.push({ kind: 'line', text: side === 'player' ? 'Our harpoon is winding them in' : 'Their harpoon is winding us in' }); }
   else if (thrust[side] > 0 && !held && order !== 'evade') {
     const wanted = order === 'close' ? -net : order === 'disengage' ? net : -Math.abs(net), closest = order === 'close' && c.helm!.gap <= MIN_GAP;
     if (wanted < 0) problems.push({ kind: 'matched', text: side === 'player' ? 'The enemy is faster' : 'We are faster' });

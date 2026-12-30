@@ -83,7 +83,7 @@ export function makeBlackFin(hull: HullId, count = HULL_PLANS[hull].vessel!.crew
   return ship;
 }
 export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; modifiers?: CombatModifiers;
-  /** Refits the captain's ship before the battle. Anyone whose mount or bank has gone takes the first post nobody has. */
+  /** Refits the captain's ship before the battle; what she already has when left out. See `refit` for who moves. */
   mounts?: Loadout;
   /** What the Black Fin has on her open deck; her plan's own fittings when left out. */
   enemyMounts?: Loadout;
@@ -93,20 +93,28 @@ export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; m
   chain?: boolean;
   /** For a battle whose result somebody is waiting for (#71). It also keeps a ledger for crew memories. */
   battleId?: string }
-function refit(player: Ship, mounts?: Loadout, oars?: OarFit) {
+/**
+ * Fits out the captain's ship and finds everyone a post on her as she now is, whether the fitting is new or came with
+ * her. Someone whose mount or bank has gone takes the first post nobody has. Someone without a post takes the one a
+ * new ship would give them, or else the same. The rest stay where the captain put them.
+ */
+function refit(player: Ship, mounts = player.mounts, oars = player.oars) {
   checkFit(player.hullClass!, mounts, oars);
+  if (!mounts && !oars) return;
   if (mounts) player.mounts = { ...mounts };
   if (oars) player.oars = { ...oars };
   const { spaces, rail } = planOf(player), posts = watchPosts(player.hullClass!, player.crew.length + spaces.length, player.mounts, player.oars);
-  for (const p of player.crew) if (p.post !== undefined && p.post !== rail && spaces[p.post]?.kind === 'empty') {
-    p.post = posts.find(id => !player.crew.some(q => q.post === id));
-  }
+  player.crew.forEach((p, i) => {
+    const post = p.post === undefined ? undefined : spaces[p.post];
+    if (post && (post.kind !== 'empty' || post.id === rail)) return;
+    // With every space taken they share one, but never a bare mount.
+    p.post = (post ? posts : [posts[i], ...posts]).find(id => !player.crew.some(q => q.post === id)) ?? posts[i];
+  });
 }
 export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS, mounts, enemyMounts, oars, enemyOars, chain, battleId }: FleetOptions = {}): Combat {
   if (!player.hullClass) throw new Error('Not a fleet hull');
   const enemy = makeBlackFin(hull, enemyCrew, enemyMounts, enemyOars);
-  if (mounts || oars) refit(player, mounts, oars);
-  checkFit(player.hullClass, player.mounts, player.oars);
+  refit(player, mounts, oars);
   if (chain) player.ammo ??= 'round';
   musterPlayer(player, modifiers);
   player.guns = mountGuns(player); player.harpoons = mountHarpoons(player);
