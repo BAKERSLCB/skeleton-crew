@@ -13,8 +13,8 @@ export interface PortItem { id: ItemId; name: string; price: number; description
 export interface PortStock { seed: number; nodeId: string; items: PortItem[]; sold: ItemId[] }
 export type PurchaseQuote = { ok: false; reason: string } | { ok: true; item: PortItem; price: number; effect: string; hullGain: number };
 const per = ({ damage, reload }: Weapon) => `${damage} hull every ${reload}s`;
-/** What it is for and what it costs, short enough for a low phone. weapon-comparison.test.ts holds it to matched seeds. */
-const CHAINSHOT_TEXT = `Past the ward, a hit stops a system for ${WEAPONS.chainshot.jam}s. At the Cannons it saves hull in long fights, but they last a quarter longer. Elsewhere Roundshot is better. ${per(WEAPONS.chainshot)}, not ${per(WEAPONS.roundshot)}.`;
+/** What it is for and what it costs, in the three lines a low phone has room for. weapon-comparison.test.ts holds it to matched seeds. */
+const CHAINSHOT_TEXT = `A hit past the ward stops a system for ${WEAPONS.chainshot.jam}s. That saves hull at the Pale Sovereign’s Cannons, but takes a quarter longer. Otherwise Roundshot is usually better. ${per(WEAPONS.chainshot)}, not ${per(WEAPONS.roundshot).replace(' hull', '')}.`;
 const recruitId = (seed: number, nodeId: string, trait: Pirate['trait']) => `recruit:${seed}:${nodeId}:${trait}`;
 function nameSeed(seed: number, nodeId: string) {
   let hash = seed | 0;

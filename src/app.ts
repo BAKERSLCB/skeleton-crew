@@ -434,7 +434,7 @@ export function createApp(env: AppEnv): AppHandle {
   function dismissCoach(skipAll: boolean) {
     if (!run) return;
     const kind = coach; hideCoach();
-    if (kind === 'aim') run.tutorial.aim = true;
+    if (kind) run.tutorial[kind] = true;
     if (skipAll) { run.tutorial.aim = true; run.tutorial.hook = true; run.tutorial.fire = true; }
     store.updateTutorial(run.tutorial);
     if (coachReturnFocus?.isConnected) coachReturnFocus.focus(); else $('#pause')?.focus({ preventScroll: true });
@@ -442,13 +442,12 @@ export function createApp(env: AppEnv): AppHandle {
     updateBattleUI();
   }
   function hideCoach() { const el = $('#coach'); if (el) el.hidden = true; coach = null; }
-  /** The first visible hostile hook and the first fire shot each pause once per voyage; later threats only warn. */
+  /** The first visible hostile hook and the first fire shot each pause once per voyage; later threats only warn. A tip counts as seen when the captain answers it, so a reload before that shows it again. */
   function checkTips(): boolean {
     if (!battle || !run || battle.result) return false;
     const kind = !run.tutorial.hook && firstVisibleHook(battle) ? 'hook' : !run.tutorial.fire && fireWarning(battle) ? 'fire' : null;
     if (!kind) return false;
     battle.paused = true; accumulated = 0;
-    run.tutorial[kind] = true; store.updateTutorial(run.tutorial);
     showCoach(kind); updateBattleUI();
     return true;
   }
@@ -471,7 +470,7 @@ export function createApp(env: AppEnv): AppHandle {
   function togglePause() {
     if (!battle || battle.result || modal || isPortrait()) return;
     battle.paused = !battle.paused; accumulated = 0;
-    if (!battle.paused && coach) { if (coach === 'aim' && run) { run.tutorial.aim = true; store.updateTutorial(run.tutorial); } hideCoach(); }
+    if (!battle.paused && coach) { if (run) { run.tutorial[coach] = true; store.updateTutorial(run.tutorial); } hideCoach(); }
     if (!battle.paused) ui.feedback = null;
     updateBattleUI();
   }

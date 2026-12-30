@@ -627,7 +627,7 @@ describe('anything the captain might do', () => {
 
 describe('the voyage', () => {
   /** FNV-1a over everything two voyage battles do. The Pale Sovereign's number was taken before parties existed, the Black Fin's again for #16. */
-  it.each([['the Black Fin', false, '30049ef1'], ['the Pale Sovereign', true, '10777ac2']] as const)('plays exactly as recorded against %s', (_, ghost, recorded) => {
+  it.each([['the Black Fin', false, '8e2ab3c7'], ['the Pale Sovereign', true, '10777ac2']] as const)('plays exactly as recorded against %s', (_, ghost, recorded) => {
     let h = 0x811c9dc5;
     const add = (s: string) => { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0; };
     for (const [seed, deck] of ghost ? [[9, false], [40, true]] as const : [[3, false], [21, true]] as const) {

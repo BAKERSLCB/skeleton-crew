@@ -205,11 +205,12 @@ describe('combat results change only on purpose (#44)', () => {
   // script that leaves a hurt pirate standing in Quarters. Rook heals there, so instead of falling aboard the enemy
   // they beat Keel and take the guns, and the Wayward ends on 43.8 hull, not 1.9. The other seven are unchanged.
   // Again for #16, seeds 1 to 4: the Black Fin fires fire shot and has 80 hull. The Pale Sovereign's rows did not move.
+  // Seed 4 once more: she no longer marks a room her own boarder is in or bound for.
   it.each([
     [1, false, 'null 300.0 a424848a'],
     [2, false, 'null 300.0 a0dd132b'],
     [3, false, 'win 160.7 b96a20a9'],
-    [4, false, 'null 300.0 70c61714'],
+    [4, false, 'null 300.0 2a8ac89a'],
     [5, true, 'null 300.0 4ca44b28'],
     [6, true, 'null 300.0 1a9b8821'],
     [7, true, 'null 300.0 88974cf'],

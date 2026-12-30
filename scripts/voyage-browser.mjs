@@ -286,6 +286,17 @@ class Voyage {
     assert.deepEqual(unseen, [], 'part of the tip cannot be read'); assert.deepEqual(over, [], 'the tip lies over controls');
     await this.allReachable();
   }
+  /** The fire tip leaves the tabs under the lower rooms in view, whichever room and pirate it has to name. */
+  async clearOfTabs() {
+    const low = await this.page.evaluate(rooms => {
+      const tip = document.querySelector('#coach'), words = [...tip.querySelectorAll('.coach-text > *')], own = words.map(e => e.textContent), sea = document.querySelector('#battle-canvas').getBoundingClientRect();
+      const named = rooms.find(room => own[0].includes(room)), room = document.querySelector('.room-hit[data-enemy="false"][data-room="3"]').getBoundingClientRect();
+      // `roomTab` in src/render.ts: 12px high, just below the room or at the foot of the picture.
+      const foot = Math.min(room.bottom + 13, sea.bottom), over = rooms.filter(other => { words.forEach((e, i) => { e.textContent = own[i].replace(named, other).replace('Nell', 'Vesper'); }); return tip.getBoundingClientRect().top < foot - 1; });
+      words.forEach((e, i) => { e.textContent = own[i]; }); return over;
+    }, ROOMS);
+    assert.deepEqual(low, [], 'the tip lies over the tab of the room it names');
+  }
   /** The tip has given its place to the command line, which must be readable. */
   async noTip(hint, name) { assert(!await this.$('#coach').isVisible(), 'the tip is still showing'); await this.says('#hint-primary', hint); await this.allReachable(); await this.snap(name); }
   // ---- port
@@ -356,14 +367,20 @@ async function chainshot(v, url) {
   await v.press('#boarding-orders'); assert.equal(await v.$('[data-load]').count(), 0, 'a choice with one weapon'); await v.press('#close');
   await v.aim(0); await v.resume(); await v.win(35);
   await v.sail('sea-3-0');
-  await v.press('[data-item="chainshot"]', { scrolls: true }); await v.says('.port-description', /stops a system for 3s.*a quarter longer.*Elsewhere Roundshot is better.*7 hull every 14s, not 10 hull every 16s/); await v.snap('chainshot-offer');
+  await v.press('[data-item="chainshot"]', { scrolls: true }); await v.says('.port-description', /stops a system for 3s.*saves hull at the Pale Sovereign’s Cannons.*a quarter longer.*Otherwise Roundshot is usually better.*7 hull every 14s, not 10 every 16s/);
+  assert(await v.$('.port-description').evaluate(e => e.scrollHeight <= e.clientHeight + 1), 'what Chainshot is for does not fit'); await v.snap('chainshot-offer');
   // The second tap of a double tap lands where Buy was: it must neither pay again nor switch the weapon.
   await v.reachable('.port-buy', { scrolls: true }); await v.$('.port-buy').evaluate(b => { const r = b.getBoundingClientRect(), tap = () => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('button')?.click(); tap(); tap(); });
   await v.purse(-45); await loaded('.port-load', 'Chainshot', 'roundshot'); await v.snap('chainshot-owned');
   await v.press('[data-load="roundshot"]', { scrolls: true }); await v.says('.port-balances', /Roundshot/); await v.reload(); await v.purse();
   await v.press('[data-item="chainshot"]', { scrolls: true }); await loaded('.port-load', 'Roundshot', 'chainshot');
   await v.press('.port-leave'); await v.charted(0);
-  await v.sail('sea-4-0', /battle/); await v.opening(); await v.aim(0); await v.resume(); await v.win(35);
+  await v.sail('sea-4-0', /battle/); await v.opening(); await v.aim(0); await v.resume();
+  // No tip in this fight: the one line has to name the fire shot as it is marked, though a hook lands on the manned guns just then (#16).
+  const marked = v.$('.room-hit[data-enemy="false"][aria-label*="fire shot aimed here"]');
+  for (let i = 0; i < 60 && !await marked.count(); i++) assert.equal(await v.page.evaluate(() => window.voyageAdvance(1)), 'running');
+  await v.says('#hint-primary', /^⚠ Fire shot at your .* Send crew there to smother it\.$/); await v.snap('fire-second-fight');
+  await v.win(35);
   await v.sail('sea-5-0'); await v.answer(0, 25);
   await v.sail('pale-sovereign'); await v.opening();
   await v.press('#boarding-orders'); await loaded('.boarding-guns', 'Roundshot', 'chainshot'); await v.press('[data-load="chainshot"]', { scrolls: true }); await loaded('.boarding-guns', 'Chainshot', 'roundshot'); await v.snap('boss-loadout'); await v.press('#close', { scrolls: true });
@@ -439,12 +456,14 @@ async function tips(v, url) {
   // The first fire shot pauses once too, with time to do what its tip says (#16).
   assert.equal(await v.page.evaluate(() => window.voyageAdvance(60)), 'tip');
   const fire = /^Fire shot! It is aimed at your .*Try: select Nell, then tap your .*Got it$/;
-  await v.tip(fire, 'tip-fire'); await v.snap('fire-shot');
+  await v.tip(fire, 'tip-fire'); await v.clearOfTabs();
+  // Not answered yet, so a reload here starts the battle over and must bring the same tip back.
+  assert.equal((await v.save()).tutorial.fire, undefined);
+  await v.reload(); await v.opening(); await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(60)), 'tip'); await v.tip(fire, 'tip-fire-again');
   const example = await v.$('#coach-example').textContent(), aimed = ROOMS.findIndex(name => example.includes(`tap your ${name}`));
   await v.press('[data-crew="nell"]'); await v.noTip(/^⚠ Fire shot at your/, 'tip-fire-crew');
   await v.press(v.room('player', aimed)); await v.noTip(/Nell/, 'tip-fire-answered'); await v.allReachable();
-  assert.equal((await v.save()).tutorial.fire, true);
-  await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(6)), 'running'); await v.pause(); await v.says('#command-hint', /Nell will smother it/); await v.snap('fire-guarded');
+  await v.resume(); assert.equal((await v.save()).tutorial.fire, true); assert.equal(await v.page.evaluate(() => window.voyageAdvance(6)), 'running'); await v.pause(); await v.says('#command-hint', /Nell will smother it/); await v.snap('fire-guarded');
   await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(2.6)), 'running'); await v.snap('fire-smothered');
 }
 /** Seed 22 on the ordinary browser clock: pause, a turn to portrait mid-battle and one with a dialog open. */

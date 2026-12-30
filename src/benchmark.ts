@@ -21,7 +21,7 @@
  *
  * Run `npm run benchmark` (see docs/BENCHMARK.md for options and baselines).
  */
-import { allocate, createCombat, healingRate, incomingBroadside, makeShip, ROOM_NAMES, seeded, SICK_BAY, step, type Combat, type Pirate } from './combat';
+import { allocate, createCombat, healingRate, incomingBroadside, makeShip, ROOM_NAMES, seeded, SICK_BAY, step, type Combat, type Pirate, type Ship } from './combat';
 import { nodeAt, passages } from './chart';
 import { commitJump, completeVisit, createRun, encounters } from './run';
 import { routeRoomOrder, type FeatureAdapters } from './contracts';
@@ -32,7 +32,7 @@ import { deriveModifiers } from './equipment';
 import { smotherer } from './fire-shot';
 import { roomDistance as distance } from './movement';
 import { createPortStock, purchase, type ItemId } from './port';
-import { fireWarning } from './threats';
+import { fireWarning, firstVisibleHook, suggestedDefender } from './threats';
 
 export const BENCHMARK = { dt: 0.1, maxSeconds: 1200, seeds: [1, 100] as [number, number] } as const;
 export type Stage = 'opening' | 'second' | 'boss';
@@ -69,7 +69,9 @@ export function visibleThreatRooms(c: Combat): number[] {
   c.player.rooms.forEach((r, i) => { if (!boarding.has(i) && (r.fire > 0.05 || r.breach > 0.05 || r.water > 0.3)) damage.add(i); });
   return [...[...boarding].sort((a, b) => a - b), ...[...damage].sort((a, b) => a - b)];
 }
-const posts = new WeakMap<Combat, Map<string, number>>(), tipped = new WeakSet<Combat>();
+const posts = new WeakMap<Combat, Map<string, number>>();
+/** The tips a captain has had. They belong to the ship, because the game shows each one once per voyage, not once per fight. */
+const tipped = new WeakMap<Ship, Set<'hook' | 'fire'>>();
 /** Free power first, then assign it: the same legal moves a player makes with − and +. */
 function powerGunsAndWard(c: Combat) {
   for (const s of ['sails', 'pumps'] as const) while (allocate(c.player, s, -1));
@@ -132,16 +134,19 @@ export const POLICIES: Policy[] = [
     },
   },
   {
-    // A captain who never does more than a tip says (#16): the first fire shot of a fight gets the pirate its tip
-    // names, who then stays in that room. Every later one is ignored.
+    // A captain who never does more than a tip says (#16). The voyage's first hook and its first fire shot get the
+    // pirate their tip names, who then stays in that room. Every later one, in every later fight, is ignored.
     id: 'tips-only', label: 'Original stations + only what the tips say',
-    setup(c, order) { for (const [id, room] of Object.entries(ORIGINAL_STATIONS)) move(order, c.player.crew, id, room); tipped.delete(c); },
+    setup(c, order) { for (const [id, room] of Object.entries(ORIGINAL_STATIONS)) move(order, c.player.crew, id, room); if (!tipped.has(c.player)) tipped.set(c.player, new Set()); },
     react(c, order) {
-      const shot = tipped.has(c) ? null : fireWarning(c);
-      if (!shot) return;
-      tipped.add(c);
-      const sent = shot.bracer ? null : smotherer(c, shot.room, shot.seconds);
-      if (sent) order(sent.id, shot.room);
+      const seen = tipped.get(c.player)!, hook = seen.has('hook') ? null : firstVisibleHook(c), shot = seen.has('fire') ? null : fireWarning(c);
+      if (hook) {
+        seen.add('hook'); const sent = suggestedDefender(c, hook.room);
+        if (sent && sent.destination !== hook.room) order(sent.id, hook.room);
+      } else if (shot) {
+        seen.add('fire'); const sent = shot.bracer ? null : smotherer(c, shot.room, shot.seconds);
+        if (sent) order(sent.id, shot.room);
+      }
     },
   },
 ];

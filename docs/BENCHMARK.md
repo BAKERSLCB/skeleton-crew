@@ -46,7 +46,7 @@ and policies deterministic.
 | `rook-nell-power` | As `rook-nell`, then power 3 Cannons / 3 Ward (Sails and Pumps freed first). |
 | `threat-response` | Rook → Cannons. Before every step it reacts to **visible** threats only: an enemy hook attached or crossing towards a room, a boarder in a room, or visible fire, breach or deep water. The nearest free pirate (stable-ID tie-break, Rook only leaves Cannons for a Cannons threat) pauses, is ordered there and the battle resumes. Pirates return to their post when the threat clears. |
 | `brace-broadside` | As `original-stations`. When the enemy marks a room nobody covers, the pirate whose post does not charge a system (Nell) runs there and braces, puts out any fire or breach in that room, then returns to the pumps. Rook and Vesper never leave their posts. |
-| `tips-only` | As `original-stations`. In each fight the first fire shot gets the pirate its tip names, who then stays in that room. Nothing else is ever answered (#16). |
+| `tips-only` | As `original-stations`. The voyage's first hook and its first fire shot get the pirate their tip names, who then stays in that room for that fight. The game shows each tip once per voyage, so nothing later is ever answered (#16). |
 
 ## Output format
 
@@ -366,16 +366,18 @@ Every policy wins all 100 voyages, before and now. Hull lost per fight in those 
 | Rook + Nell at Cannons + power 3 / 3 | 0 → 12.4 | 0 → 12.4 | 0 → 0 |
 | Rook at Cannons + defend visible threats | 0 → 14.1 | 0 → 13.6 | 53.8 → 56.1 |
 | Original stations + brace the marked room | 0 → 0 | 0 → 0 | 44.9 → 45.3 |
-| Original stations + only what the tips say | n/a → 13.0 | n/a → 13.7 | n/a → 63.1 |
+| Original stations + only what the tips say | n/a → 13.0 | n/a → 23.2 | n/a → 64.6 |
 
 - **The order pays, and there is more than one.** Standing in the marked room costs nothing. Putting the fire out afterwards
   costs a third less hull than ignoring it. Racing with three power in Cannons and Ward takes fewer fire shots by ending sooner.
+- **A tip helps once.** The game shows each tip once per voyage. A captain who does what the tips say and nothing else loses 13.0
+  hull in the opening, and in the second fight as much as one who ignores fire shot. It has to be learned, not only obeyed.
 - **No fixed setup clears everything untouched any more.** 3 / 3 loses 12.4 hull to every Black Fin. It still beats the Pale
   Sovereign without a scratch: that is a boss question, left alone here.
 - **Boss rows moved in voyages only** because all of a voyage's battles share one stream of dice, and the fight before is shorter.
 - **How much harder a voyage is.** One-off, seeds 1–50: hull left at the end was 118 for original stations and is 106 (lowest
   95 → 64); for the answering captain 135 both times; for 3 / 3, 180 → 176. Started on a wrecked ship, 100 hull of 180, original
-  stations now lose 7 of 50 voyages, defending visible threats 2, only following the tips 1, answering and 3 / 3 none. Before, none lost.
+  stations now lose 7 of 50 voyages, defending visible threats 2, only following the tips 5, answering and 3 / 3 none. Before, none lost.
 - **The 180–300 s expectation** is gone for the first fight, 90–150 s now, because nothing in the old one filled the time. 3 / 3 is
   just under it at 88 s. The boss keeps 180–300 s.
 - **No 2× speed.** It was to be tried only if waiting was still the main problem. The longest wait in the opening fell from the
@@ -395,7 +397,7 @@ Raider · Cargo hold                   100  100  144.7   22.4     2.90     60.3 
 Raider · Quarters                     100  100  144.7   22.2     2.90     56.1  100.0   34.3  +34.3 ± 1.1     15.1    12.4
 ```
 
-Resting the badly hurt against the raider: 186.8 s and 30.8 hull (was 266.6 s and none). Hiding in Quarters still loses every fight.
+Resting the badly hurt against the raider: 190.1 s and 32.3 hull (was 266.6 s and none). Hiding in Quarters still loses every fight.
 
 ## Weapon comparison (#25)
 

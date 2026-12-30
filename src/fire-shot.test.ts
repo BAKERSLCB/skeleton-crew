@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createCombat, impact, incomingBroadside, makeShip, seeded, step, systemOutput, type Combat } from './combat';
-import { moveCrewById } from './boarding';
+import { moveCrewById, queueBoard } from './boarding';
 import { openCalls, runPacing } from './pacing';
-import { POLICIES, seedRange } from './benchmark';
-import { commandPrompt, createCommandUI, roomInfo, roomLabel } from './commands';
+import { benchmarkFeatures, POLICIES, runVoyage, seedRange } from './benchmark';
+import { commandPrompt, createCommandUI, roomInfo, roomLabel, tapRoom } from './commands';
 import { cuesSince } from './cues';
 import { FIRE_SHOT, fireTarget, loadsFire, smotherer } from './fire-shot';
 import { createFleetCombat, makeFleetShip } from './fleet-battle';
@@ -40,6 +40,26 @@ describe('fire shot (#16)', () => {
     const c = battle(); c.player.crew = Array.from({ length: 6 }, (_, room) => ({ ...c.player.crew[0], id: `p${room}`, room, destination: room }));
     let rolls = 0; c.rng = () => { rolls++; return .99; };
     expect(fireTarget(c)).toBe(5); expect(rolls).toBe(1);
+  });
+  it('never marks a room a boarder is in or bound for, where whoever went would have a fight first', () => {
+    const c = battle(), [brine] = c.enemy.crew; c.player.crew.forEach((p, i) => { p.room = p.destination = i + 1; });
+    const drawn = () => { const rooms = new Set<number>(); for (let i = 0; i < 60; i++) { c.rng = () => i / 60; rooms.add(fireTarget(c)); } return [...rooms].sort(); };
+    expect(drawn()).toEqual([0, 4, 5]);
+    Object.assign(brine, { shipId: 'player', room: 0, destination: 0 }); expect(drawn()).toEqual([4, 5]);
+    Object.assign(brine, { room: 0, destination: 4 }); expect(drawn()).toEqual([5]);
+    Object.assign(brine, { shipId: 'enemy', room: 4, destination: 4 }); queueBoard(c, brine.id, 0); expect(drawn()).toEqual([4, 5]);
+    c.player.crew.push(...[4, 5].map(room => ({ ...c.player.crew[0], id: `p${room}`, room, destination: room }))); expect(drawn()).toEqual([1, 2, 3, 4, 5]);
+  });
+  it('wherever the crew stand, doing what the first tip says at once smothers it', { timeout: 60_000 }, () => {
+    // Seed 2 with nobody at the Cannons: they are captured by the time the first fire shot is marked.
+    let captured = 0;
+    for (let k = 0; k < 216; k++) {
+      const c = createCombat(makeShip(), false, seeded(2)); c.player.crew.forEach((p, i) => { p.room = p.destination = Math.floor(k / 6 ** i) % 6; }); c.paused = false;
+      until(c, () => !!fireWarning(c)); if (c.boarding.capture.player[0].captured) captured++;
+      const tip = fireTipText(c, fireWarning(c)!), room = c.incoming!; moveCrewById(c, c.player.crew.find(p => tip.example.includes(p.name))!.id, 'player', room); land(c);
+      expect([k, c.player.rooms[room].fire]).toEqual([k, 0]);
+    }
+    expect(captured).toBeGreaterThan(20);
   });
   it('passes the ward and sets an empty room alight', () => {
     const c = warned(() => .5), room = c.incoming!; c.player.ward = 12; const hull = c.player.hull; land(c);
@@ -91,6 +111,30 @@ describe('what the captain reads about fire shot', () => {
     moveCrewById(c, 'nell', 'player', room); expect(threatText(playerThreats(c)[0])).toContain('Nell is on the way to smother it.'); expect(openCalls(c)).toEqual([]);
     until(c, () => !!incomingBroadside(c)?.bracer); expect(threatText(playerThreats(c)[0])).toContain('Nell will smother it.'); expect(threatBadge(playerThreats(c)[0])).toMatch(/^GUARDED/);
   });
+  it('says so when a boarder in the room has to be beaten first', () => {
+    const c = warned(() => .5), room = c.incoming!, [brine] = c.enemy.crew, text = () => threatText(playerThreats(c).find(t => t.kind === 'aimed')!);
+    Object.assign(brine, { shipId: 'player', room, destination: room }); expect(text()).toMatch(/Send crew there, but they must beat Brine before smothering it\.$/);
+    moveCrewById(c, 'nell', 'player', room); expect(text()).toMatch(/Nell is on the way, but must beat Brine before smothering it\.$/);
+    until(c, () => c.player.crew[1].room === room && !c.player.crew[1].travel); expect(text()).toMatch(/Nell must beat Brine there before smothering it\.$/);
+    brine.health = 0; expect(text()).toMatch(/Nell will smother it\.$/);
+  });
+  it('leads the one line a phone shows from the mark, ahead of a hook on guns already manned', () => {
+    let hooked = 0;
+    for (const seed of seedRange(1, 20)) {
+      const c = createCombat(makeShip(), false, seeded(seed)), ui = createCommandUI(); c.paused = false; until(c, () => !!fireWarning(c));
+      if (playerThreats(c).some(t => t.kind === 'hook')) hooked++;
+      for (let i = 0; i < 10; i++) { const { primary, secondary } = commandPrompt(c, ui); expect(primary).toMatchObject({ text: expect.stringMatching(/^⚠ Fire shot at your .* Send crew there/), tone: 'danger' }); if (playerThreats(c).some(t => t.kind === 'hook')) expect(secondary).toMatch(/^⚠ Enemy hook on your Cannons/); step(c, .1); }
+      moveCrewById(c, 'nell', 'player', c.incoming!); expect(commandPrompt(c, ui).primary.text).toMatch(/^⚠ Fire shot .* Nell is on the way to smother it\.$/);
+    }
+    expect(hooked).toBe(20);
+  });
+  it('gives way to a boarder nobody is meeting, and to the answer to a tap', () => {
+    const c = createCombat(makeShip(), false, seeded(1)), ui = createCommandUI(); c.paused = false; until(c, () => !!fireWarning(c));
+    const away = structuredClone({ ...c, rng: null }) as unknown as Combat, rook = away.player.crew[0]; rook.room = rook.destination = [0, 1, 2, 3, 4, 5].find(room => room !== 0 && room !== away.incoming)!;
+    expect(commandPrompt(away, ui).primary.text).toMatch(/^⚠ Enemy hook on your Cannons/);
+    tapRoom(c, ui, 'enemy', 4, benchmarkFeatures); expect(commandPrompt(c, ui).primary.text).toMatch(/^⚠ Fire shot/);
+    tapRoom(c, ui, 'enemy', 4, benchmarkFeatures); expect(commandPrompt(c, ui).primary.text).toMatch(/^Enemy Cargo hold/);
+  });
   it('the tip names someone who gets there in time and is not needed at the guns or the ward', () => {
     for (const seed of seedRange(1, 20)) {
       const c = warned(seeded(seed)), tip = fireTipText(c, fireWarning(c)!), sent = c.player.crew.find(p => tip.example.includes(p.name))!;
@@ -108,6 +152,9 @@ describe('a first fight that asks for something (#16)', () => {
     for (const r of [ignore, race]) expect(r.untouched).toBe(0);
     expect(answer.untouched).toBe(seeds.length);
     expect(contain.hullLoss).toBeLessThan(ignore.hullLoss * .85); expect(tips.hullLoss).toBeLessThan(ignore.hullLoss * .85); expect(race.hullLoss).toBeLessThan(ignore.hullLoss * .85);
+    // The game shows each tip once per voyage: whoever only follows tips pays for the second Black Fin like somebody who ignores fire shot.
+    const second = (id: string) => { const lost = seeds.flatMap(seed => runVoyage(seed, POLICIES.find(p => p.id === id)!).fights.filter(f => f.stage === 'second').map(f => f.hullLoss)); return lost.reduce((a, b) => a + b, 0) / lost.length; };
+    expect(second('tips-only')).toBeGreaterThan(second('original-stations') * .8); expect(second('brace-broadside')).toBe(0);
     expect(ignore.hullLoss).toBeLessThan(40); expect(ignore.seconds).toBeGreaterThan(90); expect(ignore.seconds).toBeLessThan(150);
   });
 });

@@ -1,7 +1,8 @@
 /**
  * The Black Fin's second tactic (#16): fire shot. Every other broadside she loads is one. She picks a room nobody
- * stands in and marks it early, the ward does not stop it, and it sets the room alight. A pirate standing there when
- * it lands smothers it, Sails may dodge it, and captured or jammed guns hold it, like any other shot.
+ * stands in, never one her own boarders are in or bound for, and marks it early. The ward does not stop it, and it
+ * sets the room alight. A pirate standing there when it lands smothers it, Sails may dodge it, and captured or jammed
+ * guns hold it, like any other shot.
  *
  * It is the voyage's raider only: `Combat.broadsides` counts her shots, and neither the Pale Sovereign nor any fleet
  * battle has it.
@@ -19,10 +20,14 @@ export const FIRE_SHOT = {
 } as const;
 /** Whether the shot in the raider's guns now is fire. The first she fires is a plain broadside. */
 export const loadsFire = (c: Combat) => c.broadsides !== undefined && c.broadsides % 2 === 1;
-/** A room with none of the crew on their feet in it, or any room when all are kept. One roll either way. */
+/** Whether one of her own is in this room of ours or on the way to it. Whoever went to smother a shot there would have a fight first. */
+const raided = (c: Combat, room: number) => c.enemy.crew.some(p => p.health > 0 && (p.transit && !p.transit.retreat
+  ? p.transit.destinationShip === 'player' && p.transit.destinationRoom === room
+  : p.shipId === 'player' && p.transit?.phase !== 'crossing' && (p.room === room || p.destination === room)));
+/** A room with neither our crew on their feet nor a boarder in it, else any without a boarder. One roll either way. */
 export function fireTarget(c: Combat): number {
   const rooms = c.player.rooms.map((_, room) => room), empty = rooms.filter(room => !occupants(c, 'player', room).some(p => p.faction === 'player' && p.health > 0 && stationary(p)));
-  const from = empty.length ? empty : rooms;
+  const from = [empty, rooms].map(all => all.filter(room => !raided(c, room))).find(all => all.length) ?? rooms;
   return from[Math.floor(c.rng() * from.length)];
 }
 /** The shot lands: past the ward, and on fire unless it misses or somebody is standing there. */

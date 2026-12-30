@@ -18,7 +18,7 @@ A fantasy pirate, FTL-style real-time-with-pause roguelite for **landscape iPhon
 
 **The ship:** Green ward absorbs cannon damage and recharges after five seconds without a hit. Sails increase dodge chance. Lower-deck breaches admit water; pumps drain every room. Orange flames spread and hurt crew, rooms and hull; blue water slows crew and harms systems. Send crew to damaged rooms. Room health bars show system condition. Hull, gold and morale carry between battles; hazards and room damage clear between them.
 
-**Your guns:** you always own Roundshot. The port sells **Chainshot**: a hit past the enemy ward stops the system it strikes for 3 seconds (**JAMMED**), for less hull damage. Aimed at the enemy Cannons it saves hull in a long fight, which then lasts about a quarter longer; aimed anywhere else Roundshot is better. Load either one for nothing, in port or in **Crew orders** before a battle starts. A reload keeps your choice.
+**Your guns:** you always own Roundshot. The port sells **Chainshot**: a hit past the enemy ward stops the system it strikes for 3 seconds (**JAMMED**), for less hull damage. Aimed at the Pale Sovereign’s Cannons it saves hull, though that fight then lasts about a quarter longer. Against the Black Fin, or aimed anywhere else, Roundshot is usually better. Load either one for nothing, in port or in **Crew orders** before a battle starts. A reload keeps your choice.
 
 A fight with the Black Fin lasts about **1½ to 2½ active minutes**, the Pale Sovereign about **3 to 5**, excluding tactical pauses. The game saves your voyage in this browser. If you reload during combat, **Continue** restores the start of that battle, paused.
 

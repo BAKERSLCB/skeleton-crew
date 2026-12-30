@@ -6,7 +6,8 @@
  * Prompt priority: an answer just asked for while paused (a system explanation, #44, who All hands left
  * behind, #45, or why an order was refused), then Quarters for a badly hurt pirate just selected (#50), then boarding danger, then order feedback, then a broadside about to land (#43),
  * then the selected pirate's real location and active order, then general
- * guidance. Feedback stays until the next deliberate action or a new urgent alert.
+ * guidance. While every boarder is being met, that danger needs no order, so fire shot (#16) comes ahead of it.
+ * Feedback stays until the next deliberate action or a new urgent alert.
  */
 import { healingRate, homeStation, incomingBroadside, postOf, stationWorker, SICK_BAY, sickBayStop, type Combat, type Pirate, type System } from './combat';
 import { cancelBoard, engaged, occupants, stationary, type CommandMode, type ShipId } from './boarding';
@@ -323,10 +324,13 @@ export function guidance(c: Combat, ui: CommandUI): string {
   return c.paused ? `Paused · target enemy ${room(c.target)}. Select a pirate, or Resume ▶.` : `Firing at enemy ${room(c.target)} · tap the battlefield to pause.`;
 }
 
+/** Whether the captain has sent somebody to this room, or has them standing there. */
+const covered = (c: Combat, index: number) => c.player.crew.some(p => p.health > 0 && home(p) && !p.transit && p.destination === index);
 export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
   const lines: { text: string; tone: Tone }[] = [];
   const threats = c.result ? [] : playerThreats(c), aimed = threats.find(t => t.kind === 'aimed');
   const boarding = threats.find(t => t.kind !== 'aimed');
+  const ablaze = !!aimed?.fire && !aimed.held && threats.every(t => t.kind === 'aimed' || t.passing || covered(c, t.room));
   // Phones show one line. The tap paused the battle and Resume clears the answer, so leading with it
   // delays nothing; the boarded room keeps its badge on the ship meanwhile.
   const explained = !!ui.feedback?.leads && c.paused;
@@ -336,12 +340,13 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
   // behind the alert a phone would never show it. It gives way to any feedback and to Resume.
   const advised = !!p && c.paused && !ui.feedback && ui.mode === 'move' && !!sickBayAdvice(c, p)?.able;
   if (advised) lines.push({ text: pirateStatus(c, p, ui.mode), tone: 'info' });
-  if (boarding) lines.push({ text: threatText(boarding), tone: 'danger' });
+  if (boarding && !ablaze) lines.push({ text: threatText(boarding), tone: 'danger' });
   // A broadside comes every reload and phones show one line, so the answer to a deliberate tap goes
   // first. (A new warning clears older feedback, so it is always seen once.)
   if (ui.feedback && !explained) lines.push({ text: ui.feedback.text, tone: ui.feedback.tone });
-  const live = !!aimed && !aimed.held && !boarding;
+  const live = !!aimed && !aimed.held && (!boarding || ablaze);
   if (live) lines.push({ text: threatText(aimed), tone: 'danger' });
+  if (boarding && ablaze) lines.push({ text: threatText(boarding), tone: 'danger' });
   if (p && !c.result && !advised) lines.push({ text: pirateStatus(c, p, ui.mode), tone: 'guide' });
   if (aimed && !live) lines.push({ text: threatText(aimed), tone: aimed.held ? 'info' : 'danger' });
   lines.push({ text: guidance(c, ui), tone: 'guide' });
