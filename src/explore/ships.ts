@@ -1,6 +1,12 @@
 // Locations belong to this particular hull. Row 0 is always the open deck.
 // World y = 0 is the top of the first enclosed room, as in the Ink battle.
 export const W = 450, H = 220;
+// Boots stand on this line in every bay. Each column has a ladder at LADDER_X.
+export const FEET = 193.12, LADDER_X = 72;
+// Clear space around the bays for the bow, stern and swell on a hull layer.
+export const EDGE = 235, SKIRT = 120;
+/** The standing line of a row in ship coordinates. */
+export const level = (row: number) => (row - 1) * H + FEET;
 export const labels = {
   helm: 'Helm', rigging: 'Rigging', harpoon: 'Harpoon', deckgun: 'Deck gun',
   cannons: 'Cannons', sails: 'Sails', ward: 'Ward', pumps: 'Pumps', cargo: 'Cargo',

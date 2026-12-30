@@ -8,15 +8,24 @@ import { cargoLash, pumpHouse, pumpStroke, quarters, stores } from '../decks/hol
 import { armoury, bench, cabin, cell, galley, glint, kettle, keys, sickroom, stroke } from './chambers';
 import { heals } from './bay-state';
 import { drawLandmark } from './landmarks';
-import { H, W, type Bay, type Kind, type Vessel } from './ships';
+import type { Look } from './look';
+import { slots, vacant } from './oars';
+import { FEET as feet, H, LADDER_X, W, type Bay, type Kind, type Vessel } from './ships';
 
 /**
  * `live` leaves out everything `drawBehind` and `drawFront` draw each frame.
  * `landmarks` adds a number and a keepsake to every repeated room.
+ * `look` says what is fitted. Without it every room keeps the fitting on the plan.
  */
-export interface BayOptions { live?: boolean; landmarks?: boolean }
+export interface BayOptions { live?: boolean; landmarks?: boolean; look?: Look }
 
-const feet = 193.12;
+// Contact points of the fittings, local to a bay. The anchors read these.
+export const FITTING_X = 262;
+export const GUN = { x: 6, y: -32, scale: .47 };
+export const DECK_GUN = { x: 274, y: 110, rest: -.13, muzzle: { x: 134, y: -3 } };
+export const BELL = { x: 273, y: 61, posts: [233, 313], belay: 160 };
+export const POSTS = { x: [363, 401], y: 135 };
+export const RUNGS = { half: 22, first: 13, step: 27 };
 const wall: Partial<Record<Kind, string>> = {
   cabin: '#85402e', cannons: '#7a3b32', armoury: '#514150',
   quarters: '#66394b', galley: '#a04429', infirmary: '#146064',
@@ -89,7 +98,7 @@ function beams(c: Ctx, ship: Vessel) {
   // through the overlying floor, even at the scale of the entire ship.
   for (let col = 0; col < ship.cols; col++) {
     for (let row = 0; row < ship.decks; row++) {
-      group(W * col + 72, H * (row - 1) + feet);
+      group(W * col + LADDER_X, H * (row - 1) + feet);
       path('M-29 26L-25 0H25L29 26Z', deep, black, 7);
       for (const x of [-19, 19]) {
         seg(x, 0, x, H, black, 13);
@@ -97,8 +106,8 @@ function beams(c: Ctx, ship: Vessel) {
         seg(x, 0, x, 23, gold, 7);
         pin(c, x, 0, 7);
       }
-      for (let y = 13; y < H; y += 27) {
-        seg(-22, y, 22, y, black, 11);
+      for (let y = RUNGS.first; y < H; y += RUNGS.step) {
+        seg(-RUNGS.half, y, RUNGS.half, y, black, 11);
         seg(-21, y - 1, 21, y - 1, '#f6bc5b', 5);
       }
       pop();
@@ -106,12 +115,42 @@ function beams(c: Ctx, ship: Vessel) {
   }
 }
 
+// The lashed posts at the bow mark the boarding rail, whatever the mount carries.
+function railPosts(c: Ctx) {
+  const { seg } = brushes(c);
+  for (const x of POSTS.x) {
+    seg(x, 193, x, POSTS.y, black, 20);
+    seg(x, 193, x, POSTS.y, wood, 10);
+    seg(x - 9, POSTS.y, x + 9, POSTS.y, gold, 8);
+  }
+  for (let i = 0; i < 3; i++) hawser(c, 'M351 ' + (145 + 11 * i) + 'l61 9', 6);
+}
+
+// A bare mount keeps its bolted ring and an open pivot for the next fitting.
+function socket(c: Ctx) {
+  const { group, pop, path, seg, dot, fill } = brushes(c);
+  group(FITTING_X, feet);
+  path('M-66 0L-52 -21H52L66 0Z', slate, black, 7);
+  seg(-49, -18, 49, -18, mist, 4);
+  for (const x of [-45, 45]) pin(c, x, -8, 6);
+  path('M-23 -20L-18 -50H18L23 -20Z', rust, black, 7);
+  fill('M-15 -45H-6L-9 -24H-18Z', wood);
+  dot(0, -52, 29, black, 13);
+  dot(0, -53, 23, gold, 8);
+  dot(0, -52, 14, black, 5);
+  pop();
+}
+
 /** The upper stay of the bell frame. It can part, so a live room draws its own. */
 export const stay = (ship: Vessel) => ship.id === 'frigate' ? 'M233 51Q361 62 445 12' : 'M233 51Q85 59 -15 16';
 
-function deckFittings(c: Ctx, bay: Bay, ship: Vessel, live: boolean) {
+function deckFittings(c: Ctx, bay: Bay, ship: Vessel, live: boolean, look?: Look) {
   const { path, seg, dot, line } = brushes(c);
-  switch (bay.kind) {
+  const kind = look?.mounts[bay.id] ?? bay.kind;
+  const rail = look ? bay.col === ship.cols - 1 : kind === 'harpoon';
+  if (rail && kind !== 'deckgun') railPosts(c);
+  switch (kind) {
+    case 'empty': socket(c); break;
     case 'helm':
       // Binnacle to the right of the wheel.
       path('M349 191L358 130H386L394 191Z', oak, black, 5);
@@ -125,7 +164,7 @@ function deckFittings(c: Ctx, bay: Bay, ship: Vessel, live: boolean) {
       // Lash the bell frame to the lower end of the mainmast.
       if (!live) hawser(c, stay(ship), 6);
       hawser(c, ship.id === 'frigate' ? 'M313 160Q401 121 445 12' : 'M233 160Q63 102 -15 16', 6);
-      for (const x of [233, 313]) {
+      for (const x of BELL.posts) {
         seg(x, 190, x, 56, black, 25);
         seg(x, 190, x, 56, wood, 14);
         for (const y of [67, 160, 179]) seg(x - 9, y, x + 9, y, gold, 5);
@@ -141,34 +180,28 @@ function deckFittings(c: Ctx, bay: Bay, ship: Vessel, live: boolean) {
         line('M' + x + ' 130q-9 18 0 41', gold, 5);
       }
       break;
-    case 'harpoon':
-      for (const x of [363, 401]) {
-        seg(x, 193, x, 135, black, 20);
-        seg(x, 193, x, 135, wood, 10);
-        seg(x - 9, 135, x + 9, 135, gold, 8);
-      }
-      for (let i = 0; i < 3; i++) hawser(c, 'M351 ' + (145 + 11 * i) + 'l61 9', 6);
-      break;
     case 'deckgun':
       // An iron truck with brass tyres. Only the elevation gear moves.
       path('M207 165L224 101 315 104 358 159 360 175H205Z', rust, black, 7);
       seg(231, 137, 329, 137, gold, 6);
       for (const x of [239, 330]) wheel(c, x, 167, 32, 0, false);
+      // The posts stand outboard of the truck, so they stay readable.
+      if (rail) railPosts(c);
       break;
   }
 }
 
-export function deckTools(c: Ctx, kind: Kind, workTime: number) {
+export function deckTools(c: Ctx, kind: Kind | 'empty', workTime: number) {
   const { group, pop, path, fill, line, seg, dot, shade } = brushes(c);
   switch (kind) {
     case 'helm':
     case 'harpoon':
-      group(262, feet);
+      group(FITTING_X, feet);
       fixture(c, kind === 'helm' ? 0 : 2, workTime);
       pop();
       break;
     case 'rigging':
-      group(273, 61, Math.sin(workTime * 3.7) * .22);
+      group(BELL.x, BELL.y, Math.sin(workTime * 3.7) * .22);
       seg(0, 3, 0, 28, black, 12);
       seg(0, 3, 0, 28, gold, 6);
       dot(0, 74, 12, black);
@@ -182,7 +215,7 @@ export function deckTools(c: Ctx, kind: Kind, workTime: number) {
       pop();
       break;
     case 'deckgun':
-      group(274, 110, -.13 - Math.sin(workTime * 1.6) * .07);
+      group(DECK_GUN.x, DECK_GUN.y, DECK_GUN.rest - Math.sin(workTime * 1.6) * .07);
       path('M-70 4Q-76 -35 -34 -39L99 -30 133 -38V31L96 24 -43 38Q-70 33 -70 4Z',
         shade(-38, 33, slate, sea, deep), black, 8);
       line('M-53 -20L97 -14', mist, 6);
@@ -191,7 +224,7 @@ export function deckTools(c: Ctx, kind: Kind, workTime: number) {
         seg(x, -34, x, 30, gold, 8);
       }
       dot(133, -3, 10, gold, 34);
-      dot(134, -3, 6, black, 27);
+      dot(DECK_GUN.muzzle.x, DECK_GUN.muzzle.y, 6, black, 27);
       pin(c, 0, 0, 19);
       pop();
       break;
@@ -206,7 +239,7 @@ export const lamps: Partial<Record<Kind, [number, number]>> = {
   brig: [121, 44], oars: [121, 37],
 };
 
-export function furnish(c: Ctx, bay: Bay, ship: Vessel, live = false) {
+export function furnish(c: Ctx, bay: Bay, ship: Vessel, live = false, look?: Look) {
   const { group, pop, seg, path, shade } = brushes(c);
   switch (bay.kind) {
     case 'cannons':
@@ -216,7 +249,7 @@ export function furnish(c: Ctx, bay: Bay, ship: Vessel, live = false) {
       powderRack(c);
       pop();
       if (live) break;
-      group(6, -32, 0, .47);
+      group(GUN.x, GUN.y, 0, GUN.scale);
       gun(c, 0);
       pop();
       break;
@@ -244,7 +277,7 @@ export function furnish(c: Ctx, bay: Bay, ship: Vessel, live = false) {
       break;
     case 'galley': galley(c); break;
     case 'brig': cell(c); break;
-    case 'oars': bench(c); break;
+    case 'oars': (look && !look.oars[bay.id] ? vacant : bench)(c); break;
   }
   const light = lamps[bay.kind];
   if (light) {
@@ -274,7 +307,7 @@ function colours(c: Ctx) {
 }
 
 /** Render once per vessel onto the static hull cache. */
-export function drawBays(c: Ctx, ship: Vessel, { live = false, landmarks = false }: BayOptions = {}) {
+export function drawBays(c: Ctx, ship: Vessel, { live = false, landmarks = false, look }: BayOptions = {}) {
   const { group, pop } = brushes(c);
   group();
   c.lineJoin = 'round';
@@ -282,11 +315,12 @@ export function drawBays(c: Ctx, ship: Vessel, { live = false, landmarks = false
     group(bay.col * W, (bay.row - 1) * H);
     if (bay.row) {
       lining(c, bay);
-      furnish(c, bay, ship, live);
-    } else deckFittings(c, bay, ship, live);
+      furnish(c, bay, ship, live, look);
+    } else deckFittings(c, bay, ship, live, look);
     pop();
   }
   beams(c, ship);
+  if (look) slots(c, ship, look);
   if (landmarks) for (const bay of ship.rooms) drawLandmark(c, ship, bay);
   pop();
 }
@@ -295,8 +329,9 @@ const charged = { ...drill, charging: true };
 const stopped = { ...drill, pump: 0, water: .27 };
 const running = { ...drill, pump: 1.4, water: .27 };
 
-/** Motion follows the caller's clock, with separate staffing for each tool. */
-export function drawTools(c: Ctx, ship: Vessel, timeSeconds: number, staffed: ReadonlySet<number>) {
+/** Motion follows the caller's clock, with separate staffing for each tool.
+ * With a look, draw the oars separately through drawOars. */
+export function drawTools(c: Ctx, ship: Vessel, timeSeconds: number, staffed: ReadonlySet<number>, look?: Look) {
   const { group, pop } = brushes(c);
   group();
   c.lineJoin = 'round';
@@ -304,12 +339,12 @@ export function drawTools(c: Ctx, ship: Vessel, timeSeconds: number, staffed: Re
     const active = staffed.has(bay.id);
     const t = active ? timeSeconds : 0;
     group(bay.col * W, (bay.row - 1) * H);
-    if (!bay.row) deckTools(c, bay.kind, t);
+    if (!bay.row) deckTools(c, look?.mounts[bay.id] ?? bay.kind, t);
     else switch (bay.kind) {
       case 'sails': rigging(c, t, drill); break;
       case 'ward': wardLight(c, timeSeconds, active ? charged : drill); break;
       case 'pumps': pumpStroke(c, t, active ? running : stopped); break;
-      case 'oars': stroke(c, t); break;
+      case 'oars': if (!look) stroke(c, t); break;
       case 'brig': keys(c, timeSeconds); break;
       case 'galley': kettle(c, timeSeconds); break;
       case 'cabin': glint(c, timeSeconds, 329, 59); break;

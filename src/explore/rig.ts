@@ -1,7 +1,9 @@
 import { skull } from '../decks/props';
 import { brushes, type Ctx } from '../study/ink';
-import { black, deep, navy, paper, gold, teal, sea, red, wood, oak } from '../decks/palette';
+import { black, deep, navy, slate, paper, gold, teal, sea, red, wood, oak } from '../decks/palette';
 import { gleam } from '../study/woodcut';
+import type { CanvasState } from '../decks/weather-deck';
+import { canvasRips, clothPatches, slackRope, tatters } from './rips';
 import { W, type Hull, type Vessel } from './ships';
 
 // The shrouds stop at the back rail. The centres of the masts are between
@@ -47,7 +49,7 @@ const wide: Record<Hull, Mast[]> = {
     { x: 2700, height: 798, scale: 0.86, yards: [[-724, 459, 185], [-542, 675, 284]] },
   ],
 };
-function sailPlan({ id, cols }: Vessel): Mast[] {
+export function sailPlan({ id, cols }: Vessel): Mast[] {
   if (id !== 'galleon' && cols === compactCols[id]) return original[id];
   return wide[id];
 }
@@ -181,20 +183,31 @@ function crest(c: Ctx, id: Hull) {
   }
 }
 
-function square(c: Ctx, x: number, y: number, width: number, height: number, id: Hull, mark = false, enemy = false) {
+function square(c: Ctx, x: number, y: number, width: number, height: number, id: Hull, mark = false, enemy = false,
+  state: CanvasState = 'sound', flip: 1 | -1 = 1) {
   const { group, pop, seg, path, line, fill, dot } = brushes(c);
   const gilt = id === 'galleon';
   const silk = gilt && mark;
   const stripe = enemy ? burgundy : gilt ? (silk ? gold : royal) : id === 'frigate' ? burgundy : sea;
   const outline = enemy ? red : gilt ? (silk ? paper : gold) : id === 'frigate' ? indigo : teal;
-  group(x, y, -0.035, width / 600, height / 255);
+  const cant = state === 'lost' ? .06 * flip : state === 'torn' ? .02 * flip : 0;
+  group(x, y, cant - 0.035, width / 600, height / 255);
   seg(-296, 0, 296, 0, black, 24);
   seg(-291, -3, 292, -3, wood, 10);
   seg(-290, -6, 292, -6, flax, 3);
   const cloth = c.createLinearGradient(-263, 0, 226, 190);
   const colours = enemy ? [black, '#25354b', '#30435a', '#172b40', black] : silk ? [deep, royal, lapis, royal, deep] : [flax, paper, sunlight, paper, flax];
   colours.forEach((col, i) => cloth.addColorStop(i / 4, col));
-  path('M-247 6Q-257 152 -304 241Q-144 194 -45 237Q87 273 279 211Q218 129 238 6Z', cloth, black, 8);
+  const tint = enemy ? slate : silk ? lapis : amber;
+  if (state === 'lost') {
+    tatters(c, 'square', flip, cloth, [stripe, tint]);
+    slackRope(c, 'square', flip);
+    pop();
+    return;
+  }
+  const body = 'M-247 6Q-257 152 -304 241Q-144 194 -45 237Q87 273 279 211Q218 129 238 6Z';
+  const mend = state === 'torn' ? canvasRips(c, 'square', flip, body, cloth, [tint, enemy ? burgundy : tint], mark) : undefined;
+  path(body, cloth, black, 8);
   fill('M-242 10H229L218 51 191 30 76 25 133 17 -95 24 -205 35 -223 67Z', enemy ? '#532636' : silk ? deep : '#eda75b');
   fill(
     'M-232 9H-195Q-210 172 -249 223L-284 230Q-237 140 -232 9Z M156 9H198Q195 160 246 218L195 229Q148 118 156 9Z',
@@ -236,13 +249,32 @@ function square(c: Ctx, x: number, y: number, width: number, height: number, id:
     } else crest(c, id);
     pop();
   }
+  if (mend) {
+    mend();
+    slackRope(c, 'square', flip);
+  }
+  if (state === 'patched') clothPatches(c, 'square', flip, enemy || silk ? [silk ? gold : burgundy, slate, paper] : [amber, stripe, deep], mark);
   pop();
 }
 
-function gaff(c: Ctx, m: Mast, sloop: boolean) {
+const gaffFrame = (m: Mast, sloop: boolean) =>
+  ({ y: -223, sx: sloop ? 1 : 0.83, sy: sloop ? (m.height - 236) / 422 : (m.height - 241) / 600 });
+const hasGaff = (id: Hull) => id === 'sloop' || id === 'frigate';
+/** The middle of the largest sail on a mast, in ship coordinates. */
+export function sailCentre(ship: Vessel, index: number) {
+  const m = sailPlan(ship)[index];
+  if (!index && hasGaff(ship.id)) {
+    const { y, sx, sy } = gaffFrame(m, ship.id === 'sloop');
+    return { x: m.x - 307 * sx, y: y - 218 * sy };
+  }
+  const [y, , height] = m.yards.reduce((a, b) => b[1] * b[2] > a[1] * a[2] ? b : a);
+  return { x: m.x, y: y + height / 2 };
+}
+
+function gaff(c: Ctx, m: Mast, sloop: boolean, state: CanvasState = 'sound') {
   const { group, pop, seg, fill, path, line } = brushes(c);
-  const depth = sloop ? (m.height - 236) / 422 : (m.height - 241) / 600;
-  group(m.x, -223, 0, sloop ? 1 : 0.83, depth);
+  const { y, sx, sy } = gaffFrame(m, sloop);
+  group(m.x, y, 0, sx, sy);
   // A four-cornered mainsail hung from an angled yard. The boom is
   // carried by a topping lift extending from the masthead.
   line(sloop ? 'M0 -422L-572 -377 -617 -111' : 'M0 -600L-572 -377 -617 -111', black, 6);
@@ -251,7 +283,15 @@ function gaff(c: Ctx, m: Mast, sloop: boolean) {
   seg(-598, -383, -4, -290, wood, 10);
   seg(-603, -111, -14, 2, black, 21);
   seg(-598, -113, -13, 0, wood, 8);
-  path('M-569 -369L-18 -280 -19 -5Q-287 -121 -648 -112Q-507 -207 -569 -369Z', paper, black, 10);
+  if (state === 'lost') {
+    tatters(c, 'gaff', 1, paper, [sloop ? sea : burgundy, amber]);
+    slackRope(c, 'gaff', 1);
+    pop();
+    return;
+  }
+  const body = 'M-569 -369L-18 -280 -19 -5Q-287 -121 -648 -112Q-507 -207 -569 -369Z';
+  const mend = state === 'torn' ? canvasRips(c, 'gaff', 1, body, paper, [amber, amber]) : undefined;
+  path(body, paper, black, 10);
   fill('M-551 -361L-21 -276 -21 -266 -428 -320 -545 -337Z', flax);
   fill(
     'M-538 -360L-482 -350Q-446 -212 -546 -119L-612 -117Q-490 -222 -538 -360Z M-131 -297L-67 -286Q-56 -108 -71 -32L-136 -55Q-113 -168 -131 -297Z',
@@ -270,23 +310,40 @@ function gaff(c: Ctx, m: Mast, sloop: boolean) {
     gleam(c, 0, 0, 46, gold);
   }
   pop();
+  if (mend) {
+    mend();
+    slackRope(c, 'gaff', 1);
+  }
+  if (state === 'patched') clothPatches(c, 'gaff', 1, [amber, sloop ? sea : burgundy, deep]);
   pop();
 }
 
-function jib(c: Ctx, m: Mast, tack: number, id: Hull) {
+function jib(c: Ctx, m: Mast, tack: number, id: Hull, state: CanvasState = 'sound') {
   const { group, pop, path, fill, line } = brushes(c);
   group(m.x + 30, -m.height + 120, 0, (tack - m.x) / 568, (m.height - 345) / 345);
-  path('M5 0Q141 128 530 337Q334 267 43 329Q75 141 5 0Z', paper, black, 8);
+  const colour = id === 'galleon' ? royal : id === 'frigate' ? burgundy : sea;
+  if (state === 'lost') {
+    tatters(c, 'jib', 1, paper, [colour, amber]);
+    slackRope(c, 'jib', 1);
+    pop();
+    return;
+  }
+  const body = 'M5 0Q141 128 530 337Q334 267 43 329Q75 141 5 0Z';
+  const mend = state === 'torn' ? canvasRips(c, 'jib', 1, body, paper, [amber, amber]) : undefined;
+  path(body, paper, black, 8);
   fill(
     'M27 40Q136 141 410 298L341 288Q144 180 60 103L98 292 57 310Q73 154 27 40Z',
-    id === 'galleon' ? royal : id === 'frigate' ? burgundy : sea,
+    colour,
   );
   fill('M74 72Q207 190 475 312L439 305 122 116Z', gold);
   line('M112 151Q188 202 266 255M157 226L212 264M156 288L124 176', flax, 3);
+  mend?.();
+  if (state === 'patched') clothPatches(c, 'jib', 1, [amber, colour, deep]);
   pop();
 }
 
-export function rigging(c: Ctx, ship: Vessel) {
+/** One canvas state per mast, stern to bow. Omit them for whole sails. */
+export function rigging(c: Ctx, ship: Vessel, canvas: CanvasState[] = []) {
   const { seg, line } = brushes(c);
   const width = ship.cols * W;
   const masts = sailPlan(ship);
@@ -302,22 +359,24 @@ export function rigging(c: Ctx, ship: Vessel) {
     if (i === 0) seg(-123, -117, m.x, 30 - m.height, black, 6);
     mast(c, m);
   }
-  jib(c, masts[masts.length - 1], width + 160, ship.id);
-  if (ship.id === 'sloop' || ship.id === 'frigate') {
+  jib(c, masts[masts.length - 1], width + 160, ship.id, canvas[masts.length - 1]);
+  if (hasGaff(ship.id)) {
     const aft = masts[0];
     // A second staysail fills the extra bay between the gaff and the bow
     // (sloop) or main course (frigate).
     const tack = aft.staysail;
     if (tack) {
       seg(aft.x, 100 - aft.height, tack, -64, black, 5);
-      jib(c, aft, tack, ship.id);
+      jib(c, aft, tack, ship.id, canvas[0]);
     }
-    gaff(c, aft, ship.id === 'sloop');
+    gaff(c, aft, ship.id === 'sloop', canvas[0]);
   }
   // Set the main course last so the crest stays clear of overlapping sails.
   const main = masts.find(m => m.yards.some(([, , , mark]) => mark));
   const setYards = (m: Mast) => {
-    for (const [y, w, h, mark] of m.yards) square(c, m.x, y, w, h, ship.id, mark, ship.enemy);
+    const i = masts.indexOf(m);
+    for (const [j, [y, w, h, mark]] of m.yards.entries())
+      square(c, m.x, y, w, h, ship.id, mark, ship.enemy, canvas[i], (i + j) % 2 ? -1 : 1);
   };
   for (const m of masts) if (m !== main) setYards(m);
   if (main) setYards(main);
