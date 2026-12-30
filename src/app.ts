@@ -1,7 +1,7 @@
 import './style.css';
 import './round3.css';
 import './polish.css';
-import { portraitUrl } from './battle-art';
+import { artLoaded, portraitUrl } from './battle-art';
 import ferrymanUrl from './assets/hollow-sea/ferryman.webp';
 import { allocate, createCombat, healingRate, ROOM_NAMES, seeded, step, SYSTEMS, type Combat, type Pirate, type System } from './combat';
 import { drawBattle, type Box } from './render';
@@ -23,6 +23,7 @@ import { escapeHtml as esc } from './text';
 import { createAudio, type AudioController, type Sfx } from './audio';
 import { CueReader, type Cue } from './cues';
 import { VfxState } from './vfx';
+import { Repaint } from './repaint';
 import type { JobKind } from './enemy-crew';
 import { emblemSvg, enemyIdentity, jobSvg, markSvg, pirateMark, shipInText, SHIPS, type MarkShape, type ShipIdentityId } from './identity';
 import { checkMutiny, createLedger, crewMarks, crewRisk, loyaltyOf, MEMORY_TEXT, mutinyOptions, observeBattle, pirateRisk, recordOf, resolveMutiny, riskLevel, tiesOf, warningKeys, type BattleLedger, type MutinyChoiceId } from './crew-memory';
@@ -64,7 +65,8 @@ export function createApp(env: AppEnv): AppHandle {
   const phonePortrait = env.isPortrait ? null : win.matchMedia('(orientation: portrait) and (max-width: 600px) and (pointer: coarse) and (hover: none)');
   const isPortrait = env.isPortrait ?? (() => phonePortrait!.matches);
   const isHidden = env.isHidden ?? (() => doc.hidden);
-  const reducedMotion = env.reducedMotion ?? (() => win.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const stillness = env.reducedMotion ? null : win.matchMedia('(prefers-reduced-motion: reduce)');
+  const reducedMotion = env.reducedMotion ?? (() => stillness!.matches);
   const newSeed = env.seed ?? (() => win.crypto.getRandomValues(new Uint32Array(1))[0]);
   const requestFrame = env.requestFrame ?? (cb => win.requestAnimationFrame(cb));
   const cancelFrame = env.cancelFrame ?? (id => win.cancelAnimationFrame(id));
@@ -81,6 +83,7 @@ export function createApp(env: AppEnv): AppHandle {
   let boardingView: (MountedView & { render?(): void }) | null = null;
   let boxes: Box[] = [], accumulated = 0, previous = 0, uiClock = 0, frameId = 0, disposed = false;
   let lastLayout = '';
+  const repaint = new Repaint();
   // ---- presentation: sound, effects and identity (#31, #32) ---------------------
   const audio = env.audio ?? createAudio({ storage: env.storage ?? (() => win.localStorage) });
   const soundCues = new CueReader();
@@ -389,6 +392,8 @@ export function createApp(env: AppEnv): AppHandle {
       avatar.appendChild(image);
     });
     bindHeader();
+    // A phone may drop the picture while the game is in the background.
+    $('#battle-canvas')!.addEventListener('contextrestored', () => repaint.request());
     $('#pause')!.addEventListener('click', togglePause);
     $('#battlefield')!.addEventListener('click', e => { if ((e.target as HTMLElement).tagName !== 'BUTTON') { pause(); updateBattleUI(); } });
     app.querySelectorAll<HTMLButtonElement>('[data-crew]').forEach(b => b.addEventListener('click', () => act(c => selectCrew(c, ui, b.dataset.crew!))));
@@ -486,9 +491,15 @@ export function createApp(env: AppEnv): AppHandle {
     tapRoom(battle, ui, box.enemy ? 'enemy' : 'player', box.index, features, id);
     accumulated = 0; updateBattleUI(); draw();
   }
+  /** All a paused picture depends on besides the battle and the orders. Read every frame, because no event reports every change of size, pixel ratio or motion setting. */
+  function surface(canvas: HTMLCanvasElement) {
+    const { width, height } = canvas.getBoundingClientRect();
+    return `${width}x${height}@${win.devicePixelRatio} ${reducedMotion()} ${artLoaded()}`;
+  }
   function draw() {
     if (!battle || screen !== 'battle') return;
     const canvas = $<HTMLCanvasElement>('#battle-canvas'); if (!canvas) return;
+    repaint.drawn(surface(canvas));
     vfx.update(battle);
     boxes = drawBattle(canvas, battle, ui.selectedId, ui.mode === 'aim', battle.elapsed, { reducedMotion: reducedMotion(), identities, marks, vfx });
     const key = boxes.map(b => `${Math.round(b.x)},${Math.round(b.y)},${Math.round(b.w)},${Math.round(b.h)}`).join(';');
@@ -514,7 +525,9 @@ export function createApp(env: AppEnv): AppHandle {
     const where = `${p.shipId === p.faction ? '' : 'Enemy '}${ROOM_NAMES[p.room]}`;
     return p.travel > 0 ? `→ ${ROOM_NAMES[p.destination]}` : where;
   }
-  function updateBattleUI() {
+  /** After anything the captain did: the panels now, and the picture with the next frame at the latest. */
+  function updateBattleUI() { repaint.request(); refreshPanels(); }
+  function refreshPanels() {
     if (!battle || screen !== 'battle' || !run) return;
     const c = battle, player = run.player;
     syncCommands(c, ui);
@@ -551,7 +564,7 @@ export function createApp(env: AppEnv): AppHandle {
       if (card) {
         const label = `${p.name} (${cardIdentity(p)}), ${p.trait}: ${Math.ceil(p.health)} health, ${Math.round(p.morale)} morale, ${shortLocation(p).replace('✚ Healing', 'healing in Quarters')}${ui.selectedId === p.id ? ', selected' : ''}`;
         if (card.getAttribute('aria-label') !== label) card.setAttribute('aria-label', label);
-        card.setAttribute('aria-pressed', String(ui.selectedId === p.id));
+        const pressed = String(ui.selectedId === p.id); if (card.getAttribute('aria-pressed') !== pressed) card.setAttribute('aria-pressed', pressed);
         card.classList.toggle('selected', ui.selectedId === p.id); card.classList.toggle('down', p.health <= 0);
       }
     });
@@ -562,7 +575,8 @@ export function createApp(env: AppEnv): AppHandle {
       const el = doc.getElementById(`pips-${s}`);
       const markup = [0, 1, 2].map(i => `<i class="${i < n ? 'filled' : ''}"></i>`).join(''); if (el && el.innerHTML !== markup) el.innerHTML = markup;
       const minus = app.querySelector<HTMLButtonElement>(`[data-power="${s}"][data-delta="-1"]`), plus = app.querySelector<HTMLButtonElement>(`[data-power="${s}"][data-delta="1"]`);
-      if (minus) minus.disabled = n === 0 || !!c.result; if (plus) plus.disabled = n === 3 || used === 6 || !!c.result;
+      const disable = (b: HTMLButtonElement | null, off: boolean) => { if (b && b.disabled !== off) b.disabled = off; };
+      disable(minus, n === 0 || !!c.result); disable(plus, n === 3 || used === 6 || !!c.result);
       app.querySelector(`[data-system="${s}"]`)?.classList.toggle('aiming', s === 'cannons' && ui.mode === 'aim');
       const readout = systemReadout(c, s), box = app.querySelector<HTMLElement>(`[data-system="${s}"]`);
       set(`system-value-${s}`, readout.value); set(`system-unit-${s}`, readout.unit); set(`system-cause-${s}`, readout.cause?.word ?? '');
@@ -614,9 +628,9 @@ export function createApp(env: AppEnv): AppHandle {
       if (pirate) { e.preventDefault(); act(c => selectCrew(c, ui, pirate.id)); }
     } else if (e.key === 'Escape' && (ui.selectedId || ui.mode !== 'inspect')) { e.preventDefault(); ui.selectedId = null; ui.mode = 'inspect'; ui.feedback = null; updateBattleUI(); draw(); }
   });
-  on(doc, 'visibilitychange', () => { if (isHidden()) pause(); syncAudioLifecycle(); syncFireLoop(); });
+  on(doc, 'visibilitychange', () => { if (isHidden()) pause(); repaint.request(); syncAudioLifecycle(); syncFireLoop(); });
   on(win, 'pagehide', () => { pause(); audio.setActive(false); });
-  on(win, 'pageshow', () => syncAudioLifecycle());
+  on(win, 'pageshow', () => { repaint.request(); syncAudioLifecycle(); });
   // iPhone Safari: audio may only start inside a user gesture. Every gesture retries until it runs.
   const unlockAudio = () => { if (audio.status === 'locked' || audio.status === 'suspended') { if (audio.active) audio.unlock(); } };
   for (const type of ['pointerdown', 'touchend', 'keydown', 'click']) on(doc, type, unlockAudio);
@@ -653,8 +667,11 @@ export function createApp(env: AppEnv): AppHandle {
         while (accumulated >= .1 && !battle.result && !battle.paused) { step(battle, .1); if (ledger) observeBattle(ledger, battle, .1); accumulated -= .1; if (checkHookTip()) break; }
       } else accumulated = 0;
       playCues();
-      draw(); uiClock += dt;
-      if (uiClock > .1) { updateBattleUI(); uiClock = 0; }
+      const canvas = $<HTMLCanvasElement>('#battle-canvas');
+      if (canvas && repaint.needed(!battle.paused, surface(canvas))) {
+        draw(); uiClock += dt;
+        if (uiClock > .1 || battle.paused) { refreshPanels(); uiClock = 0; }
+      }
       if (battle.result && !modal) resolveBattle();
     }
     syncFireLoop();
