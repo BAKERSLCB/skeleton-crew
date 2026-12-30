@@ -18,7 +18,7 @@ async function play(browser, name, [id, cols, rows, crew]) {
   page.on('response', r => { if (r.status() >= 400) errors.push(r.url()); });
   page.setDefaultTimeout(9000);
   const settled = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
-  const tap = async s => { await page.tap(s); await settled(); };
+  const tap = async s => { await page.tap(s); await settled(); listed = true; };
   const size = async (width, height) => { await page.setViewportSize({ width, height }); await settled(); await settled(); };
   const text = s => page.textContent(s), pressed = s => page.getAttribute(s, 'aria-pressed');
   const selected = async s => assert.equal(await pressed(s), 'true', s);
@@ -27,7 +27,9 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const state = () => page.evaluate(key => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem(key)); }, KEY);
   const bay = (side, n) => `[data-side="${side}"][data-bay="${n}"]`;
   const centre = async s => { const b = await page.locator(s).boundingBox(); assert(b && b.width >= 44 && b.height >= 44, 'Unreachable ' + s); return [b.x + b.width / 2, b.y + b.height / 2]; };
-  const touch = async s => { await page.touchscreen.tap(...await centre(s)); await settled(); };
+  // The page takes a tap on the deck within 0.4 s of one that closed a list, at the same spot, for the rest of a double tap.
+  let listed = false;
+  const touch = async s => { if (listed) await page.waitForTimeout(420); listed = false; await page.touchscreen.tap(...await centre(s)); await settled(); };
   /** A slow drag pans. A quick one is a swipe to the other ship, and some engines send thirty moves in no time. */
   const drag = async (from, to, steps = 12) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps }); await page.waitForTimeout(430); await page.mouse.up(); await settled(); };
   const check = async () => {
