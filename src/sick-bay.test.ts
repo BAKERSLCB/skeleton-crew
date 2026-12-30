@@ -177,6 +177,11 @@ describe('what the captain sees (#50)', () => {
     expect(labels.some(l => /^BRACED/.test(l.text))).toBe(true); expect(labels.some(l => /^HEALING/.test(l.text))).toBe(false); expect(drawn).toHaveLength(2); for (const d of drawn) expect(d.y + d.size).toBeLessThan(room.y + room.h);
     moveCrewById(c, vesper.id, 'player', QUARTERS); expect(picture(c, w, h, 'vesper').drawn).toHaveLength(1); // Vesper's arrival time has the space; Rook still shows it.
   });
+  it('leaves the floor clear for the crew where the sea is too shallow for the tab, at 667x107', () => {
+    const { c } = resting(), { drawn, labels, room } = picture(c, 667, 107);
+    expect(labels.some(l => /^HEALING/.test(l.text))).toBe(false); expect(drawn).toHaveLength(2);
+    for (const d of drawn) { expect(d.y).toBeGreaterThanOrEqual(room.y); expect(d.y + d.size).toBeLessThan(room.y + room.h); }
+  });
   it('shows nothing once healing stops, for any reason', () => {
     const none = (change: (x: ReturnType<typeof resting>) => void) => { const x = resting(); change(x); const { drawn, labels } = picture(x.c, 667, 117); expect(drawn).toEqual([]); expect(labels.some(l => /HEALING ?×?\d?$/.test(l.text))).toBe(false); };
     none(x => { x.quarters.fire = .3; }); none(x => { x.quarters.water = .6; }); none(x => { put(x.brine, QUARTERS, 'player'); }); none(x => { x.rook.health = 100; }); none(x => { x.rook.health = 0; }); none(x => { put(x.rook, CARGO); });
