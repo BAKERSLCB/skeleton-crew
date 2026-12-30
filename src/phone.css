@@ -68,6 +68,8 @@ body.in-battle .save-status:not(:empty){position:absolute;top:46px;right:max(8px
 .system-label :is(strong,small){font-size:clamp(10px,calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) / 57),11px)}
 .crew-roster[style*="--crew-count:5"] .crew-card{padding-inline:4px;column-gap:4px}
 .crew-roster[style*="--crew-count:5"] .crew-name{font-size:13px}
+/* With a notch the longest place has 103px, and fonts differ in width by an eighth. */
+.crew-roster[style*="--crew-count:5"] .crew-card .crew-location{font-size:clamp(10px,calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right)) / 57),11px)}
 .crew-roster[style*="--crew-count:5"] .crew-card .crew-vitals{font-size:10px}
 }
 @media(max-width:780px) and (max-height:470px) and (orientation:landscape){
