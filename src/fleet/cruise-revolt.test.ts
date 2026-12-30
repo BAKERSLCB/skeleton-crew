@@ -262,7 +262,7 @@ describe('what the captain reads (#79)', () => {
     expect(warning(c)!.spoken).not.toMatch(/\d/); expect(body).not.toContain('data-answer="wheel"');
     until(c, stage(c, 'rising')); expect(demandsMarkup(c)!.body).toMatch(/data-answer="rest" disabled.*?<b class="no">It is too late to talk about rest\.<\/b>/);
     expect(tag('held', true)).toContain('Held · refuses'); expect(tag(undefined, true)).toContain('Refuses');
-    expect(choose(c, 'wheel').ok).toBe(true); expect(c.revolt).toMatchObject({ outcome: 'wheel', answer: 'wheel' }); expect(c.player.crew.some(isHeld)).toBe(false); expect(demandsMarkup(c)!.body).not.toContain('data-answer'); expect(standingMarkup(c)).toContain('>Why<');
+    expect(choose(c, 'wheel')).toMatchObject({ ok: true, note: expect.stringMatching(/has the wheel, because you gave it/) }); expect(c.revolt).toMatchObject({ outcome: 'wheel', answer: 'wheel' }); expect(c.player.crew.some(isHeld)).toBe(false); expect(demandsMarkup(c)!.body).not.toContain('data-answer'); expect(standingMarkup(c)).toContain('>Why<');
   });
   it('changes nothing by looking, and a preview answers like the order', () => {
     const { c } = held(); chase(c); until(c, stage(c, 'stopped')); const was = snapshotBattle(c), order = { kind: 'move', space: oars(c) } as const;

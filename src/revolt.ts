@@ -211,8 +211,8 @@ function row(c: Combat, people: Pirate[], given: boolean) {
 }
 /** The captain has the wheel no longer. Nobody aboard is held from here on. */
 function lose(c: Combat, steward: Pirate, given: boolean) {
-  close(c, 'wheel', `${steward.name} has the wheel${given ? ', because you gave it' : ''}. Nobody aboard is held any longer, and we leave this fight.`, { steward: steward.id, ...(given ? { answer: 'wheel' as const } : {}) });
   for (const p of c.player.crew.filter(isHeld)) freeAtSea(c, p.id);
+  close(c, 'wheel', `${steward.name} has the wheel${given ? ', because you gave it' : ''}. Nobody aboard is held any longer, and we leave this fight.`, { steward: steward.id, ...(given ? { answer: 'wheel' as const } : {}) });
   // Whoever steers walks to the wheel and not below.
   send(c, steward, planOf(c.player).helm!);
 }
