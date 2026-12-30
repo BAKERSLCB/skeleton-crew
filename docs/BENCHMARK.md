@@ -344,6 +344,6 @@ Single fights against the Pale Sovereign, seeds 1–100, a fresh ship, nothing f
 | Raid | Knot | 302.7 | 61.7 | 107.4 | 1.00 | 345.8 |
 | Raid | drowned hands and Knot | 300.5 | 45.1 | 66.7 | 1.00 | 32.6 |
 
-The raid rows without cutlasses equal the stations rows exactly, and that is not a mistake: Nell leaves with 29 health before Keel falls, Keel stays at the guns, and she is back before the first fire. With cutlasses Keel falls, and she fights the rest of the battle a pirate short.
+The raid rows without cutlasses equal the stations rows. In seeds 1–30, checked fight by fight, only the number of orders differs: Nell leaves at 20 s with 29 health and her opponent at 30, nobody falls, and she is home at 26 s, before the earliest fire at 33 s. With cutlasses her opponent falls, and the Sovereign fights on a pirate short.
 
 The voyage benchmark takes no spoils: rules-only harnesses never open the offer, as with mutinies. Its figures are unchanged.
