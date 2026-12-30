@@ -266,16 +266,16 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
   await page.evaluate(key => { dispatchEvent(new Event('pagehide')); const v = JSON.parse(localStorage.getItem(key)); v.helm.gap = 1100; for (const p of [...v.player.crew, ...v.enemy.crew]) p.transit = null; for (const h of Object.values(v.boarding.hooks)) Object.assign(h, { active: null, queue: [] });
     v.enemy.crew = v.enemy.crew.filter(p => p.shipId === 'enemy'); v.player.crew = v.player.crew.filter(p => p.shipId === 'player'); v.rival.tactic = 'board'; for (const id of v.enemy.hullClass === 'brigantine' ? [1, 4] : [2, 9]) v.enemy.rooms[id].health = 0; window.name = JSON.stringify(v); }, KEY);
   // An older save has no plan in it. It still opens, paused, and she makes one.
-  for (const version of [3, 2]) {
+  for (const planned of [true, false]) {
     const tab = await context.newPage(); tab.on('pageerror', e => errors.push(e.message)); await tab.setViewportSize({ width, height });
-    await tab.addInitScript(([key, raw, version]) => { const v = JSON.parse(raw); v.version = version; if (version === 2) delete v.rival; localStorage.setItem(key, JSON.stringify(v)); }, [KEY, await page.evaluate(() => window.name), version]);
+    await tab.addInitScript(([key, raw, planned]) => { const v = JSON.parse(raw); if (!planned) delete v.rival; localStorage.setItem(key, JSON.stringify(v)); }, [KEY, await page.evaluate(() => window.name), planned]);
     await tab.goto(url.origin + url.pathname); await tab.waitForSelector('#intent:not([hidden])');
-    if (version === 3) { assert.match(await tab.textContent('#intent'), /Wants to board.*Her sails are down/); if (process.env.CAPTURES) await tab.screenshot({ path: `${process.env.CAPTURES}/${name}-${width}x${height}-${rival}-${plan}-torn.png`, scale: 'css' }); }
+    if (planned) { assert.match(await tab.textContent('#intent'), /Wants to board.*Her sails are down/); if (process.env.CAPTURES) await tab.screenshot({ path: `${process.env.CAPTURES}/${name}-${width}x${height}-${rival}-${plan}-torn.png`, scale: 'css' }); }
     assert.equal(await tab.getAttribute('#pause', 'aria-pressed'), 'true');
     // Only playing on writes it back.
     const was = JSON.parse(await page.evaluate(() => window.name)).elapsed; await tab.tap('#pause'); await tab.waitForTimeout(600); await tab.tap('#pause');
     const kept = await tab.evaluate(key => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem(key)); }, KEY);
-    assert.equal(kept.version, 3); assert(Math.abs(kept.helm.gap - 1100) < 60); assert(kept.elapsed > was && kept.rival.tactic); await tab.close();
+    assert.equal(kept.version, 2); assert(Math.abs(kept.helm.gap - 1100) < 60); assert(kept.elapsed > was && kept.rival.tactic); await tab.close();
   }
   // The menu sets up a fight of a chosen kind, and starting it again gives the same one.
   await page.reload(); await page.waitForSelector('#fleet svg', { state: 'attached' }); await tap('#fleet');

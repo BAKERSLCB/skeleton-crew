@@ -1,8 +1,10 @@
 /**
  * A fleet battle saved where it stands (#85): both ships, everyone on their way somewhere, each gun's charge and
- * aim, shots in the air and the position of the random sequence. Version 2 added the gap and both helms (#73), version 3
- * the Black Fin's plan (#80). A version 2 battle still loads: she makes a plan from where things stand. It lives under
- * its own key and never touches a voyage. The voyage still restarts a battle from its opening (#21, #49).
+ * aim, shots in the air and the position of the random sequence. Version 2 adds the gap and both helms (#73). It lives under its own key and never touches a
+ * voyage. The voyage still restarts a battle from its opening (#21, #49).
+ *
+ * The Black Fin's plan (#80) is an optional `rival` in the same version. A battle saved without one still loads and she
+ * makes a plan from where things stand; a reader that knows nothing of it skips it.
  *
  * A checkpoint is untrusted text. Everything is checked against the hull's own plan before a battle is built.
  */
@@ -17,7 +19,7 @@ import { openPlan, TACTICS, type RivalState } from './rival';
 import { PLAYTEST_CAPACITY } from './roster';
 
 export const BATTLE_KEY = 'skeleton-crew.fleet-battle';
-export const BATTLE_VERSION = 3;
+export const BATTLE_VERSION = 2;
 export const BATTLE_LIMIT = 200_000;
 type Saved = Omit<Combat, 'rng'> & { version: number; rng: number };
 
@@ -164,7 +166,7 @@ export function restoreBattle(raw: string | null): BattleLoad {
   try {
     need(raw.length <= BATTLE_LIMIT, 'save too large');
     const v = object(JSON.parse(raw), 'not a battle');
-    need(v.version === BATTLE_VERSION || v.version === 2, 'incompatible version');
+    need(v.version === BATTLE_VERSION, 'incompatible version');
     const hulls = SIDES.map(side => { const id = object(v[side], 'bad ship').hullClass; need(isHullId(id), 'unknown hull'); return id; });
     const plans = { player: HULL_PLANS[hulls[0]], enemy: HULL_PLANS[hulls[1]] };
     const player = readShip(v.player, 'player', plans), enemy = readShip(v.enemy, 'enemy', plans);
@@ -185,7 +187,7 @@ export function restoreBattle(raw: string | null): BattleLoad {
     const { hooks } = combat.boarding;
     need(allCrew(combat).every(p => !p.transit || hooks[p.faction].active === p.id || hooks[p.faction].queue.includes(p.id)), 'bad hook');
     need(!lines(combat).length || combat.helm!.gap <= BOARD_RANGE, 'a line across open water');
-    if (v.version === 2) openPlan(combat); else combat.rival = readRival(v.rival, combat.elapsed);
+    if (v.rival === undefined) openPlan(combat); else combat.rival = readRival(v.rival, combat.elapsed);
     // A fresh cue log starts from this state, so nothing already seen or heard repeats.
     beginCues(combat);
     return { status: 'ok', combat };

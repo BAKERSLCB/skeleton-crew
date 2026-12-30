@@ -367,7 +367,7 @@ describe('saves and the voyage', () => {
   it('loads a battle saved before she had a plan, and carries on with what she was doing', () => {
     const old = (change: (c: Combat) => void, opening: Opening = 'guns') => {
       const c = fight('brigantine', { opening, gap: 540 }); change(c);
-      const v = JSON.parse(snapshotBattle(c)!); v.version = 2; delete v.rival; v.enemy.power = { cannons: 2, ward: 2, sails: 1, pumps: 1 };
+      const v = JSON.parse(snapshotBattle(c)!); expect(v.version).toBe(2); delete v.rival; v.enemy.power = { cannons: 2, ward: 2, sails: 1, pumps: 1 };
       const loaded = restoreBattle(JSON.stringify(v));
       if (loaded.status !== 'ok') throw new Error(JSON.stringify(loaded));
       expect(loaded.combat.player).toEqual(JSON.parse(JSON.stringify(c.player)));
