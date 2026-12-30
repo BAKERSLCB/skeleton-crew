@@ -25,7 +25,7 @@ import { CueReader, type Cue } from './cues';
 import { VfxState } from './vfx';
 import type { JobKind } from './enemy-crew';
 import { emblemSvg, enemyIdentity, jobSvg, markSvg, pirateMark, shipInText, SHIPS, type MarkShape, type ShipIdentityId } from './identity';
-import { checkMutiny, createLedger, crewMarks, crewRisk, loyaltyOf, MEMORY_TEXT, mutinyOptions, observeBattle, pirateRisk, recordOf, resolveMutiny, riskLevel, riskWarning, tiesOf, type BattleLedger, type MutinyChoiceId } from './crew-memory';
+import { checkMutiny, createLedger, crewMarks, crewRisk, loyaltyOf, MEMORY_TEXT, mutinyOptions, observeBattle, pirateRisk, recordOf, resolveMutiny, riskLevel, tiesOf, warningKeys, type BattleLedger, type MutinyChoiceId } from './crew-memory';
 
 export type AppScreen = 'start' | 'map' | 'battle' | 'port' | 'end';
 export interface AppEnv {
@@ -194,7 +194,11 @@ export function createApp(env: AppEnv): AppHandle {
     run = hydrateRun(loaded.data); ui = createCommandUI();
     if (run.screen === 'battle') { restoredBattle = true; startBattle(); }
     else if (run.screen === 'port') showPort();
-    else { renderMap(); if (run.screen === 'encounter') showEncounter(); else if (run.mutiny.pending) showMutiny(); }
+    else {
+      // This chart gave its warning before the reload. Behind an unanswered encounter it has not yet: it sounds after the answer.
+      if (run.screen === 'map') audio.markHeard(warningKeys(run));
+      renderMap(false); if (run.screen === 'encounter') showEncounter(); else if (run.mutiny.pending) showMutiny();
+    }
   }
   function confirmDialog(opener: HTMLElement, title: string, body: string, keep: string, proceed: string, action: () => void) {
     if (modal) return;
@@ -207,14 +211,13 @@ export function createApp(env: AppEnv): AppHandle {
   }
 
   // ---- chart, encounter, port --------------------------------------------
-  function renderMap() {
+  function renderMap(sound = true) {
     if (!run) return;
     disposeView(); screen = 'map'; battle = null; modal = false;
     app.innerHTML = header() + '<main id="chart-root"></main>';
     bindHeader();
     // The risk warning sounds once per arrival; a pending mutiny sounds with its own dialog.
-    const warning = riskWarning(run);
-    if (warning && !run.mutiny.pending) audio.play('mutiny', `risk:${run.seed}:${run.arrival}:${warning.level}`);
+    if (sound && !run.mutiny.pending) for (const key of warningKeys(run)) audio.play('mutiny', key);
     view = mountChart($('#chart-root')!, () => run!, { journal: () => showJournal($('[data-log]') ?? undefined), crew: () => showCrew($<HTMLElement>('[data-crew-roster]') ?? undefined), sail: id => {
       if (!run || modal || isPortrait()) { renderMap(); return; }
       const result = commitJump(run, id); if (!result.ok) return;
@@ -303,7 +306,7 @@ export function createApp(env: AppEnv): AppHandle {
   function showMutiny() {
     if (!run || modal || !run.mutiny.pending) return;
     const e = run.mutiny.pending, leader = run.player.crew.find(p => p.id === e.ringleader);
-    audio.play('mutiny', `mutiny:${e.id}`);
+    for (const key of warningKeys(run)) audio.play('mutiny', key);
     const rebels = run.player.crew.filter(p => e.mutineers.includes(p.id));
     overlay(`<p class="eyebrow mutiny-eyebrow">⚠ ${e.kind === 'refusal' ? 'CREW REFUSAL' : 'MUTINY'}</p><h2 id="dialog-title"></h2><p class="story" id="mutiny-story"></p><ul class="mutiny-crew" aria-label="Mutineers">${rebels.map(p => `<li>${markSvg(markOf(p.id, p.name), 20)}<span class="mutiny-name"></span><small>☺ ${Math.round(p.morale)} · ⚑ ${Math.round(loyaltyOf(run!, p.id))} loyalty</small></li>`).join('')}</ul><div class="choices">${mutinyOptions(run).map(o => `<button class="choice" data-mutiny="${o.id}" ${o.available ? '' : 'disabled'}><strong>${esc(o.title)}</strong><small>${esc(o.effect)}${o.available ? '' : ` · ${esc(o.reason)}`}</small></button>`).join('')}</div>`, null, 'mutiny-modal');
     $('#dialog-title')!.textContent = e.kind === 'refusal' ? `${leader?.name ?? 'A pirate'} refuses to sail.` : `${leader?.name ?? 'The crew'} leads a mutiny.`;
