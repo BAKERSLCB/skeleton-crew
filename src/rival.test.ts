@@ -6,6 +6,7 @@ import { cuesSince } from './cues';
 import { operator } from './duty';
 import { jobOf } from './enemy-crew';
 import { createFleetCombat, makeFleetShip, OPENING_GAP } from './fleet-battle';
+import { makeExpandedShip } from './roster';
 import { warnings } from './fleet/alerts';
 import { incomingShots, sailTarget } from './gunnery';
 import { BOARD_RANGE, FULL_SPEED, helmsman, helmStatus, inBoardingRange, motion, orderOf, sailCondition, setHelm, thrustOf } from './helm';
@@ -429,4 +430,19 @@ describe('saves and the voyage', () => {
     expect(BOARDING.defenders).toBe(2);
   });
   it('says nothing once it is over', () => { const c = fight('galleon'); run(c, 900); expect(c.result).not.toBe(null); expect(rivalIntent(c)).toBe(null); expect(incomingShots(c)).toEqual([]); });
+});
+
+describe('the voyage opponent keeps its own aim (#80 review)', () => {
+  it('never lays a gun on a deck station, in the ordinary or the working-decks voyage', () => {
+    for (const ship of [makeShip(), makeExpandedShip()]) {
+      const c = createCombat(ship, false, seeded(9));
+      c.paused = false;
+      const seen = new Set<number>();
+      for (let i = 0; i < 3000 && !c.result; i++) {
+        step(c, 1);
+        for (const g of c.enemy.guns ?? []) if (g.aim !== null) seen.add(g.aim);
+      }
+      for (const room of seen) expect(room).toBeLessThan(c.player.rooms.length);
+    }
+  });
 });
