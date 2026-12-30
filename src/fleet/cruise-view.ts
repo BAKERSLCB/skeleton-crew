@@ -71,7 +71,7 @@ function captivesOf(cruise: Cruise): HarbourView['captives'] {
   const imagined = { id: '', captivity: { state: 'held' as const, story: [], strain: 0 } };
   const minds = (id: string) => player.crew.flatMap(p => { const m = minding(p, [...player.crew, { ...player.crew[0], ...imagined, id }], memory); return m?.deep ? [`${p.name} ${m.text}.`] : []; }).slice(0, 2);
   const choice = (id: CaptiveChoice, label: string, cost: number, means: string, check: Done): ChoiceView => ({ id, label, cost, means, ...verdict(check) });
-  const holding = (id: string) => ['They never agreed to it. They take a berth, work slower than a free hand and can refuse.', ...(minds(id).length ? minds(id) : ['Nobody in the crew likes it.'])].join(' ');
+  const holding = (id: string) => { const named = minds(id); return ['They never agreed to it. They take a berth, work slower than a free hand and can refuse.', ...(named.length ? named : ['Nobody in the crew likes it.'])].join(' '); };
   const survivor = (offer: string, person: Stranger, how: string): CaptiveView => ({ id: offer, from: 'fin', person: { ...about(person, hull), skill: how }, text: person.line, cost: 0, settled: mine(offer), choices: [
     choice('putAshore', 'Put ashore', 0, 'They go free, at no cost.', canPutAshore(cruise, offer)),
     choice('ask', 'Ask to join', FEE.hand, `They may say no, and then they go free. If they sign on they want ${FEE.hand} gold and a berth, like any hand.`, canAsk(cruise, offer)),

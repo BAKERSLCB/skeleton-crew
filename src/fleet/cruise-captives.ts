@@ -30,12 +30,11 @@ export const heldAboard = (cruise: Cruise): Pirate[] => cruise.player.crew.filte
 // ---- who is here -------------------------------------------------------------------
 export interface Rescued extends Survivor { offer: string; person: Stranger }
 export const finOffer = (leg: number, index: number) => `${leg}:fin:${index}`;
+const indexOf = (s: Survivor) => Number(s.id.split('-')[2]);
+const known = (cruise: Cruise, s: Survivor): Rescued => ({ ...s, offer: finOffer(cruise.leg, indexOf(s)), person: { ...herHand(cruise.seed, cruise.leg - 1, indexOf(s)), health: s.health } });
 /** Everyone off the last ship who still waits for a word, with who they are. */
-export const survivorsAt = (cruise: Cruise): Rescued[] => cruise.survivors.map(s => {
-  const index = Number(s.id.split('-')[2]);
-  return { ...s, offer: finOffer(cruise.leg, index), person: { ...herHand(cruise.seed, cruise.leg - 1, index), health: s.health } };
-});
-const waiting = (cruise: Cruise, id: string) => survivorsAt(cruise).find(s => s.offer === id);
+export const survivorsAt = (cruise: Cruise): Rescued[] => cruise.survivors.map(s => known(cruise, s));
+const waiting = (cruise: Cruise, id: string) => { const s = cruise.survivors.find(q => finOffer(cruise.leg, indexOf(q)) === id); return s && known(cruise, s); };
 const dealt = (cruise: Cruise, id: string): DealerPerson | undefined => dealerAt(cruise.seed, cruise.leg).find(d => d.id === id);
 const nobody = () => refuse('Nobody here by that name');
 const berth = (cruise: Cruise): Done => spaceLeft(cruise) > 0 ? done : refuse(`No berth free: all ${berths(cruise)} are taken`);
