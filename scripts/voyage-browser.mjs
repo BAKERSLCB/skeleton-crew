@@ -494,7 +494,7 @@ async function secondCrew(v, url) {
   await v.sail('sea-2-1'); await v.opening(); await v.snap('red-battle'); await v.press('#coach-ok');
   assert.deepEqual(await v.$('.crew-card').evaluateAll(all => all.map(e => `${e.querySelector('.crew-name').textContent} ${e.querySelector('.crew-location').textContent} ${e.dataset.mark}`)), ['Grist Cannons square', 'Hazel Bilge pumps star', 'Juno Cargo hold triangle']);
   await v.aim(1); await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(120)), 'tip'); await v.snap('red-tip');
-  const tip = await v.$('#coach').textContent(); assert.match(tip, /Boarders!.*(Grist|Hazel|Juno)/); assert.doesNotMatch(tip, stranger); await v.press('#coach-ok');
+  const tip = await v.$('#coach').textContent(); assert.match(tip, /Boarders!.*(Grist|Hazel|Juno)/); assert.doesNotMatch(tip, stranger); await v.seen(); await v.press('#coach-ok');
   await v.raid('juno', 0); await v.resume(); await v.keep('drowned-hands');
   assert.deepEqual(await names(), RED);
   await v.press('[data-crew-roster]'); assert.deepEqual(await v.$('.crew-entry-name').allTextContents(), RED); await v.press('#close', { scrolls: true });
