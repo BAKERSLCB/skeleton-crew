@@ -588,7 +588,7 @@ function frame(now: number) {
   controls(threats);
   // A room hides while the camera moves to it, and comes back under the same keys.
   if (pressed && !dialog.open && !camera.moving) { if (pressed instanceof HTMLElement && (pressed.dataset.bay !== undefined || pressed.id === 'again')) { if (!pressed.getClientRects().length) canvas.focus({ preventScroll: true }); else pressed.focus({ preventScroll: true }); } else refocus(footer, pressed); pressed = null; }
-  drawn = now; dirty = false;
+  drawn = now; dirty = sea.unfinished;
 }
 dialog.addEventListener('close', () => { last = 0; dirty = true; });
 document.addEventListener('visibilitychange', () => {

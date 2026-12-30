@@ -33,16 +33,20 @@ export interface View {
 }
 
 // One static texture per visible hull, at most 4 megapixels each.
-function bake(c: Brush, ship: Vessel, look: Look) {
+function bakeHull(c: Brush, ship: Vessel, look: Look) {
   const w = ship.cols * W + 470, h = ship.rise + ship.decks * H + 120, s = Math.min(1.4, Math.sqrt(4_000_000 / (w * h)));
   c.canvas.width = Math.ceil(w * s); c.canvas.height = Math.ceil(h * s);
   c.scale(s, s); c.translate(235, ship.rise);
   c.lineJoin = c.lineCap = 'round';
-  drawHull(c, ship, look); drawBays(c, ship, { live: true, landmarks: true, look });
+  drawHull(c, ship, look);
 }
+const bakeBays = (c: Brush, ship: Vessel, look: Look) => drawBays(c, ship, { live: true, landmarks: true, look });
 
 /** Seconds for a beaten ship to go under. */
 export const SINKING = 5;
+/** How far under a ship is, 0 to 1. Only the beaten one goes down; with reduced motion she is gone at once. */
+export const sinking = (result: Combat['result'], side: Side, ending: number, quiet: boolean) =>
+  result !== (side ? 'win' : 'lose') ? 0 : quiet ? 1 : Math.min(1, ending / SINKING);
 /** Air and spray where the hull goes through the surface. */
 function foam(c: Brush, ship: Vessel, t: number) {
   const { cols, decks } = ship;
@@ -57,10 +61,28 @@ function foam(c: Brush, ship: Vessel, t: number) {
 export class Sea {
   private sky = layer();
   private hulls = [layer(), layer()];
+  private spare = layer();
+  /** The second half of a repaint is still to come, so draw again even in a pause. */
+  get unfinished() { return !!(this.next[0] || this.next[1]); }
+  private hull: (Vessel | undefined)[] = [];
+  private next: ({ key: string } | null)[] = [null, null];
   private baked: string[] = [];
   private far = [0, 1].map(() => ({ c: layer(), ship: undefined as Vessel | undefined, scale: 0, at: 0 }));
   private c: Brush;
   constructor(canvas: HTMLCanvasElement) { this.c = canvas.getContext('2d', { alpha: false })!; }
+  /** A new ship is painted at once. New canvas on the same ship is painted out of sight, half in each of two frames, so a torn sail costs no stutter. */
+  private bake(side: Side, ship: Vessel, look: Look, key: string) {
+    if (this.baked[side] === key) { this.next[side] = null; return; }
+    const next = this.next[side];
+    if (this.hull[side] === ship && next?.key !== key) {
+      // One ship at a time: the other takes her turn once the spare is free.
+      if (!this.next[side ? 0 : 1]) { bakeHull(this.spare, ship, look); this.next[side] = { key }; }
+      return;
+    }
+    if (this.hull[side] === ship) { bakeBays(this.spare, ship, look); [this.hulls[side], this.spare] = [this.spare, this.hulls[side]]; }
+    else { bakeHull(this.hulls[side], ship, look); bakeBays(this.hulls[side], ship, look); this.hull[side] = ship; }
+    this.baked[side] = key; this.next[side] = null;
+  }
   resize(w: number, h: number) {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     for (const c of [this.c, this.sky]) {
@@ -74,15 +96,16 @@ export class Sea {
     c.drawImage(this.sky.canvas, 0, 0, w, h);
     for (const side of sides) {
       const ship = v.vessels[side], id = SHIP[side], span = W * ship.cols + 470, height = ship.rise + ship.decks * H + 120;
+      // Out of view as well, or one ship would keep the spare from the other.
+      const look = shipLook(v.c, id, ship), key = lookKey(ship, look);
+      this.bake(side, ship, look, key);
       const p = cam.screen(side, { x: 0, y: 0 });
       if (p.x + (side ? 235 : span - 235) * scale < 0 || p.x - (side ? span - 235 : 235) * scale > w) continue;
-      const look = shipLook(v.c, id, ship), key = lookKey(ship, look);
-      if (this.baked[side] !== key) { bake(this.hulls[side], ship, look); this.baked[side] = key; }
       c.save();
       c.translate(p.x, p.y);
       c.scale(side ? -scale : scale, scale);
       c.lineJoin = c.lineCap = 'round';
-      const lost = v.c.result === 'win' ? side === 1 : v.c.result === 'lose' && side === 0, sunk = lost ? v.quiet ? 1 : Math.min(1, v.ending / SINKING) : 0;
+      const sunk = sinking(v.c.result, side, v.ending, v.quiet);
       if (sunk) {
         // Everything of hers is cut at the waterline, then the ship slides under it, stern first.
         const line = ship.decks * H + 82;
@@ -92,19 +115,20 @@ export class Sea {
       c.drawImage(this.hulls[side].canvas, -235, -ship.rise, span, height);
       const states = roomStates(v.c, id, (ship, gun) => v.shows.recoil(ship, gun, v.now));
       const inView = ship.rooms.filter(b => { const { left, top, width, height } = bounds(cam, side, b); return left < w && left + width > 0 && top < h && top + height > 0; });
-      const machinery = (c: Brush, rooms: Bay[]) => { for (const b of rooms) drawBehind(c, ship, b, states[b.id], time, v.quiet, { landmarks: true, look }); };
+      const machinery = (c: Brush, rooms: Bay[]) => { for (const b of rooms) drawBehind(c, ship, b, states[b.id], time, v.quiet, { landmarks: true, look, hands: true }); };
       if (cam.canOrder) machinery(c, inView);
       else c.drawImage(this.distant(side, ship, scale, v, c => machinery(c, ship.rooms)), -235, -ship.rise, span, height);
       drawFlags(c, ship, time);
       const rowing = new Set(oarReport(v.c, id)?.banks.filter(b => b.pulling).map(b => b.bay));
-      drawOars(c, ship, look, bay => rowing.has(bay) && !v.quiet ? time * .4 % 1 : 'still');
+      const stroke = (bay: number) => rowing.has(bay) && !v.quiet ? time * .4 % 1 : 'still';
+      drawOars(c, ship, look, stroke);
       for (const t of v.trails) if (t.ship === id) trail(c, t.points, t.color, time);
       const here = v.poses.filter(q => q.ship === id && q.action !== 'cross');
-      for (const q of [...here.filter(q => q.action === 'down'), ...here.filter(q => q.action !== 'down' && !v.picked.has(q.id)), ...here.filter(q => v.picked.has(q.id))]) person(c, q, time, v, undefined, kindAt(v.c[id], q.room) as Kind);
+      for (const q of [...here.filter(q => q.action === 'down'), ...here.filter(q => q.action !== 'down' && !v.picked.has(q.id)), ...here.filter(q => v.picked.has(q.id))]) person(c, q, time, v, undefined, kindAt(v.c[id], q.room) as Kind, stroke(q.room));
       for (const b of inView) drawFront(c, ship, b, states[b.id], time, v.quiet);
       if (sunk) { c.restore(); if (sunk < 1) foam(c, ship, v.quiet ? 0 : v.ending); drawSwell(c, ship, time); }
       c.restore();
-      if (cam.canOrder) this.rooms(cam, side, v);
+      if (cam.canOrder && !sunk) this.rooms(cam, side, v);
     }
     // The battle clock stops at the end, so whatever was in the air would hang there.
     if (v.c.result) return;

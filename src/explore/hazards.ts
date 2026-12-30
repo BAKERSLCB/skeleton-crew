@@ -189,14 +189,15 @@ export function captured(c: Ctx, ship: Vessel, bay: Bay, t: number) {
   pop();
 }
 
-/** A fresh board, two nails in and a mallet over the third. */
-export function mend(c: Ctx, x: number, y: number, t: number) {
+/** A fresh board, two nails in and a mallet over the third. A page that puts the mallet in somebody's hand leaves this one out. */
+export function mend(c: Ctx, x: number, y: number, t: number, mallet = true) {
   const { group, pop, path, line, seg, dot } = brushes(c);
   group(x, y, -.12);
   path('M-37 -10L36 -12 39 9 -35 12Z', '#e9b26a', black, 5);
   line('M-28 -3H22M-20 5H29', '#b9743c', 2.5);
   for (const X of [-28, 0]) dot(X, 0, 3, black);
   seg(28, -8, 28, 1, black, 4);
+  if (!mallet) { pop(); return; }
   const swing = -.5 + .5 * Math.cos(t * 9);
   group(68, -8, .15 + swing * .75);
   seg(0, 0, -36, -8, black, 12);

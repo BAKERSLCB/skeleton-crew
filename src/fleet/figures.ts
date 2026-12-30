@@ -3,12 +3,15 @@ import type { Pirate } from '../combat';
 import { hand, reach } from '../decks/props';
 import { black, gold, mist, oak, paper, red, sea, slate, teal, wood } from '../decks/palette';
 import { crew, figure } from '../explore/crew';
+import { oarPoints, type Stroke } from '../explore/oars';
 import type { Kind } from '../explore/ships';
 import { brushes } from '../study/ink';
 import type { Pose } from './people';
 
 type Brush = CanvasRenderingContext2D;
 type Point = { x: number; y: number };
+/** A pirate against the rooms around them. */
+const SIZE = .89;
 export interface Look { id: string; kind: number; color: string }
 
 /** Hands beyond the fourteen in the crew study. Each borrows a build and wears a mark that changes the outline. */
@@ -75,15 +78,16 @@ const grips: Partial<Record<Kind, { x: number; y: number; dx?: number; dy?: numb
   harpoon: { x: 58, y: -66, dx: 11, dy: 11, turn: true, pace: 2.4 }, deckgun: { x: 48, y: -72, dx: 12, dy: 3, pace: 3 },
   cannons: { x: 54, y: -64, dx: 17, dy: 4, pace: 3.4 }, sails: { x: 54, y: -78, dx: 15, dy: 15, turn: true, pace: 3 },
   ward: { x: 52, y: -92, dx: 5, dy: 8, pace: 1.8 }, pumps: { x: 56, y: -78, dx: 4, dy: 24, pace: 4.2 },
-  oars: { x: 50, y: -72, dx: 20, dy: 10, turn: true, pace: 3.2 },
 };
 /** The hand's position now, and what it holds. Reduced motion keeps the pose and the tool but not the movement. */
-export function gesture(q: Pick<Pose, 'action' | 'task'>, kind: Kind | undefined, time: number, quiet: boolean): { at: Point; tool?: 'mallet' | 'bucket' | 'cutlass'; tilt: number } | null {
+export function gesture(q: Pick<Pose, 'action' | 'task'>, kind: Kind | undefined, time: number, quiet: boolean, stroke: Stroke = 'still'): { at: Point; tool?: 'mallet' | 'bucket' | 'cutlass'; tilt: number } | null {
   const beat = (pace: number) => quiet ? .5 : Math.sin(time * pace);
   if (q.action === 'fight') { const s = quiet ? .3 : Math.sin(time * 7); return { at: { x: 50 + 14 * s, y: -80 - 22 * s }, tool: 'cutlass', tilt: -.9 + 1.1 * -s }; }
   if (q.action !== 'work') return null;
   if (q.task === 'repair' || q.task === 'breach') { const s = quiet ? .4 : Math.abs(Math.sin(time * 5)); return { at: { x: 46 + 6 * (1 - s), y: -58 - 34 * s }, tool: 'mallet', tilt: .9 - 1.4 * s }; }
   if (q.task === 'fire' || q.task === 'bail') { const s = beat(4); return { at: { x: 48 + 16 * s, y: -44 - 18 * s }, tool: 'bucket', tilt: .5 * s }; }
+  // Both hands follow the oar itself, and rest with it.
+  if (kind === 'oars') { const [{ stand, grip }] = oarPoints(stroke); return { at: { x: (grip.x - stand.x) / SIZE, y: (grip.y - stand.y) / SIZE }, tilt: 0 }; }
   const g = (kind && grips[kind]) ?? { x: 42, y: -46, dx: 5, dy: 9, pace: 2.6 }, s = beat(g.pace ?? 3);
   const other = quiet ? 0 : g.turn ? Math.cos(time * (g.pace ?? 3)) : s;
   return { at: { x: g.x + (g.dx ?? 0) * other, y: g.y + (g.dy ?? 0) * s }, tilt: 0 };
@@ -100,10 +104,10 @@ function implement(c: Brush, tool: 'mallet' | 'bucket' | 'cutlass', at: Point, t
 /** How long a blow shows, in combat seconds. */
 export const FLINCH = .35;
 export interface Seen { picked: ReadonlySet<string>; quiet: boolean }
-export function person(c: Brush, q: Pose, time: number, v: Seen, scale = .89, kind?: Kind) {
+export function person(c: Brush, q: Pose, time: number, v: Seen, scale = SIZE, kind?: Kind, stroke?: Stroke) {
   const foe = q.faction === 'enemy', index = Number(q.id.split('-').at(-1)) || 0, look = foe ? { id: q.id, kind: index % 7, color: '#ff9075' } : lookOf(q);
   const step = v.quiet ? 'idle' : q.action === 'climb' ? 'climb' : q.action === 'walk' || q.action === 'cross' ? 'walk' : 'idle';
-  const clock = time * (step === 'climb' ? 1.95 : step === 'walk' ? 1.48 : 1), act = gesture(q, kind, time + index * .37, v.quiet);
+  const clock = time * (step === 'climb' ? 1.95 : step === 'walk' ? 1.48 : 1), act = gesture(q, kind, time + index * .37, v.quiet, stroke);
   const swing = v.quiet ? 0 : q.action === 'fight' ? 26 * Math.max(0, Math.sin(time * 7 + index)) : 0;
   const blow = q.hurt !== undefined && q.hurt < FLINCH && q.action !== 'down' ? 1 - q.hurt / FLINCH : 0;
   c.save();
