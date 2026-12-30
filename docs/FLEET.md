@@ -21,7 +21,7 @@ In harbour the ship lies on the left with her damage, fittings and crew as they 
 7. **Helm** sets the range: close in, hold, evade or pull away. It needs somebody at the wheel. **Sea** shows the distance and whether it is opening. Boarders cross only at close range. The cut button says whose line it would cut. **Cut theirs** frees the ship from an enemy hook at once, and from a harpoon after four seconds at the wheel. Our own boarders stay on their line. **Cut ours** appears only when nothing of the enemy’s holds us, and asks for a second tap before it calls our boarding off. Two pirates at the oars keep a ship moving without sails, and get tired. Pull far enough away and the fight ends in an escape.
 8. **Power** shares six points between the guns, ward, sails and pumps. Kestrel has guns only.
 
-Red warnings at the top left name the room in danger and count down. Tap one to go there.
+Red warnings at the top left name the room in danger and count down. Tap one to go there. A line under them says who is about to stop work or what people want from the captain, whichever ship is on screen. Tap it to look after that person, or to read what they want and answer.
 
 The camera only moves when asked, or to follow somebody you told it to. A threat, a shot or a crossing never takes it over. Close menus and dialogs hold the clock. In portrait the fight waits.
 
@@ -60,5 +60,5 @@ The second sails a voyage to a win and another to a loss. Before that it tries w
 
 ## Not here yet
 
-- Revolt (#79) and a smarter Black Fin (#80). Costs and strengths are not balanced yet (#81).
+- A smarter Black Fin (#80). Costs and strengths are not balanced yet (#81).
 - Real phone speed, touch and safe areas have not been measured. See #65.

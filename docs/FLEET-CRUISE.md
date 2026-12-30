@@ -85,7 +85,7 @@ People can be held against their will ([#78](https://github.com/ch-leon/skeleton
 
 **The crew.** Everybody aboard minds. A mender, a ward hand, anybody who was held themselves and anybody who sailed with the person minds most. Each leg with somebody held costs a free hand 3 morale for each of them, or 6, and leaves a memory. Paying a dealer to let somebody go, or freeing somebody we held, is remembered once a harbour. Putting survivors ashore is only what is done, and earns nothing.
 
-**Unrest** is a number from 0 to 100 with every cause named, on the crew list and above *Set sail*. It adds up what the people held have against us, who has stopped work and who in the crew minds. It is 0 while nobody is held. It warns and does nothing more: that is [#79](https://github.com/ch-leon/skeleton-crew/issues/79).
+**Unrest** is a number from 0 to 100 with every cause named, on the crew list and above *Set sail*. It adds up what the people held have against us, who has stopped work and who in the crew minds. It is 0 while nobody is held. What it can lead to is [below](#when-people-stand-up-to-the-captain).
 
 **For a revolt.** `captives.ts` keeps one list per person, `captivity.story`, and works everything else out from it.
 
@@ -101,9 +101,32 @@ People can be held against their will ([#78](https://github.com/ch-leon/skeleton
 
 `Captivity` is replaced, never changed in place, because an order preview shares it. A new deed goes in `DEEDS` and in `stateOf`, which both saves check a story against.
 
+## When people stand up to the captain
+
+People who are held and kept at work can stand up together in a battle, and so can crew who have been treated badly for a long time ([#79](https://github.com/ch-leon/skeleton-crew/issues/79)). [Fleet battle rules](FLEET-RULES.md#people-who-stand-up-to-the-captain) has the steps and the answers. This is what the cruise brings to it and keeps from it.
+
+**What the crew bring.** `mindsOf` tells each battle who of the free crew minds people being held, who would stand with them, and who has had enough on their own account. The last needs a mutinous mood and a wrong that is newer than the last time they had it out with the captain. While nobody is held and nobody is that far gone the list is empty and nothing can start.
+
+**What stays**
+
+| How it ended | People held | What is remembered |
+| --- | --- | --- |
+| `peaceful` | Free, or still held after a promise of rest | They were heard |
+| `contested` | Still held, with one more thing against us | They were turned back |
+| `boat` | Gone, with any crew who went along | The rest saw people take the boat to get away |
+| `wheel` | Free | The rest saw the wheel change hands |
+| `ashore`: the guns stopped while they were taking the ship | Whoever was in it is free | They stood together |
+| `open`: the guns stopped before they had an answer | Still held | They stood together, if they had stopped work |
+
+- Everybody who stopped work together keeps a bond. Two who came to blows keep a grudge.
+- Whoever left in the boat is under `ashore`, or under `lost` as gone if they were crew. They do not come back.
+- Giving the boat is remembered well by the others only if nobody we freed is still aboard. Holding somebody is never a way to earn that.
+- The log gets one line that is never dropped, and `revolts` one entry: the leg, what they wanted, how it ended, the answer and who was in it. `settle` writes it with the battle's result, so once.
+- A new battle can see a new one only for a new reason.
+
 ## Save
 
-The cruise is kept under `skeleton-crew.fleet-cruise`, version 2. Version 1, from before anybody could be held, still loads. Its battle has its own checkpoint in the format of `battle-save.ts`, under `skeleton-crew.fleet-cruise-battle`, which is not the single fleet battle's key. While at sea the cruise records the id of the battle it waits for. A battle carries that id and what each pirate has been through, so a result counts once and a reload mid-battle ends the same way. A missing or foreign checkpoint starts the same battle from its opening.
+The cruise is kept under `skeleton-crew.fleet-cruise`, version 3. Version 1, from before anybody could be held, and version 2, from before anybody stood up to the captain, still load. Its battle has its own checkpoint in the format of `battle-save.ts`, under `skeleton-crew.fleet-cruise-battle`, which is not the single fleet battle's key. While at sea the cruise records the id of the battle it waits for. A battle carries that id and what each pirate has been through, so a result counts once and a reload mid-battle ends the same way. A missing or foreign checkpoint starts the same battle from its opening.
 
 Two cruises can have the same seed and hull. `createCruise(seed, hull, start)` takes a number that tells them apart, and it is part of every battle id. A page should pass a new `start` or a new seed for each cruise, and clear the battle key when one starts. A checkpoint is also refused if that ship sailed with a different hull.
 

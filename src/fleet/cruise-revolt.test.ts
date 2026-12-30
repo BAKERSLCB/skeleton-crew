@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { restoreBattle, snapshotBattle } from '../battle-save';
 import { isHeld, unrest, warningOf } from '../captives';
 import type { Combat } from '../combat';
@@ -15,9 +15,12 @@ import { mindsOf } from './cruise-revolt';
 import { restoreCruise, snapshotCruise } from './cruise-save';
 import { harbourView } from './cruise-view';
 import { aftermath, choices, choose, demandsMarkup, endingOf, standingMarkup, warning } from './demands';
-import { applyOrder } from './orders';
+import { tag } from './crew-list';
+import { applyOrder, previewOrder } from './orders';
 import { crewRow } from './roster';
 
+// Whole battles are played here, on machines that may be busy.
+vi.setConfig({ testTimeout: 60_000 });
 const reload = (cruise: Cruise): Cruise => { const r = restoreCruise(snapshotCruise(cruise)); if (r.status !== 'ok') throw new Error(JSON.stringify(r)); return r.cruise; };
 const KEEL = 'fin-1-0', ORRIN = 'fin-1-1', BOTH = [KEEL, ORRIN];
 /** Ends the battle the cruise waits for with everybody off her on their feet. */
@@ -200,7 +203,7 @@ describe('put down and picked up again (#79)', () => {
       const back = resumeBattle(cruise, snapshotBattle(now))!; expect(back.elapsed).toBe(now.elapsed); expect(back.revolt).toEqual(c.revolt);
       const other = reload(cruise); finish(c); finish(back); settle(cruise, c); settle(other, back); expect(other).toEqual(cruise);
     }
-  }, 60_000);
+  });
   it('takes no story of one that could not have happened', () => {
     const { cruise, c } = held(3); chase(c); until(c, stage(c, 'over')); const good = JSON.parse(snapshotBattle(c)!);
     const bad: [string, (v: any) => void][] = [
@@ -249,5 +252,21 @@ describe('free crew (#79)', () => {
   it('do it together when it is more than one, and work again once it is over', () => {
     const { cruise, c } = worn(['rook', 'nell']); until(c, stage(c, 'rising'), 200); expect(c.revolt!.members.sort()).toEqual(['nell', 'rook']);
     until(c, stage(c, 'over')); expect(['contested', 'wheel']).toContain(c.revolt!.outcome); finish(c); settle(cruise, c); expect(reload(cruise)).toEqual(cruise);
+  });
+});
+
+describe('what the captain reads (#79)', () => {
+  it('says it by name, safely, with a reason beside every answer that would not do', () => {
+    const { c } = held(); chase(c); until(c, stage(c, 'warned')); who(c, KEEL).name = '<i>Keel';
+    const { title, body } = demandsMarkup(c)!; expect(title).toBe('&#60;i&#62;Keel and Orrin want rest'); expect(body + standingMarkup(c)).not.toContain('<i>'); expect(body).toContain('</b> is worn out and was kept at work');
+    expect(warning(c)!.spoken).not.toMatch(/\d/); expect(body).not.toContain('data-answer="wheel"');
+    until(c, stage(c, 'rising')); expect(demandsMarkup(c)!.body).toMatch(/data-answer="rest" disabled.*?<b class="no">It is too late to talk about rest\.<\/b>/);
+    expect(tag('held', true)).toContain('Held · refuses'); expect(tag(undefined, true)).toContain('Refuses');
+    expect(choose(c, 'wheel').ok).toBe(true); expect(c.revolt).toMatchObject({ outcome: 'wheel', answer: 'wheel' }); expect(c.player.crew.some(isHeld)).toBe(false); expect(demandsMarkup(c)!.body).not.toContain('data-answer'); expect(standingMarkup(c)).toContain('>Why<');
+  });
+  it('changes nothing by looking, and a preview answers like the order', () => {
+    const { c } = held(); chase(c); until(c, stage(c, 'stopped')); const was = snapshotBattle(c), order = { kind: 'move', space: oars(c) } as const;
+    warning(c); choices(c); demandsMarkup(c); standingMarkup(c); aftermath(c); const seen = previewOrder(c, [KEEL, 'nell'], order);
+    expect(snapshotBattle(c)).toBe(was); const told = applyOrder(c, [KEEL, 'nell'], order); expect(told.map(o => o.ok)).toEqual([false, true]); expect(JSON.stringify(seen)).toContain('takes no orders');
   });
 });

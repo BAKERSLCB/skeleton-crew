@@ -45,7 +45,7 @@ export function choices(c: Combat): Choice[] {
     list.push({ id: 'hold', label: `Hold ${name}`, text: send.length ? `${labels(c, send)} ${send.length > 1 ? 'go' : 'goes'} there. ${send.length < need ? 'They are fewer than those who come, so it can end in blows.' : 'If as many stand there as come, they hold back.'} They will not forget it.` : 'As many of us as of them, and they hold back.',
       reason: !need ? 'Enough of us are there already' : send.length ? null : 'Nobody can be spared' });
   }
-  if (r.stage !== 'warned' && them.length >= REVOLT.group) say('wheel', 'Give them the wheel', 'Nobody is hurt. Whoever is held goes free, and they take us out of this fight.');
+  if (r.stage !== 'warned' && them.length >= REVOLT.group) say('wheel', 'Give them the wheel', `Nobody is hurt. ${all.length ? 'Whoever is held goes free, and they' : 'They'} take us out of this fight.`);
   return list;
 }
 /** Answers them. The clock and the choice of people stay as they are. */

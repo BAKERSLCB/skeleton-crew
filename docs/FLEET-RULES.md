@@ -166,9 +166,51 @@ A cut costs the 12 seconds, and so does losing a line that had caught. A hook st
 - A preview gives the same answers without changing anything, plus the spaces left empty and what that costs. It also warns when rowers would have nobody to steer, or when a ship without sails would lose her last rowers.
 - Picking people, and dropping the selection, never starts or cancels a job.
 
+## People who stand up to the captain
+
+[`src/revolt.ts`](../src/revolt.ts) has the rules and [`src/fleet/demands.ts`](../src/fleet/demands.ts) the words and the answers ([#79](https://github.com/ch-leon/skeleton-crew/issues/79)). It happens only in a [fleet cruise](FLEET-CRUISE.md#when-people-stand-up-to-the-captain), at most once a battle. A ship that holds nobody and treats her crew well never sees it.
+
+**Who.** One person refuses alone first, 15 seconds after saying so. If unrest is 30 or more then, others held here with a grievance of 25 stand up with them, and so do crew who side with them. When unrest is 60 or more nobody has to refuse first. Crew who have had enough speak up by themselves after 25 to 55 seconds. Somebody held never stands up alone.
+
+**What they want** follows from what was done: rest if they were worked while worn out, hurt or in danger, to be free if not, and to go home once somebody has been held for more than one leg.
+
+| Step | What happens | Until the next |
+| --- | --- | --- |
+| They say what they want | They still work, but board nobody | 20 s |
+| They stop work together | They go below. No order reaches them | 20 s |
+| They take the oars, then the pumps | They walk there and capture it like boarders do | 20 s from when they have it |
+| They go for the wheel, or for the boat at the rail if they want to go home | The same | 10 s from when they have it |
+
+A ship without benches starts at the pumps, and one with neither at the hold. One person alone takes nothing. One stays at each place taken while two are left to go on.
+
+**What the captain can do**
+
+| Answer | When | What comes of it |
+| --- | --- | --- |
+| Set them free | Always, for nothing | It is over |
+| Promise rest | They want rest and have taken nothing yet | It is over. Whoever is held works no more in this battle and is still held. Crew rest 40 s |
+| Give them the boat | They want to go home | It is over. They are free and leave |
+| Hold the place | Once they have stopped | The nearest crew who can be spared go there. If as many stand there as come, they hold back 20 s, and the second time they give it up |
+| Give them the wheel | Two or more have stopped | It is over. The same as losing it, but nobody is hurt |
+
+- Shipmates come to blows only where both have stopped in a place at stake. Nobody is taken below 30 health by a shipmate. Whoever gets there steps back and goes to the sick bay.
+- With the wheel lost, everybody held is free at once. Whoever took it keeps the ship where she is until our boarders are home, then cuts our lines and leaves the fight. The captain cannot steer, and can do everything else.
+- Whoever has stopped refuses every order, alone or in a group, and says why. The others in the group still go.
+- Nothing here uses the battle's dice. Who and when come from their stories and the battle's id.
+
+`Combat.revolt` holds the state and is replaced, never changed in place, because a preview shares it. `Combat.minds` is what the crew brought.
+
+| Call | What it gives |
+| --- | --- |
+| `choices(c)`, `choose(c, id)` | Every answer with what it brings and why it would not do, and giving one |
+| `warning(c)` | The one line for the top of the screen |
+| `demandsMarkup(c)`, `standingMarkup(c)` | The dialog and the line above the crew list |
+| `aftermath(c)`, `endingOf(c)` | What came of it |
+| `defiance(c, p)`, `downTools(c, p)`, `stewardOf(c)` | Why somebody takes no orders, whether they have stopped, who has the wheel |
+
 ## Checkpoints
 
-`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds the boarding lines and parties, deck mounts, harpoons with their lines and shots, patched canvas, the ammunition, the fitted oars and how tired everyone is. Version 4 adds [whoever is held aboard](FLEET-CRUISE.md#people-held-aboard), with their story, how long they have worked and why they stopped. Older versions are refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused, and so is a harpoon line further off than an iron shot at 1300 can bite with both ships running flat out (about 1434). A battle in a [fleet cruise](FLEET-CRUISE.md) also carries its id and what each pirate has been through; one without them still loads.
+`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds the boarding lines and parties, deck mounts, harpoons with their lines and shots, patched canvas, the ammunition, the fitted oars and how tired everyone is. Version 4 adds [whoever is held aboard](FLEET-CRUISE.md#people-held-aboard), with their story, how long they have worked and why they stopped. Version 5 adds [a revolt](#people-who-stand-up-to-the-captain) and what the crew brought to it. Older versions are refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused, and so is a harpoon line further off than an iron shot at 1300 can bite with both ships running flat out (about 1434). A battle in a [fleet cruise](FLEET-CRUISE.md) also carries its id and what each pirate has been through; one without them still loads.
 
 ## Not decided here
 
