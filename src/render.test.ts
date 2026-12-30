@@ -272,7 +272,7 @@ describe('incoming broadside marker (#43)', () => {
       for (const other of boxes) expect(tab.y + tab.h <= other.y || tab.y >= other.y + other.h).toBe(true);
     }
   });
-  it('keeps every room and tab on the shallowest battlefield, where a home indicator leaves 107px', () => {
+  it('keeps every room and tab on the shallowest battlefield the page allows, 107px', () => {
     const boxes = layoutRooms(667, 107).slice(0, 6);
     for (const b of boxes) {
       const tab = roomTab(b, 80);
