@@ -47,9 +47,7 @@ function needed(duty: 'fire' | 'breach' | 'repair', r: Room, machinery: boolean,
   return (machinery && r.health < (underWay ? Math.min(UPKEEP.mended, limit) : UPKEEP.broken)) || (!pumps && r.water > (underWay ? UPKEEP.puddle : UPKEEP.flooded));
 }
 
-/**
- * Hands a fleet ship can take off their stations to meet a landing (#76): everyone but her helmsman and one gunner.
- */
+/** Hands a fleet ship can take off their stations to meet a landing (#76): everyone but her helmsman and one gunner. */
 function freeHands(c: Combat, crew: readonly Pirate[], station: (p: Pirate) => number): Set<Pirate> {
   const { helm, stations } = planOf(c.enemy), gunner = crew.find(p => !p.transit && stations.cannons.includes(station(p)));
   return new Set(crew.filter(p => p !== gunner && station(p) !== helm));

@@ -174,7 +174,7 @@ export function rivalIntent(c: Combat): Intent | null {
   if (tactic === 'board') {
     const over = raidersAway(c).length, hooking = c.enemy.crew.some(p => p.transit?.phase === 'attachment' && !p.transit.retreat);
     if (over || hooking) return say('acting', 'Boarding you', over ? `${over} over the side` : 'Hook on the way');
-    if (!inBoardingRange(c) && harpoonLines(c, 'enemy').length) return say('acting', 'Winding you in', 'Cut the harpoon line');
+    if (!inBoardingRange(c) && harpoonLines(c, 'enemy').length) return say('acting', 'Winding you in', stop ?? (net < 0 ? `Hook range in ${Math.ceil((gap - BOARD_RANGE) / -net)}s` : 'Held by her harpoon'));
     if (!inBoardingRange(c)) return stop || net >= 0 ? say('stopped', 'Wants to board', stop ?? 'You are holding her off')
       : say('moving', 'Closing to board', `Hook range in ${Math.ceil((gap - BOARD_RANGE) / -net)}s`);
     if (c.enemy.crew.some(p => p.transit && !p.transit.retreat)) return say('ready', 'Ready to board', 'Making a hook ready');

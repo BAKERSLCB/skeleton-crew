@@ -8,7 +8,7 @@
 #alerts small { color:#ffb9a6; font-weight:650 }
 #alerts span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 /* In the sky from Sea. On a deck it sits along the bottom, clear of room names and warnings. */
-#notice.low,#alerts:not(:empty) ~ #notice { top:auto; bottom:7px }
+#notice.low,#alerts:not(:empty) ~ #notice { top:auto; bottom:7px; max-width:calc(100% - 124px) }
 /* What the Black Fin means to do, in the sky over her. Warnings and notices keep clear of it. */
 #intent {
   position:absolute; top:5px; right:6px; width:176px; padding:0 10px; text-align:left; justify-content:flex-start; line-height:1.15;
@@ -29,7 +29,7 @@
 #guns { overflow-x:auto; justify-content:flex-start }
 #guns button { flex:1 0 auto; padding-inline:8px }
 #guns #cancel { color:var(--red) }
-#guns #sails { color:var(--mint) }
+#guns #sails { color:var(--mint) } #guns #sails,#guns [data-gun=all] { white-space:normal; width:min-content; min-width:52px; line-height:1.15 }
 #foes,#openings { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:7px } #choices ~ h3 { font:700 14px system-ui; margin:12px 0 0 }
 #guns .ready { color:var(--gold) } #guns [data-iron] svg { width:20px; height:20px } #guns [data-iron] small { min-width:70px }
 #ashore { margin:0 0 9px }
@@ -57,6 +57,7 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #roster { grid-template-columns:repeat(auto-fill,minmax(164px,1fr)) }
 #roster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #roster button > span { min-width:0; flex:1 }
+@container (max-width:700px) { #guns button { padding-inline:5px } }
 @container (max-width:640px) { #intent { width:150px; padding-inline:7px } #field.sea #alerts { right:160px } #field.sea #alerts:empty ~ #notice { top:54px; max-width:90% } }
 @container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px }
   /* The six helm buttons and four decks need the whole width. */

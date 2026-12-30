@@ -178,7 +178,7 @@ describe('ways to stop a raid', () => {
       let bitten = false;
       run(c, 150, () => {
         if (landings(c)) return;
-        if (harpoonLines(c, 'enemy').length) { bitten = true; if (!inBoardingRange(c)) expect(rivalIntent(c)).toMatchObject({ state: 'acting', detail: 'Cut the harpoon line' }); }
+        if (harpoonLines(c, 'enemy').length) { bitten = true; if (!inBoardingRange(c)) expect(rivalIntent(c)).toMatchObject({ state: 'acting', title: 'Winding you in' }); }
         if (cut) cutHers(c);
       });
       expect(bitten).toBe(true);

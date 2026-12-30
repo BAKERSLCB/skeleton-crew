@@ -74,10 +74,10 @@ function reliefRowers(c: Combat, rest: readonly Pirate[]): [Pirate, number][] {
     .slice(0, seats.length).map((p, i) => [p, seats[i]]);
 }
 /**
- * Where each of her people belongs under the present plan. Anyone the plan has no use for keeps their own post, or
- * stands in at a harpoon or the oars. It
- * depends only on who is fit and who is away, so it holds still while people walk, fight fires and come back. Nobody
- * badly hurt is kept at the rail while someone sounder can stand there.
+ * Where each of her people belongs under the present plan. Anyone the plan has no use for stands in at a harpoon or the
+ * oars if they are wanted there, and keeps their own post otherwise. It depends only on who is fit, who is away and
+ * whether she has canvas, so it holds still while people walk, fight fires and come back. Nobody badly hurt is kept at
+ * the rail while someone sounder can stand there.
  */
 export function stationsOf(c: Combat, tactic: Tactic = c.rival?.tactic ?? 'guns'): Map<Pirate, number> {
   const plan = planOf(c.enemy), crew = hands(c), stations = new Map<Pirate, number>(), want = needed(c, tactic);

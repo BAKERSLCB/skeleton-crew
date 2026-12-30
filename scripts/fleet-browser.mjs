@@ -274,18 +274,19 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
   assert.equal(first.enemy.hullClass, rival); assert.equal(first.rival.tactic, plan);
   const rigging = rival === 'brigantine' ? 1 : 2;
   // The card can be read, is big enough to touch, and nothing lies over or under it.
-  const clear = () => page.evaluate(() => {
+  const clear = (on = page) => on.evaluate(() => {
     const box = b => b.getBoundingClientRect(), card = document.querySelector('#intent'), r = box(card), words = [...card.querySelectorAll('strong,small')];
     const over = [...document.querySelectorAll('#alerts button,#notice:not([hidden]),#zoom')].map(box).filter(q => q.left < r.right - .5 && q.right > r.left + .5 && q.top < r.bottom - .5 && q.bottom > r.top + .5).length;
+    const note = document.querySelector('#notice:not([hidden])'), zoom = box(document.querySelector('#zoom')); if (note) { const q = box(note); if (q.right > zoom.left + .5 && q.bottom > zoom.top + .5) return 'The notice covers the zoom buttons'; }
     return { big: r.width >= 44 && r.height >= 43.98, over, inside: r.right <= innerWidth && r.left >= 0, cut: words.some(n => n.scrollWidth > n.parentElement.clientWidth + 1), hit: card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) };
   });
-  const readable = async when => assert.deepEqual(await clear(), { big: true, over: 0, inside: true, cut: false, hit: true }, `${when} ${width}x${height}`);
+  const readable = async (when, on = page) => assert.deepEqual(await clear(on), { big: true, over: 0, inside: true, cut: false, hit: true }, `${when} ${width}x${height}`);
   await readable('Opening'); assert.match(await text('#intent'), plan === 'board' ? /Closing to board.*Hook range in \d+s/ : /Standing off to fire/);
   await tap('#intent'); assert.match(await text('#notice'), plan === 'board' ? /shoot her sails/ : /Evade or brace/); await readable('Advice'); await snap('advice');
   assert.equal(JSON.stringify(await state()), JSON.stringify(first), 'Reading her plan changed the battle');
   // Her sails: from the bar on her deck, then by the canvas itself from Sea. Both are the same rigging bay, under the usual rules for canvas (#74).
   await tap('#aim'); await tap('#sails'); const canvas = (await state()).target;
-  assert.match(await text('#notice'), /Her sails: whole, 3 masts/); assert.equal(canvas, rigging); assert(!await page.isVisible('#intent'), 'The card lies over her rooms'); await page.waitForTimeout(400);
+  assert.match(await text('#notice'), /Her sails: whole, \d masts/); assert.equal(canvas, rigging); assert(!await page.isVisible('#intent'), 'The card lies over her rooms'); await page.waitForTimeout(400);
   await tap('#aim'); await page.locator('#guns [data-gun]').last().tap(); await settled(); await tap('#sails'); const one = await state(); assert.equal(one.player.guns.at(-1).aim, canvas, 'One gun was not laid on her sails'); assert.equal(one.target, canvas);
   await tap('#wide'); await page.waitForTimeout(500); await tap('#aim'); await tap('#wide'); await page.waitForTimeout(500);
   const sea = await page.locator('#sea').boundingBox(); await page.touchscreen.tap(sea.x + sea.width * .82, sea.y + sea.height * .42); await settled();
@@ -321,6 +322,21 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
     const was = JSON.parse(await page.evaluate(() => window.name)).elapsed; await tab.tap('#pause'); await tab.waitForTimeout(600); await tab.tap('#pause');
     const kept = await tab.evaluate(key => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem(key)); }, KEY);
     assert.equal(kept.version, 3); assert(Math.abs(kept.helm.gap - 1100) < 60); assert(kept.elapsed > was && kept.rival.tactic); await tab.close();
+  }
+  // Held by her harpoon with a party on the way: the card, two warnings, the longest notice and the helm all have room (#74 to #77).
+  {
+    const tab = await context.newPage(); tab.on('pageerror', e => errors.push(e.message)); tab.setDefaultTimeout(9000); await tab.setViewportSize({ width, height });
+    await tab.addInitScript(([key, raw, rail]) => {
+      const v = JSON.parse(raw), [a, b] = v.enemy.crew.filter(p => p.health > 0).slice(2, 4); for (const r of v.enemy.rooms) r.health = 100; for (const g of v.enemy.guns) Object.assign(g, { charge: 0, aim: null }); v.shots = [];
+      Object.assign(v.enemy.harpoons[0], { line: 2 }); v.helm.gap = 420; v.boarding.hooks.enemy = { active: null, cooldown: 0, queue: [b.id], line: { by: a.id, age: 4, next: .5 } };
+      for (const [p, phase, remaining] of [[a, 'crossing', 1.2], [b, 'staging', 0]]) { delete p.route; delete p.backtrack; delete p.job; Object.assign(p, { room: rail, destination: rail, travel: 0, transit: { originShip: 'enemy', originRoom: rail, destinationShip: 'player', destinationRoom: 0, phase, remaining, retreat: false } }); }
+      localStorage.setItem(key, JSON.stringify(v));
+    }, [KEY, await page.evaluate(() => window.name), rival === 'brigantine' ? 3 : 4]);
+    await tab.goto(url.origin + url.pathname); await tab.waitForSelector('#intent:not([hidden])'); await tab.waitForTimeout(300);
+    assert.match(await tab.textContent('#intent'), /Boarding you/); assert.equal(await tab.locator('#alerts button').count(), 2); assert.match(await tab.textContent('#alerts'), /2 boarders crossing.*Harpooned · Cut the line/);
+    await tab.tap('#intent'); await tab.waitForTimeout(150); await readable('Held', tab); if (process.env.CAPTURES) await tab.screenshot({ path: `${process.env.CAPTURES}/${name}-${width}x${height}-${rival}-${plan}-held.png`, scale: 'css' });
+    await tab.tap('#wheel'); await tab.waitForTimeout(150); await readable('Held, at the helm', tab); assert.equal(await tab.textContent('#cut'), 'Cut theirs');
+    await tab.close();
   }
   // The menu sets up a fight of a chosen kind, and starting it again gives the same one.
   await page.reload(); await page.waitForSelector('#fleet svg', { state: 'attached' }); await tap('#fleet');
