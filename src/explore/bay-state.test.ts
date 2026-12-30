@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fleet, opponent } from '../horizon/fleet';
-import { BROKEN, WORN, WRECKED, bayState, calm, damageStep, floodLine, gunKick, heals, kickTime, leaks, output, ready, sickBay } from './bay-state';
+import { BROKEN, WORN, WRECKED, bayState, calm, damageStep, floodLine, gunKick, heals, kickTime, leaks, output, ramming, ready, sickBay } from './bay-state';
 import { recoil } from '../study/motion';
 
 const [kestrel, wayward, tempest, crownfall] = fleet;
@@ -11,6 +11,12 @@ describe('bay state', () => {
     expect(bayState()).toEqual(calm);
     expect(calm).toMatchObject({ health: 100, fire: 0, water: 0, breach: 0, staffed: false, charge: 1, ward: 1, recoil: null });
     expect(bayState({ staffed: true })).toEqual({ ...calm, staffed: true });
+  });
+
+  it('treats an undefined field as normal', () => {
+    const blank = Object.fromEntries(Object.keys(calm).map(key => [key, undefined]));
+    expect(bayState(blank)).toEqual(calm);
+    expect(bayState({ health: 40, ward: undefined, powered: false, recoil: undefined })).toEqual({ ...calm, health: 40, powered: false });
   });
 
   it('clamps whatever a simulation hands over without changing it', () => {
@@ -57,6 +63,13 @@ describe('guns', () => {
   });
   it('find the drill frame with the same recoil', () => {
     for (const kick of [0, 5, 30, 55, 68]) expect(recoil(kickTime(kick))).toBeCloseTo(kick, 5);
+  });
+  it('wait for the recoil to end before the rammer comes out', () => {
+    const at = (recoiling: number | null) => ramming(bayState({ charge: 0, recoil: recoiling }));
+    expect([0, .03, .3, .86].map(at)).toEqual([false, false, false, false]);
+    expect([.87, 5, null].map(at)).toEqual([true, true, true]);
+    expect(ramming(bayState({ charge: .7 }))).toBe(false);
+    expect(ramming(bayState({ charge: 0, powered: false }))).toBe(false);
   });
   it('are ready only when loaded and in working order', () => {
     expect(ready(bayState())).toBe(true);

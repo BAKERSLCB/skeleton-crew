@@ -2,6 +2,7 @@ import { brushes, type Ctx } from '../study/ink';
 import { black, slate, sea, teal, mist, paper, gold, wood, oak, red, random } from '../decks/palette';
 import { hawser, pin } from '../decks/props';
 import { floodLine, leaks, type BayState } from './bay-state';
+import { flagpole, landmark, poleAt } from './landmarks';
 import { gash } from './wreckage';
 import { W, type Bay, type Kind, type Vessel } from './ships';
 
@@ -51,11 +52,13 @@ export function fireBefore(c: Ctx, bay: Bay, s: BayState, t: number) {
     flame(c, fore[i], base(bay, s) + 9, 22 + 16 * s.fire, t, i + 5 + bay.id);
 }
 
-// Put the hole on the far side from the station, so the worker never hides it.
-const worksRight: ReadonlySet<Kind> = new Set(['sails', 'ward', 'pumps', 'quarters']);
+// Put the hole on the far side from the station, so the worker never hides it. In the Ward it
+// goes behind the worker instead, because the crystal has to stay readable.
+const worksRight: ReadonlySet<Kind> = new Set(['sails', 'pumps', 'quarters']);
 function leak(bay: Bay, s: BayState) {
   const right = !worksRight.has(bay.kind);
-  const x = right ? 380 : 138, y = 66, d = right ? -1 : 1;
+  // Clear of the plate and the ladder on the left, and of the door on the right.
+  const x = right ? 372 : 152, y = right ? 66 : 94, d = right ? -1 : 1;
   const end = Math.min(190, (floodLine(bay, s.water) ?? 190) + 4);
   const reach = d * (48 + 46 * s.breach);
   return { x, y, end, tip: x + reach, d, size: .75 + .5 * s.breach };
@@ -137,29 +140,52 @@ export function flood(c: Ctx, ship: Vessel, bay: Bay, s: BayState, t: number) {
   }
 }
 
-/** Whoever holds the room hangs their own colours from its ceiling beam. */
+const colours = (ship: Vessel) => ship.enemy ? { cloth: teal, edge: paper } : { cloth: '#1a1426', edge: red };
+
+function emblem(c: Ctx, ship: Vessel) {
+  const { fill, line, dot } = brushes(c);
+  if (ship.enemy) {
+    line('M0 14V41M-10 19H10M-17 30Q-14 42 0 43Q14 42 17 30', paper, 5);
+    dot(0, 11, 5, paper);
+    dot(0, 11, 2, teal);
+  } else {
+    // The fin, cut like the one on their mainsail.
+    fill('M-22 38Q-1 34 5 9Q22 22 12 35L24 38Z', red);
+    line('M-23 43Q-12 38 -2 43T22 42', paper, 3);
+  }
+}
+
+/** On the open deck the captors fly their flag from a pole, above any pennant. Drawn behind the crew. */
+export function hoisted(c: Ctx, ship: Vessel, bay: Bay, t: number, landmarks: boolean) {
+  const { group, pop, path, line } = brushes(c);
+  const { cloth, edge } = colours(ship);
+  const x = poleAt(bay.kind), y = landmarks && landmark(ship, bay).plate ? -66 : -24;
+  const sway = 3 * Math.sin(t * 1.9);
+  flagpole(c, x, y);
+  group(x + 5, y);
+  path('M0 0Q24 ' + (-5 - sway) + ' 42 1T78 ' + sway + 'L66 27 78 ' + (54 + sway) + 'Q60 ' + (60 + sway) + ' 42 55T0 54Z', cloth, black, 6);
+  line('M7 7Q26 ' + (2 - sway) + ' 42 8T64 ' + (6 + sway) + 'M7 48Q26 ' + (43 - sway) + ' 42 49T64 ' + (48 + sway), edge, 4);
+  group(35, 5, 0, .84);
+  emblem(c, ship);
+  pop();
+  pop();
+}
+
+/** Below deck they hang their colours from the ceiling beam, clear of the plate and of the Ward's sun or moon. */
 export function captured(c: Ctx, ship: Vessel, bay: Bay, t: number) {
-  const { group, pop, path, fill, line, seg } = brushes(c);
-  const theirs = !ship.enemy;
-  const cloth = theirs ? '#1a1426' : teal, edge = theirs ? red : paper;
-  const top = bay.row ? 17 : 6;
-  hawser(c, 'M176 ' + top + 'Q286 ' + (top + 15) + ' 402 ' + top, 5);
-  for (const x of [176, 402]) pin(c, x, top, 7);
-  for (const [i, x] of [290, 322, 354].entries()) path('M' + x + ' ' + (top + 6) + 'l28 1 -14 25Z', i % 2 ? cloth : edge, i % 2 ? edge : black, 4);
-  group(238, top + 5);
+  const { group, pop, path, line, seg } = brushes(c);
+  const { cloth, edge } = colours(ship);
+  const top = 17, x = bay.kind === 'ward' ? 226 : 264;
+  hawser(c, 'M' + (x - 42) + ' ' + top + 'Q312 ' + (top + 13) + ' 404 ' + top, 5);
+  for (const end of [x - 42, 404]) pin(c, end, top, 7);
+  for (const [i, X] of [307, 337, 367].entries())
+    if (bay.kind !== 'ward' || i === 2) path('M' + X + ' ' + (top + 6) + 'l28 1 -14 25Z', i % 2 ? cloth : edge, i % 2 ? edge : black, 4);
+  group(x, top + 5);
   const sway = 3 * Math.sin(t * 1.9);
   path('M-36 0H36L' + (37 + sway) + ' 64L' + sway + ' 50 ' + (-37 + sway) + ' 64Z', cloth, black, 6);
   line('M-31 4L' + (-32 + sway) + ' 55M31 4L' + (32 + sway) + ' 55', edge, 5);
   seg(-36, 1, 36, 1, gold, 5);
-  if (theirs) {
-    // The fin, cut like the one on their mainsail.
-    fill('M-22 38Q-1 34 5 9Q22 22 12 35L24 38Z', edge);
-    line('M-23 43Q-12 38 -2 43T22 42', paper, 3);
-  } else {
-    line('M0 14V41M-10 19H10M-17 30Q-14 42 0 43Q14 42 17 30', paper, 5);
-    brushes(c).dot(0, 11, 5, paper);
-    brushes(c).dot(0, 11, 2, teal);
-  }
+  emblem(c, ship);
   pop();
 }
 

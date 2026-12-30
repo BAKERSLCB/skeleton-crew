@@ -53,13 +53,18 @@ function board(c: Ctx, plate: string, n: number) {
   numeral(c, plate, mark);
 }
 
-function pennant(c: Ctx, plate: string, n: number, x: number, height: number) {
-  const { group, pop, path, seg, dot } = brushes(c);
-  const { board: fill, mark, trim } = accent(n);
+export function flagpole(c: Ctx, x: number, height: number) {
+  const { seg, dot } = brushes(c);
   seg(x, 193, x, height - 8, black, 11);
   seg(x, 193, x, height - 8, wood, 5);
   dot(x, height - 11, 8, black);
   dot(x, height - 11, 5, gold);
+}
+
+function pennant(c: Ctx, plate: string, n: number, x: number, height: number) {
+  const { group, pop, path, seg } = brushes(c);
+  const { board: fill, mark, trim } = accent(n);
+  flagpole(c, x, height);
   group(x, height);
   const ends = ['L62 21 6 42Z', 'H70L56 21 70 42H6Z', 'H66V42H6Z'];
   path('M6 0' + ends[(n - 1) % 3], fill, black, 6);
@@ -229,11 +234,15 @@ export function drawLandmark(c: Ctx, ship: Vessel, bay: Bay) {
   pop();
 }
 
+/** Bay-local x of the plate. Clear of the lamp, and above every head. */
+export const plateAt = (kind: Kind) => kind === 'armoury' || kind === 'oars' ? 172 : 134;
+/** Bay-local x of a flagpole on the open deck, clear of the machine and the ladder. */
+export const poleAt = (kind: Kind) => kind === 'deckgun' ? 190 : 118;
+
 function drawPlate(c: Ctx, bay: Bay, plate: string, ordinal: number) {
   const { group, pop, seg } = brushes(c);
   if (bay.row) {
-    // Clear of the lamp, and above every head.
-    const x = bay.kind === 'armoury' || bay.kind === 'oars' ? 172 : 134;
+    const x = plateAt(bay.kind);
     for (const d of [-18, 18]) {
       seg(x + d, -3, x + d, 6, black, 7);
       pin(c, x + d, -7, 4);
@@ -241,10 +250,10 @@ function drawPlate(c: Ctx, bay: Bay, plate: string, ordinal: number) {
     group(x, 17);
     board(c, plate, ordinal);
     pop();
-  } else pennant(c, plate, ordinal, bay.kind === 'rigging' ? 118 : 190, 0);
+  } else pennant(c, plate, ordinal, poleAt(bay.kind), 0);
 }
 
-/** Bay-local. Puts the board back over a shadow or a repair to the wall. */
+/** Bay-local. Puts the board back over a shadow, a hole or a loose rope. */
 export function rehang(c: Ctx, ship: Vessel, bay: Bay) {
   const { ordinal, plate } = landmark(ship, bay);
   if (plate && bay.row) drawPlate(c, bay, plate, ordinal);

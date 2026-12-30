@@ -106,7 +106,10 @@ function beams(c: Ctx, ship: Vessel) {
   }
 }
 
-function deckFittings(c: Ctx, bay: Bay, ship: Vessel) {
+/** The upper stay of the bell frame. It can part, so a live room draws its own. */
+export const stay = (ship: Vessel) => ship.id === 'frigate' ? 'M233 51Q361 62 445 12' : 'M233 51Q85 59 -15 16';
+
+function deckFittings(c: Ctx, bay: Bay, ship: Vessel, live: boolean) {
   const { path, seg, dot, line } = brushes(c);
   switch (bay.kind) {
     case 'helm':
@@ -120,13 +123,8 @@ function deckFittings(c: Ctx, bay: Bay, ship: Vessel) {
       break;
     case 'rigging':
       // Lash the bell frame to the lower end of the mainmast.
-      if (ship.id === 'frigate') {
-        hawser(c, 'M233 51Q361 62 445 12', 6);
-        hawser(c, 'M313 160Q401 121 445 12', 6);
-      } else {
-        hawser(c, 'M233 51Q85 59 -15 16', 6);
-        hawser(c, 'M233 160Q63 102 -15 16', 6);
-      }
+      if (!live) hawser(c, stay(ship), 6);
+      hawser(c, ship.id === 'frigate' ? 'M313 160Q401 121 445 12' : 'M233 160Q63 102 -15 16', 6);
       for (const x of [233, 313]) {
         seg(x, 190, x, 56, black, 25);
         seg(x, 190, x, 56, wood, 14);
@@ -285,7 +283,7 @@ export function drawBays(c: Ctx, ship: Vessel, { live = false, landmarks = false
     if (bay.row) {
       lining(c, bay);
       furnish(c, bay, ship, live);
-    } else deckFittings(c, bay, ship);
+    } else deckFittings(c, bay, ship, live);
     pop();
   }
   beams(c, ship);

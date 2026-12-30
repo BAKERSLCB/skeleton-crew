@@ -14,12 +14,12 @@ for (const bay of ship.rooms) drawFront(c, ship, bay, state(bay), time, quiet);
 ```
 
 - All of them use ship coordinates, the same as `drawTools`. Mirror the context for the enemy hull.
-- `live: true` leaves out the guns, lamps, loose crate and sick bay sign, because `drawBehind` paints those. Do not call `drawTools` as well.
+- `live: true` leaves out the guns, lamps, loose crate, sick bay sign and the upper stay of the bell frame, because `drawBehind` paints those. Do not call `drawTools` as well.
 - Skip bays that are off screen. Each call draws one bay.
-- Pass the same `landmarks` value everywhere, so a number plate stays up when its room is damaged.
+- Pass the same `landmarks` value everywhere, so a number plate stays up when its room is damaged, burning, leaking or captured. Only deep water covers it.
 - `quiet` is reduced motion. Machinery holds one pose, a loading gun stays inboard until it is ready, and every fault stays visible.
 
-`state(bay)` comes from `bayState({ ... })` in [bay-state.ts](../src/explore/bay-state.ts). Leave out anything that is normal. The drawing never changes it.
+`state(bay)` comes from `bayState({ ... })` in [bay-state.ts](../src/explore/bay-state.ts). Leave out anything that is normal, or pass `undefined`. The drawing never changes it.
 
 | Field | Range | Default | What the player sees |
 | --- | --- | --- | --- |
@@ -27,11 +27,11 @@ for (const bay of ship.rooms) drawFront(c, ship, bay, state(bay), time, quiet);
 | `fire` | 0 to 1 | 0 | One flame, then more and taller ones, with black smoke along the ceiling |
 | `water` | 0 to 1 | 0 | A see-through sheet from the floor up to the ceiling. The pump sight glass agrees with it. The open deck drains. |
 | `breach` | 0 to 1 | 0 | A splintered hole. On the lowest deck a jet pours through it, or boils at the surface once the hole is under water. Higher up it shows the night. |
-| `captured` | yes or no | no | The captor’s flag and bunting. A black fin on your ship, your anchor on theirs. The machinery stops. |
+| `captured` | yes or no | no | The captor’s flag, on the ceiling beam with bunting below deck, or on a pole on the open deck. A black fin on your ship, your anchor on theirs. The machinery stops. |
 | `staffed` | yes or no | no | The wheel, bell, harpoon, winch, rammer, oars and Ward sparks move |
 | `powered` | yes or no | yes | Pumps stroke and lines pull. Without it the beam lies level, the dial goes dark and the tackle hangs slack. |
 | `charge` | 0 to 1 | 1 | Guns only. Rammed below 0.62, run out from there to 0.95, then a lit match beside the breech |
-| `recoil` | seconds, or `null` | `null` | Guns only. Set it to 0 on the shot. The gun jumps back until its ropes stop it, then stays inboard. Drop `charge` to 0 on the same frame. |
+| `recoil` | seconds, or `null` | `null` | Guns only. Set it to 0 on the shot. The gun jumps back until its ropes stop it, then stays inboard. Drop `charge` to 0 on the same frame. The rammer comes out 0.87 s later. |
 | `ward` | 0 to 1 | 1 | Ward rooms only. The light climbs the crystal. At 0 it splits and glass lies on the floor. |
 | `healing` | yes or no | no | The cross glows, only in the bay that can heal |
 | `mending` | yes or no | no | A fresh board and a swinging mallet beside the worker |
@@ -43,7 +43,7 @@ for (const bay of ship.rooms) drawFront(c, ship, bay, state(bay), time, quiet);
 | Room | Worn | Broken | Wrecked |
 | --- | --- | --- | --- |
 | Helm | One spoke gone | Two gone, wheel off centre | Half the wheel on the deck |
-| Rigging | Split post | Bell hanging crooked, stay parted | Bell on the deck |
+| Rigging | Split post | Bell hanging crooked, upper stay parted | Bell on the deck |
 | Harpoon | Split mount, frayed string | Mount tipped, line parted | Bolt gone, bow pointing down |
 | Deck gun | Cracked barrel | Barrel drooping | Muzzle on the deck, wheel off |
 | Cannons | Cracked carriage | Wheel off, shot rolling loose | Gun on its nose, hole by the port |
@@ -105,13 +105,14 @@ npm run dev -- --port 4953
 CAPTURES=work/fleet-rooms node scripts/fleet-rooms.mjs http://127.0.0.1:4953/skeleton-crew/horizon.html
 ```
 
-Set `PLAYWRIGHT_CORE` to a Playwright entry module if it is not installed here. The script paints everything twice at a fixed time and fails if a pixel differs.
+Set `PLAYWRIGHT_CORE` to a Playwright entry module if it is not installed here. The script paints everything twice at a fixed time and fails if a pixel differs. It also fails if damage, fire, a leak or capture changes any number plate.
 
 | Sheet | Shows |
 | --- | --- |
 | `rooms-a`, `rooms-b` | All 16 rooms intact, occupied, at three damage steps, burning, flooded and captured |
 | `repeats-crownfall` | Every repeated room on Crownfall side by side |
-| `machines` | Gun cycle, Ward levels, pumps, slack lines, the sick bay on each ship, and the Black Fin |
+| `repeats-damaged`, `repeats-trouble` | The same rooms broken, wrecked, leaking and captured |
+| `machines` | Gun cycle, Ward levels, pumps, leaks, slack lines, the sick bay on each ship, and the Black Fin |
 | `crownfall-ship-*`, `crownfall-deck-*` | A busy fight with labels off at 844 × 390 and 667 × 320 |
 
 Ask a player to name each room and say what is wrong with it from the last four. Nobody has done that yet.

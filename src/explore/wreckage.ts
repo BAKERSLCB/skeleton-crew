@@ -258,6 +258,12 @@ export function wreck(c: Ctx, ship: Vessel, bay: Bay, step: Step, { landmarks }:
     lining(c, bay);
     c.restore();
   };
+  // The bucket, bell and horseshoe hang on the wall, not on the shot rack.
+  const hung = bay.kind === 'cannons';
+  const keep = () => {
+    c.translate(-bay.col * W, (1 - bay.row) * H);
+    drawLandmark(c, ship, bay);
+  };
   const shift: Fix = (region, [dx, dy, turn], [px, py], under, part) => {
     const shape = new Path2D(region);
     c.save();
@@ -277,13 +283,13 @@ export function wreck(c: Ctx, ship: Vessel, bay: Bay, step: Step, { landmarks }:
       c.clip(shape);
       furnish(c, bay, ship, true);
     }
-    if (landmarks && !part) {
-      c.translate(-bay.col * W, (1 - bay.row) * H);
-      drawLandmark(c, ship, bay);
+    if (landmarks && !part && !hung) {
+      keep();
     }
     pop();
   };
   sites[bay.kind]?.({ c, step, shift, bare });
+  if (landmarks && hung && step > 1) { group(); keep(); pop(); }
 }
 
 // Smoke stains and lost lamplight. Drawn over the fittings and under the crew.

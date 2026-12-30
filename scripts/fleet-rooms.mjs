@@ -15,7 +15,7 @@ async function sheets() {
   const { drawHull } = await import('./src/explore/hull.ts');
   const { drawBehind, drawFront } = await import('./src/explore/bay-live.ts');
   const { bayState } = await import('./src/explore/bay-state.ts');
-  const { landmark } = await import('./src/explore/landmarks.ts');
+  const { landmark, plateAt } = await import('./src/explore/landmarks.ts');
   const { fleet, opponent } = await import('./src/horizon/fleet.ts');
   const { hand } = await import('./src/decks/props.ts');
   const { W, H, labels } = await import('./src/explore/ships.ts');
@@ -57,25 +57,31 @@ async function sheets() {
     c.fillStyle = color; c.font = '650 ' + size + 'px system-ui'; c.textBaseline = 'middle'; c.fillText(s, x, y);
   };
   function grid(name, columns, rows, scale = .6) {
-    const cw = Math.round(W * scale) + 8, ch = Math.round((H + 14) * scale) + 8, left = 104, top = 26;
-    const c = context(left + cw * columns.length, top + ch * rows.length);
+    const cw = Math.round(W * scale) + 8, left = 104;
+    // Leave room above the open deck for flags.
+    const lift = row => row.cells.some(cell => cell && !cell.bay.row) ? 88 : 12;
+    const height = row => Math.round((H + lift(row) + 2) * scale) + 8;
+    const c = context(left + cw * columns.length, rows.reduce((sum, row) => sum + height(row), 26));
+    let top = 26;
     c.fillStyle = '#061628'; c.fillRect(0, 0, c.canvas.width, c.canvas.height);
     columns.forEach((s, i) => text(c, s, left + i * cw + 6, 14));
-    rows.forEach((row, j) => {
-      text(c, row.name, 8, top + (j + .5) * ch, '#9ae3cd', 14);
+    rows.forEach(row => {
+      const ch = height(row);
+      text(c, row.name, 8, top + ch / 2, '#9ae3cd', 14);
       row.cells.forEach((cell, i) => {
         if (!cell) return;
         const { ship, bay, state, ...more } = cell;
         c.save();
-        c.translate(left + i * cw, top + j * ch);
+        c.translate(left + i * cw, top);
         c.beginPath(); c.rect(0, 0, cw - 8, ch - 8); c.clip();
         c.fillStyle = '#16405a'; c.fillRect(0, 0, cw, ch);
         c.scale(scale, scale);
         if (ship.enemy) { c.translate(W, 0); c.scale(-1, 1); }
-        c.translate(-bay.col * W, (1 - bay.row) * H + 12);
+        c.translate(-bay.col * W, (1 - bay.row) * H + lift(row));
         scene(c, ship, [bay], () => state, more);
         c.restore();
       });
+      top += ch;
     });
     out[name] = c.canvas.toDataURL();
   }
@@ -97,16 +103,43 @@ async function sheets() {
   for (const kind of repeated) crownfall.rooms.filter(b => b.kind === kind).forEach((b, i) => {
     if (landmark(crownfall, b).ordinal !== i + 1) throw Error('Landmarks out of order');
   });
+  // The same rooms in trouble. Every number and keepsake has to survive it.
+  const trials = { Broken: { health: 35 }, Wrecked: { health: 10 }, Leaking: { breach: 1 }, Captured: { captured: true } };
+  for (const [name, pair] of [['repeats-damaged', ['Broken', 'Wrecked']], ['repeats-trouble', ['Leaking', 'Captured']]])
+    grid(name, pair.flatMap(p => ['I', 'II', 'III'].map(n => p + ' ' + n)), repeated.map(kind => ({ name: labels[kind],
+      cells: pair.flatMap(p => [0, 1, 2].map(n => {
+        const bay = crownfall.rooms.filter(b => b.kind === kind)[n];
+        return bay && { ship: crownfall, bay, state: trials[p] };
+      })) })));
+  const face = (ship, bay, state) => {
+    const c = context(W, H);
+    c.translate(-bay.col * W, (1 - bay.row) * H);
+    scene(c, ship, [bay], () => state);
+    return c.getImageData(plateAt(bay.kind) - 18, 3, 36, 28).data;
+  };
+  // Damaged rooms are painted on a coarser canvas, so soft edges may shift a little.
+  const spoilt = (a, b) => {
+    let n = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.max(...[0, 1, 2].map(k => Math.abs(a[i + k] - b[i + k]))) > 100) n++;
+    return n / (a.length / 4);
+  };
+  for (const ship of [...fleet, opponent(crownfall)]) for (const bay of ship.rooms) {
+    if (!bay.row || !landmark(ship, bay).plate) continue;
+    const clean = face(ship, bay, {});
+    for (const [name, state] of Object.entries({ ...trials, Burning: { fire: 1 }, Everything: { health: 10, breach: 1, fire: 1, captured: true } }))
+      if (spoilt(face(ship, bay, state), clean) > .02) throw Error(ship.name + ' ' + bay.kind + ' ' + bay.id + ' lost its plate: ' + name);
+  }
 
   const of = (ship, kind, n = 0) => ({ ship, bay: ship.rooms.filter(b => b.kind === kind)[n] });
   const foe = opponent(crownfall), brig = opponent(tempest);
   const row = (name, room, list) => ({ name, cells: list.map(state => ({ ...room, state })) });
-  const guns = [{ charge: 0, recoil: .06 }, { charge: 0, recoil: .3 }, { charge: .3 }, { charge: .8 }, { charge: 1 }, { charge: .3, powered: false }];
+  const guns = [{ charge: 0, recoil: .03 }, { charge: 0, recoil: .3 }, { charge: .3 }, { charge: .8 }, { charge: 1 }, { charge: .3, powered: false }];
   grid('machines', ['1', '2', '3', '4', '5', '6'], [
     row('Gun', of(tempest, 'cannons'), guns.map(s => ({ ...s, staffed: true }))),
     row('Deck gun', of(tempest, 'deckgun'), guns.map(s => ({ ...s, staffed: true }))),
     row('Ward', of(tempest, 'ward'), [1, .6, .3, .08, 0, 0].map((ward, i) => ({ ward, staffed: i !== 5, health: i === 5 ? 30 : 100 }))),
     row('Pumps', of(tempest, 'pumps'), [{}, { water: .15 }, { water: .4 }, { powered: false }, { water: .4, powered: false }, { water: .8, health: 40 }]),
+    row('Leaks', of(crownfall, 'pumps'), [{ breach: .1 }, { breach: .4 }, { breach: 1 }, { breach: 1, water: .2 }, { breach: 1, water: .5 }, { breach: 1, health: 10 }]),
     row('Sails', of(tempest, 'sails'), [{ staffed: true }, { powered: false }, { health: 60, mending: true, staffed: true }, { health: 30, mending: true, staffed: true }, { captured: true }, { health: 10 }]),
     { name: 'Sick bay', cells: [
       { ...of(kestrel, 'quarters'), state: { healing: true } }, { ...of(wayward, 'quarters'), state: {} },

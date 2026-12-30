@@ -5,10 +5,10 @@ import { fixture, hawser, lamp, pin, wheel } from '../decks/props';
 import { drill, fittings } from '../decks/interior-state';
 import { rigging, wardLight } from '../decks/gun-deck';
 import { cargoLash, infirmary, pumpStroke } from '../decks/hold';
-import { deckTools, lamps, type BayOptions } from './bays';
+import { deckTools, lamps, stay, type BayOptions } from './bays';
 import { glint, kettle, keys, stroke } from './chambers';
-import { damageStep, floodLine, gunKick, kickTime, output, ready, sickBay, type BayState, type Step } from './bay-state';
-import { breachBefore, breachBehind, captured, fireBefore, fireBehind, flood, mend } from './hazards';
+import { damageStep, floodLine, gunKick, kickTime, output, ramming, ready, sickBay, type BayState, type Step } from './bay-state';
+import { breachBefore, breachBehind, captured, fireBefore, fireBehind, flood, hoisted, mend } from './hazards';
 import { crack, gash, gloom, splinters, wreck } from './wreckage';
 import { rehang } from './landmarks';
 import { H, W, type Bay, type Kind, type Vessel } from './ships';
@@ -53,8 +53,19 @@ function helm(c: Ctx, step: Step, t: number) {
   pop();
 }
 
-function bell(c: Ctx, step: Step, t: number) {
+function bell(c: Ctx, ship: Vessel, step: Step, t: number) {
   const { group, pop, line } = brushes(c);
+  // The upper stay runs to the mainmast, behind the beam of the frame.
+  group();
+  without(c, 'M195 38H353V64H195Z');
+  if (step < 2) hawser(c, stay(ship), 6);
+  else for (const end of ship.id === 'frigate' ?
+    ['M346 52Q370 62 368 92L361 108M368 92L378 106', 'M445 12Q424 30 425 56L417 72M425 56L434 71'] :
+    ['M201 52Q178 62 180 92L170 106M180 92L187 108', 'M-15 16Q7 32 6 58L-3 73M6 58L14 74']) {
+    line(end, black, 10);
+    line(end, '#d69648', 5);
+  }
+  pop();
   if (step >= 1) crack(c, 233, 116, .95);
   if (step >= 2) crack(c, 313, 126, 1.1, .3);
   if (step < 2) deckTools(c, 'rigging', t);
@@ -64,11 +75,6 @@ function bell(c: Ctx, step: Step, t: number) {
     c.translate(-273, -61);
     deckTools(c, 'rigging', 0);
     pop();
-  }
-  if (step >= 2) {
-    // The stay has parted and hangs from the frame.
-    line('M233 51Q205 74 214 104L206 122M214 104L222 124', black, 10);
-    line('M233 51Q205 74 214 104L206 122M214 104L222 124', '#b67337', 5);
   }
   if (step === 3) { gash(c, 283, 50, .95); splinters(c, 332, .8); }
 }
@@ -107,7 +113,7 @@ function match(c: Ctx, x: number, y: number, t: number) {
 
 // The rammer drives the charge home while the gun is inboard.
 function rammer(c: Ctx, x: number, y: number, s: BayState, t: number) {
-  if (s.charge >= .62 || !output(s)) return;
+  if (!ramming(s)) return;
   const { seg, path } = brushes(c);
   const out = s.staffed ? 24 + 15 * Math.cos(t * 5) : 8;
   seg(x - 14, y, x + out, y, black, 11);
@@ -167,7 +173,7 @@ function deckGun(c: Ctx, s: BayState, step: Step, t: number, quiet: boolean) {
   if (step === 3) c.translate(0, 26);
   c.translate(-274 - kick, -110 + kick * .1);
   deckTools(c, 'deckgun', ready(s) && s.staffed ? t : 0);
-  if (s.charge < .62 && output(s)) {
+  if (ramming(s)) {
     group(407, 92, -.13);
     rammer(c, 0, 0, s, t);
     pop();
@@ -291,12 +297,12 @@ function wardStone(c: Ctx, s: BayState, step: Step, t: number) {
 }
 
 /** Layer 2. Everything that turns, slides, burns down or breaks by itself. */
-export const machinery: Layer = (c, _ship, bay, s, t, quiet) => {
+export const machinery: Layer = (c, ship, bay, s, t, quiet, options) => {
   const step = damageStep(s.health);
   const work = s.staffed && output(s) ? t : 0;
   switch (bay.kind) {
     case 'helm': helm(c, step, work); break;
-    case 'rigging': bell(c, step, work); break;
+    case 'rigging': bell(c, ship, step, work); break;
     case 'harpoon': bowGun(c, step, work); break;
     case 'deckgun': deckGun(c, s, step, t, quiet); break;
     case 'cannons': broadside(c, s, step, t, quiet); break;
@@ -304,7 +310,10 @@ export const machinery: Layer = (c, _ship, bay, s, t, quiet) => {
     case 'ward': wardStone(c, s, step, t); break;
     case 'pumps': pump(c, s, step, t, quiet); break;
     case 'oars': rowing(c, s, step, t); break;
-    case 'cargo': cargoLash(c, [0, .1, .42, .9][step]); break;
+    case 'cargo':
+      cargoLash(c, [0, .1, .42, .9][step]);
+      if (options?.landmarks) rehang(c, ship, bay);
+      break;
   }
 };
 
@@ -391,7 +400,8 @@ export const light: Layer = (c, ship, bay, s, t) => {
 export const hazards: Layer = (c, ship, bay, s, t, _quiet, options) => {
   breachBehind(c, ship, bay, s, t);
   fireBehind(c, bay, s, t);
-  if (s.fire > .01 && options?.landmarks) rehang(c, ship, bay);
+  if ((s.fire > .01 || s.breach > .01) && options?.landmarks) rehang(c, ship, bay);
+  if (s.captured && !bay.row) hoisted(c, ship, bay, t, !!options?.landmarks);
   if (s.mending) mend(c, benches[bay.kind] ?? 236, 128, t);
 };
 // Where the worker's hands are, beside the usual station.
@@ -402,7 +412,7 @@ export const foreground: Layer = (c, ship, bay, s, t) => {
   fireBefore(c, bay, s, t);
   flood(c, ship, bay, s, t);
   breachBefore(c, ship, bay, s, t);
-  if (s.captured) captured(c, ship, bay, t);
+  if (s.captured && bay.row) captured(c, ship, bay, t);
 };
 
 function pass(layers: Layer[]): (...args: Parameters<Layer>) => void {

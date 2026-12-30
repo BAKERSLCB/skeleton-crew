@@ -31,12 +31,15 @@ export const calm: Readonly<BayState> = {
 
 const share = (n: number) => Math.min(1, Math.max(0, n || 0));
 
+/** A field that is missing or undefined is normal. */
 export function bayState(partial: Partial<BayState> = {}): BayState {
-  const s = { ...calm, ...partial };
+  const value = <K extends keyof BayState>(key: K) => (partial[key] ?? calm[key]) as BayState[K];
+  const recoil = value('recoil');
   return {
-    ...s, health: 100 * share(s.health / 100), fire: share(s.fire), water: share(s.water),
-    breach: share(s.breach), charge: share(s.charge), ward: share(s.ward),
-    recoil: s.recoil === null || !(s.recoil >= 0) ? null : s.recoil,
+    health: 100 * share(value('health') / 100), fire: share(value('fire')), water: share(value('water')),
+    breach: share(value('breach')), captured: value('captured'), staffed: value('staffed'), powered: value('powered'),
+    charge: share(value('charge')), recoil: recoil === null || !(recoil >= 0) ? null : recoil,
+    ward: share(value('ward')), healing: value('healing'), mending: value('mending'),
   };
 }
 
@@ -55,16 +58,18 @@ export function output(s: BayState) {
 
 // The breech ropes catch the gun inboard. It stays there while the hands load
 // and runs out again over the last part of the charge.
-const INBOARD = recoil(FIRE + 1);
+const INBOARD = recoil(FIRE + 1), SETTLED = .87;
 export function gunKick(s: BayState, quiet = false) {
   if (quiet) return s.charge < .95 ? INBOARD : 0;
-  if (s.recoil !== null && s.recoil < .87) return recoil(FIRE + s.recoil);
+  if (s.recoil !== null && s.recoil < SETTLED) return recoil(FIRE + s.recoil);
   return INBOARD * (1 - ease(.62, .95, s.charge));
 }
 /** The moment in the drill whose recoil matches this kick, so both share one gun drawing. */
 export function kickTime(kick: number) {
   return kick <= 0 ? 0 : FIRE + .175 * (1 - Math.cbrt(1 - Math.min(1, kick / 68)));
 }
+/** The rammer waits until the gun has stopped moving. */
+export const ramming = (s: BayState) => s.charge < .62 && output(s) > 0 && (s.recoil === null || s.recoil >= SETTLED);
 export const ready = (s: BayState) => s.charge >= .95 && output(s) > 0;
 
 const sickroom = (ship: Vessel) => ship.rooms.some(b => b.kind === 'infirmary') ? 'infirmary' : 'quarters';
