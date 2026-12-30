@@ -26,6 +26,7 @@ const LANES = [158, 236, 312, 388, 118, 274, 350, 196, 420];
 const SLIDE = 420;
 /** Boarders come over the bow and land just inside it. */
 const LANDING = 370;
+const TENDED: ReadonlySet<string> = new Set(['ward', 'pumps', 'sails']);
 
 /** Keeps one standing place per person, so nobody shuffles when somebody else arrives. */
 export class Places {
@@ -113,7 +114,7 @@ export class Cast {
   }
   update(c: Combat, dt: number): Pose[] {
     this.places.update(c, dt);
-    return this.poses = [...c.player.crew, ...c.enemy.crew].map(p => ({ ...this.pose(c, p), hurt: this.hurt(c, p) }));
+    return this.poses = [...c.player.crew, ...c.enemy.crew].map(p => ({ ...this.pose(c, p), hurt: c.result ? undefined : this.hurt(c, p) }));
   }
   private pose(c: Combat, p: Pirate): Pose {
     const ship = p.shipId, plan = planOf(c[ship]), t = p.transit;
@@ -134,8 +135,10 @@ export class Cast {
         this.places.arrive(ship, p, last.next === p.room ? last.nextX : fell); this.strides.delete(p.id);
       }
       const { x: spot, sliding, tool } = this.places.spot(ship, p), task = taskOf(c, p);
+      // The ward, the pumps and the winch run on power, but whoever stands at one keeps a hand on it.
+      const tends = tool && p.faction === ship && TENDED.has(plan.spaces[p.room].kind);
       const facing = tool && p.faction === ship ? station(plan.vessel!.rooms[p.room])[1] : spot > W / 2 ? -1 : 1;
-      const action: Action = p.health <= 0 ? 'down' : engaged(c, p) ? 'fight' : sliding ? 'walk' : task && task !== 'idle' && task !== 'heal' ? 'work' : 'idle';
+      const action: Action = p.health <= 0 ? 'down' : engaged(c, p) ? 'fight' : sliding ? 'walk' : task && task !== 'heal' && (task !== 'idle' || tends) ? 'work' : 'idle';
       return { ...base, ...at(p.room, spot), facing: sliding || facing, action, task };
     }
     const { room, route, step, backtrack } = tripOf(c[ship].rooms, p, plan), next = (backtrack ?? route)[0] ?? p.destination;

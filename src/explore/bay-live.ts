@@ -405,7 +405,7 @@ export const hazards: Layer = (c, ship, bay, s, t, _quiet, options) => {
   fireBehind(c, bay, s, t);
   if ((s.fire > .01 || s.breach > .01) && options?.landmarks) rehang(c, ship, bay);
   if (s.captured && !bay.row) hoisted(c, ship, bay, t, !!options?.landmarks);
-  if (s.mending) mend(c, benches[bay.kind] ?? 236, 128, t);
+  if (s.mending) mend(c, benches[bay.kind] ?? 236, 128, t, !options?.hands);
 };
 // Where the worker's hands are, beside the usual station.
 const benches: Partial<Record<Kind, number>> = { sails: 292, ward: 228, pumps: 222, quarters: 262, cargo: 246 };

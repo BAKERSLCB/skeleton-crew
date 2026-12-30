@@ -22,6 +22,10 @@ The camera only moves when asked, or to follow somebody you told it to. A threat
 
 Fire, water, holes, broken machinery and captured colours are drawn in the room itself. Repeated rooms carry a number. [Fleet rooms](FLEET-ROOMS.md) lists every state. Only a room with a healing cross can heal.
 
+## What the ships show
+
+Torn and lost canvas follows the health of the rigging that works it. A struck pirate shows a star for a moment. When a battle ends the beaten ship goes down behind the waves; with reduced motion she is gone at once.
+
 ## Save
 
 Pausing, or leaving the page, saves this one battle under its own key. The voyage and the earlier playtests keep theirs. Opening the page again returns to it paused. An address with `?ship=frigate` starts there, but asks first if a battle is in progress. If the battle is open in two tabs, the one that played on last is kept and the other says it no longer saves. Only looking changes nothing. **Choose your ship** and **Restart fight** begin a new one.
@@ -43,5 +47,5 @@ Leave out `--engines` to run WebKit as well. `CAPTURES` names a folder for pictu
 
 ## Not here yet
 
-- Sails and deck mounts keep one look. Shooting the sails away comes with #74 and fitting out the deck with #75.
+- Aiming at sails on purpose, chain shot and fitting out the deck come with #74 and #75.
 - Real phone speed, touch and safe areas have not been measured. See #65.
