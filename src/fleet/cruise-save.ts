@@ -4,30 +4,32 @@
  * A save is untrusted text. What the seed decides is not stored but worked out again, and the rest has to add up:
  * everybody aboard must be a starter or somebody who joined at an offer that was really made, everybody who joined
  * must be aboard or lost, every fitting must have been bought or won, and everything bought must have been affordable on
- * the leg it was bought. So a save cannot hold a copy of anyone, or anything nobody paid for.
+ * the leg it was bought. So a save cannot hold a copy of anyone, or anything nobody paid for. Somebody held has a story
+ * that starts where they were bought or taken and goes on through every leg they sailed (#78).
  */
+import { isHeld, readStory, stateOf, type Deed } from '../captives';
 import { legalPower, SYSTEMS, type Pirate, type Trait } from '../combat';
-import { CAPTAIN, MEMORY_KINDS, memoryLimit, type CrewRecord, type MemoryKind } from '../crew-memory';
+import { CAPTAIN, FLEET_MEMORY_KINDS, memoryLimit, type CrewRecord, type MemoryKind } from '../crew-memory';
 import { FLEET_HULL, makeFleetShip } from '../fleet-battle';
 import { MARK_SHAPES, pirateMark, type MarkShape } from '../identity';
 import { hasSystem, HULL_PLANS, isHullId, type HullId } from '../plans';
-import { BERTHS, LOG_LIMIT, PRICES, sailor, SETTLEMENTS, START_GOLD, STARTERS, type Cruise, type Ending, type Lost, type Phase, type Settlement } from './cruise';
+import { BERTHS, LOG_LIMIT, PRICES, sailor, SETTLEMENTS, START_GOLD, STARTERS, type Ashore, type Cruise, type Ending, type Lost, type Phase, type Settlement, type Survivor } from './cruise';
 import { SPOILS } from './cruise-battle';
-import { battleId, battleSeed, harbourAt, LEGS, type Stranger } from './cruise-chart';
+import { battleId, battleSeed, dealerAt, FEE, harbourAt, herHand, LEGS, rivalAt, type Stranger } from './cruise-chart';
 import { AMMUNITION, ITEMS, launchFittings, usable, type Item, type Loadout, type Spares } from './cruise-fittings';
 
 export const CRUISE_KEY = 'skeleton-crew.fleet-cruise';
-export const CRUISE_VERSION = 1;
+export const CRUISE_VERSION = 2;
 export const CRUISE_LIMIT = 120_000;
 
-interface SavedPerson { id: string; name: string; trait: Trait; health: number; morale: number; post: number }
+interface SavedPerson { id: string; name: string; trait: Trait; health: number; morale: number; post: number; story?: Deed[] }
 type Saved = Omit<Cruise, 'player' | 'memory'> & { version: number; ship: { hull: number; power: Record<string, number>; rooms: number[]; crew: SavedPerson[] }; memory: CrewRecord[] };
 
 export function snapshotCruise(cruise: Cruise): string {
   const { player, memory, ...rest } = cruise;
   return JSON.stringify({
     version: CRUISE_VERSION, ...rest, memory: memory.crew,
-    ship: { hull: player.hull, power: player.power, rooms: player.rooms.map(r => r.health), crew: player.crew.map(({ id, name, trait, health, morale, post }) => ({ id, name, trait, health, morale, post: post! })) },
+    ship: { hull: player.hull, power: player.power, rooms: player.rooms.map(r => r.health), crew: player.crew.map(({ id, name, trait, health, morale, post, captivity }) => ({ id, name, trait, health, morale, post: post!, ...(captivity ? { story: captivity.story } : {}) })) },
   } satisfies Saved);
 }
 
@@ -50,12 +52,14 @@ const distinct = (v: unknown[], why: string) => need(new Set(v).size === v.lengt
 
 /** The most lots of timber one yard can sell: from one point of hull to a whole one. */
 const LOTS = Math.ceil((FLEET_HULL - 1) / PRICES.lot);
+/** Somebody who came aboard after the start, on which leg, and how if it was not their own idea. */
+interface Came { person: Stranger; leg: number; start?: 'bought' | 'taken' }
 /**
- * Checks how everything so far was settled against what the seed really put there. Returns who joined, what was bought and
+ * Checks how everything so far was settled against what the seed really put there. Returns who came aboard and how, what was bought and
  * the most gold each harbour can have left behind it. What a repair cost is not kept, so it counts for the least it can.
  */
-function readOffers(raw: Raw, seed: number, leg: number, hull: HullId) {
-  const settled: Record<string, Settlement> = {}, joined = new Map<string, { person: Stranger; leg: number }>(), bought: Record<Item | 'chain', number[]> = { deckgun: [], harpoon: [], oars: [], chain: [] };
+function readOffers(raw: Raw, seed: number, leg: number, hull: HullId, beaten: (leg: number) => boolean) {
+  const settled: Record<string, Settlement> = {}, came = new Map<string, Came>(), bought: Record<Item | 'chain', number[]> = { deckgun: [], harpoon: [], oars: [], chain: [] };
   const change = Array<number>(LEGS + 1).fill(0), lots = Array<number>(LEGS + 1).fill(0), why = 'bad settlement', rooms = HULL_PLANS[hull].rooms;
   for (const [id, how] of Object.entries(raw)) {
     // One spelling for each offer, or a leading zero would settle it twice.
@@ -65,8 +69,19 @@ function readOffers(raw: Raw, seed: number, leg: number, hull: HullId) {
     settled[id] = one(how, SETTLEMENTS, why);
     if (m) {
       need(how === 'joined' || how === 'declined' || (how === 'salvage' && m.stop === 'wreck'), why);
-      if (how === 'joined') { joined.set(m.person.id, { person: m.person, leg: at }); change[at] -= m.fee; }
+      if (how === 'joined') { came.set(m.person.id, { person: m.person, leg: at }); change[at] -= m.fee; }
       if (how === 'salvage') change[at] += m.salvage;
+    } else if (what === 'dealer') {
+      const d = dealerAt(seed, at).find(d => d.id === id);
+      need(d && (how === 'freed' || how === 'held' || how === 'declined'), why);
+      if (how !== 'declined') change[at] -= d.price;
+      if (how === 'held') came.set(d.person.id, { person: d.person, leg: at, start: 'bought' });
+    } else if (what === 'fin') {
+      // Off the ship beaten on the leg before, if she was.
+      need(which !== undefined && beaten(at - 1) && Number(which) < rivalAt(seed, at - 1, hull).crew && (how === 'freed' || how === 'held' || how === 'joined'), why);
+      const person = { ...herHand(seed, at - 1, Number(which)), health: 100 };
+      if (how === 'joined') { came.set(person.id, { person, leg: at }); change[at] -= FEE.hand; }
+      if (how === 'held') came.set(person.id, { person, leg: at, start: 'taken' });
     } else if (what === 'cove') need(which === undefined && how === 'rested' && stops.includes('cove'), why);
     else {
       need(how === 'bought' && stops.includes('yard'), why);
@@ -86,7 +101,7 @@ function readOffers(raw: Raw, seed: number, leg: number, hull: HullId) {
     for (let lot = 1; lot <= n; lot++) need(Object.hasOwn(settled, `${at}:hull:${lot}`), why);
     if (n) change[at] -= (n - 1) * Math.ceil(PRICES.lot / PRICES.hullPerGold) + 1;
   });
-  return { settled, joined, bought, change };
+  return { settled, came, bought, change };
 }
 /** Every battle up to now has its result, and none after. */
 function readBattles(raw: Raw, cruise: { seed: number; start: number }, leg: number, phase: Phase, ending: Ending | null) {
@@ -118,12 +133,32 @@ function readMemory(v: unknown, crew: Pirate[], leg: number): CrewRecord[] {
     return { id: r.id as string, loyalty: r.loyalty, mark: r.mark as MarkShape, memories: list(r.memories, memoryLimit(true), why).map(v => {
       const m = shape(v, ['kind', 'arrival', 'with?'], why);
       if (m.with !== undefined) need(m.with === CAPTAIN || /^[\w:.-]{1,64}$/.test(text(m.with, 64, why)), why);
-      return { kind: one(m.kind, MEMORY_KINDS, why) as MemoryKind, arrival: int(m.arrival, 1, leg, why), ...(m.with === undefined ? {} : { with: m.with as string }) };
+      return { kind: one(m.kind, FLEET_MEMORY_KINDS, why) as MemoryKind, arrival: int(m.arrival, 1, leg, why), ...(m.with === undefined ? {} : { with: m.with as string }) };
     }) };
   });
   need(records.length === crew.length, why);
   distinct(records.map((r, i) => pirateMark(crew[i].name, r.mark).label), why);
   return records;
+}
+
+/**
+ * The story of somebody who came aboard as `came` says, up to `leg`. It is missing exactly when they came of their own
+ * accord. They were taken to sea on every leg from the one it starts on until they were free, and nothing befell them on any other.
+ */
+function readTale(v: unknown, came: Came | undefined, leg: number, phase: Phase): Deed[] | undefined {
+  const why = 'bad story';
+  if (!came?.start) { need(v === undefined, why); return undefined; }
+  const story = readStory(v, leg);
+  need(story && story[0].kind === came.start && story[0].leg === came.leg, why);
+  const sailed = story.flatMap(d => d.kind === 'sailed' ? [d.leg] : []), freed = story.find(d => d.kind === 'freed'), end = story.find(d => d.kind === 'joined' || d.kind === 'left'), last = came.leg + sailed.length - 1;
+  need(sailed.every((at, i) => at === came.leg + i), why);
+  // Free before she sailed, or free at sea and heard at the next harbour. Otherwise held to this day.
+  if (freed) need((freed.leg === last + 1 && freed.at === undefined) || freed.leg === last, why);
+  else need(last === (phase === 'harbour' ? leg - 1 : leg), why);
+  if (freed && end) need(end.leg === freed.leg || end.leg === freed.leg + 1, why);
+  need(story.every(d => ['bought', 'taken', 'freed', 'joined', 'left'].includes(d.kind) || sailed.includes(d.leg)), why);
+  need(story.every(d => d.at === undefined || sailed.includes(d.leg)), why);
+  return story;
 }
 
 export type CruiseLoad = { status: 'empty' } | { status: 'ok'; cruise: Cruise } | { status: 'invalid'; reason: string };
@@ -132,8 +167,9 @@ export function restoreCruise(raw: string | null): CruiseLoad {
   try {
     need(raw.length <= CRUISE_LIMIT, 'save too large');
     const parsed: unknown = JSON.parse(raw);
-    need(parsed && typeof parsed === 'object' && (parsed as Raw).version === CRUISE_VERSION, 'incompatible version');
-    const v = shape(parsed, ['version', 'seed', 'start', 'hull', 'leg', 'phase', 'ending', 'gold', 'ship', 'memory', 'loadout', 'spares', 'lost', 'settled', 'battle', 'log'], 'bad cruise');
+    need(parsed && typeof parsed === 'object' && [1, CRUISE_VERSION].includes((parsed as Raw).version as number), 'incompatible version');
+    // Version 1 is from before anybody could be held (#78). It is read by the same rules, with nobody waiting and nobody gone.
+    const v = shape((parsed as Raw).version === 1 ? { ...parsed, survivors: [], ashore: [] } : parsed, ['version', 'seed', 'start', 'hull', 'leg', 'phase', 'ending', 'gold', 'ship', 'memory', 'loadout', 'spares', 'lost', 'survivors', 'ashore', 'settled', 'battle', 'log'], 'bad cruise');
     const seed = int(v.seed, 0, 0xffffffff, 'bad seed'), start = int(v.start, 0, 0xffffffff, 'bad start'), leg = int(v.leg, 1, LEGS, 'bad leg'), { hull } = v;
     need(isHullId(hull), 'unknown hull');
     const phase = one(v.phase, ['harbour', 'sea', 'over'] as const, 'bad phase'), ending = one(v.ending, ['won', 'away', 'lost', null] as const, 'bad ending');
@@ -141,11 +177,11 @@ export function restoreCruise(raw: string | null): CruiseLoad {
 
     need(v.settled && typeof v.settled === 'object' && !Array.isArray(v.settled), 'bad settlements');
     const all = Object.entries(v.settled), battles = readBattles(v.settled as Raw, { seed, start }, leg, phase, ending), fight = (n: number) => battleId({ seed, start }, n);
-    const { settled, joined, bought, change } = readOffers(Object.fromEntries(all.filter(([id]) => !Object.hasOwn(battles, id))), seed, leg, hull);
+    const { settled, came, bought, change } = readOffers(Object.fromEntries(all.filter(([id]) => !Object.hasOwn(battles, id))), seed, leg, hull, n => battles[fight(n)] === 'won');
     const wins = SPOILS.flatMap((s, i) => battles[fight(i + 1)] === 'won' ? [{ ...s, leg: i + 1 }] : []);
 
     const s = shape(v.ship, ['hull', 'power', 'rooms', 'crew'], 'bad ship'), player = makeFleetShip(hull, STARTERS), plan = HULL_PLANS[hull];
-    const starters = player.crew;
+    const starters = player.crew, knownAs = (id: unknown) => starters.find(q => q.id === id) ?? came.get(id as string)?.person;
     player.hull = int(s.hull, 1, player.maxHull, 'bad hull');
     const power = shape(s.power, SYSTEMS, 'bad power');
     need(legalPower(power) && SYSTEMS.every(k => power[k] === 0 || hasSystem(player, k)), 'bad power');
@@ -154,21 +190,40 @@ export function restoreCruise(raw: string | null): CruiseLoad {
     need(rooms.length === plan.rooms, 'bad rooms');
     player.rooms = rooms.map(health => ({ health, fire: 0, water: 0, breach: 0 }));
     player.crew = list(s.crew, PEOPLE, 'bad crew').map((v): Pirate => {
-      const p = shape(v, ['id', 'name', 'trait', 'health', 'morale', 'post'], 'bad pirate'), known = starters.find(q => q.id === p.id) ?? joined.get(p.id as string)?.person;
+      const p = shape(v, ['id', 'name', 'trait', 'health', 'morale', 'post', 'story?'], 'bad pirate'), known = knownAs(p.id);
       need(known && known.name === p.name && known.trait === p.trait, 'a stranger aboard');
-      return sailor({ id: known.id, name: known.name, trait: known.trait, health: int(p.health, 1, 100, 'bad pirate'), morale: int(p.morale, 0, 100, 'bad pirate') }, int(p.post, 0, plan.spaces.length - 1, 'bad pirate'));
+      const story = readTale(p.story, came.get(known.id), leg, phase), state = story && stateOf(story);
+      // Whoever was set free at sea has said by now whether they stay.
+      need(!story || state === 'held' || state === 'joined', 'bad story');
+      return sailor({ ...(story ? { captivity: { state: state as 'held' | 'joined', story, strain: 0 } } : {}), id: known.id, name: known.name, trait: known.trait, health: int(p.health, 1, 100, 'bad pirate'), morale: int(p.morale, 0, 100, 'bad pirate') }, int(p.post, 0, plan.spaces.length - 1, 'bad pirate'));
     });
     need(player.crew.length <= BERTHS[hull], 'too many for the berths');
-    need(player.crew.length || ending === 'lost', 'nobody aboard');
+    need(player.crew.some(p => !isHeld(p)) || ending === 'lost', 'nobody aboard');
+    need(phase !== 'over' || ending === 'lost' || !player.crew.some(isHeld), 'bad story');
     const lost = list(v.lost, PEOPLE, 'bad losses').map((v): Lost => {
-      const l = shape(v, ['id', 'name', 'leg', 'how'], 'bad losses'), known = starters.find(q => q.id === l.id) ?? joined.get(l.id as string)?.person, at = int(l.leg, joined.get(l.id as string)?.leg ?? 1, leg, 'bad losses');
+      const l = shape(v, ['id', 'name', 'leg', 'how', 'story?'], 'bad losses'), known = knownAs(l.id), at = int(l.leg, came.get(l.id as string)?.leg ?? 1, leg, 'bad losses');
       const how = one(l.how, ['dead', 'left behind'] as const, 'bad losses'), result = battles[fight(at)];
       need(known && known.name === l.name && result && (how === 'dead' || result !== 'won'), 'bad losses');
-      return { id: known.id, name: known.name, leg: at, how };
+      const story = readTale(l.story, came.get(known.id), at, 'sea');
+      need(!story || stateOf(story) !== 'left', 'bad story');
+      return { id: known.id, name: known.name, leg: at, how, ...(story ? { story } : {}) };
     });
-    const everyone = [...player.crew, ...lost].map(p => p.id);
+    const ashore = list(v.ashore, PEOPLE, 'bad story').map((v): Ashore => {
+      const a = shape(v, ['id', 'name', 'story'], 'bad story'), known = knownAs(a.id);
+      const story = readTale(a.story, came.get(a.id as string), leg, phase);
+      need(known && known.name === a.name && story && stateOf(story) === 'left', 'bad story');
+      return { id: known.id, name: known.name, story };
+    });
+    // Everybody who came off her and is still waiting, each once and none of them settled yet.
+    const survivors = list(v.survivors, PEOPLE, 'bad survivors').map((v): Survivor => {
+      const w = shape(v, ['id', 'health', 'water'], 'bad survivors'), [, at, index] = /^fin-([1-9])-(0|[1-9]\d?)$/.exec(String(w.id)) ?? [];
+      need(phase === 'harbour' && Number(at) === leg - 1 && battles[fight(leg - 1)] === 'won' && Number(index) < rivalAt(seed, leg - 1, hull).crew && !Object.hasOwn(settled, `${leg}:fin:${index}`), 'bad survivors');
+      return { id: w.id as string, health: int(w.health, 1, 100, 'bad survivors'), water: one(w.water, [true, false], 'bad survivors') };
+    });
+    distinct(survivors.map(s => s.id), 'bad survivors');
+    const everyone = [...player.crew, ...lost, ...ashore].map(p => p.id);
     distinct(everyone, 'duplicate pirate');
-    need(everyone.length === starters.length + joined.size, 'somebody is missing');
+    need(everyone.length === starters.length + came.size, 'somebody is missing');
 
     const loadout = readLoadout(v.loadout, hull), blank = launchFittings(hull), raws = shape(v.spares, ITEMS, 'bad spares');
     const spares = Object.fromEntries(ITEMS.map(item => {
@@ -192,7 +247,7 @@ export function restoreCruise(raw: string | null): CruiseLoad {
     const battle = phase === 'sea' ? shape(v.battle, ['id', 'seed'], 'bad battle') : null;
     need(battle ? battle.id === fight(leg) && battle.seed === battleSeed(seed, leg) : v.battle === null, 'bad battle');
     return { status: 'ok', cruise: {
-      seed, start, hull, leg, phase, ending, gold, player, memory: { crew: readMemory(v.memory, player.crew, leg) }, loadout, spares, lost,
+      seed, start, hull, leg, phase, ending, gold, player, memory: { crew: readMemory(v.memory, player.crew, leg) }, loadout, spares, lost, survivors, ashore,
       settled: Object.fromEntries(all.map(([id]) => [id, (battles[id] ?? settled[id])])), battle: battle && { id: fight(leg), seed: battleSeed(seed, leg) },
       log: list(v.log, LOG_LIMIT, 'bad log').map(v => { const l = shape(v, ['leg', 'text', 'lasting?'], 'bad log'); return { leg: int(l.leg, 1, leg, 'bad log'), text: text(l.text, 400, 'bad log'), ...(l.lasting === undefined ? {} : { lasting: one(l.lasting, [true] as const, 'bad log') }) }; }),
     } };
@@ -200,5 +255,5 @@ export function restoreCruise(raw: string | null): CruiseLoad {
     return { status: 'invalid', reason: error instanceof Bad ? error.message : 'not valid JSON' };
   }
 }
-/** Every person a cruise could ever meet, and the starters. */
-const PEOPLE = STARTERS + LEGS * 4;
+/** More than a cruise could ever meet: the starters, four strangers a harbour, whoever a dealer holds and all of hers. */
+const PEOPLE = 80;

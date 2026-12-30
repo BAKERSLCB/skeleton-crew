@@ -6,10 +6,11 @@
  * Orders work paused or running and never touch the pause, the random sequence or the selection.
  */
 import { cancelBoard, conscious, engaged, moveCrewById, occupants, queueBoard, queueRetreat, stationary, type ShipId } from '../boarding';
+import { BARRED, CAPTIVE, freeAtSea, grievance, isBound, isGun, isHeld, paceOf, REFUGE, warningOf, watched, whyText } from '../captives';
 import { isStation, postOf, stationPriority, type Combat, type Pirate, type Ship } from '../combat';
 import { DUTY } from '../duty';
 import { sailThrust } from '../helm';
-import { arrivalSeconds } from '../movement';
+import { arrivalSeconds, AVOID } from '../movement';
 import { boardingProblem, heldAtRail, waiting } from '../parties';
 import { hasSystem, kindAt, planOf, spaceName, validLocation, type SpaceKind } from '../plans';
 import { labelOf, placeName } from './roster';
@@ -24,7 +25,9 @@ export type Order =
   /** `space` is on the enemy ship. */
   | { kind: 'board'; space: number }
   /** Come home. Someone who has not crossed yet calls off the boarding and stays aboard. */
-  | { kind: 'retreat' };
+  | { kind: 'retreat' }
+  /** Nobody holds them any more (#78). It costs nothing and cannot be taken back. */
+  | { kind: 'free' };
 /** `ok` means they do it, or were already on their way. Otherwise nothing about them changed. */
 export interface Outcome { id: string; name: string; ok: boolean; note: string }
 export interface Preview { people: Outcome[];
@@ -147,12 +150,48 @@ function retreat(c: Combat, p: Pirate): Told {
   return [true, `${who} ${fighting ? 'leaves the fight and ' : ''}comes home over the enemy rail${along(c, p)}${wheel}.`];
 }
 
+/**
+ * Why somebody who is not one of the crew will not or may not do this, or null (#78). Someone held may walk to any
+ * other place; what they do there, and for how long, is theirs to settle.
+ */
+function unwilling(c: Combat, p: Pirate, order: Order): string | null {
+  if (!isBound(p)) return null;
+  const who = labelOf(c, p), stays = `${who} ${goesOn(c, p)}`;
+  if (order.kind === 'free') return isHeld(p) ? null : `${who} is free already.`;
+  if (!isHeld(p)) return `${who} is free and waits for the next harbour. Orders are for the crew.`;
+  if (order.kind === 'board' || order.kind === 'retreat') return `${stays}: ${who} is held here, and only the crew board.`;
+  if (order.kind === 'move' && order.ship === 'enemy') return `${stays}: ${who} is held here, and only the crew board.`;
+  const space = order.kind === 'recall' ? postOf(p) : order.space, kind = kindAt(c.player, space), r = c.player.rooms[space], { refusing } = p.captivity!;
+  if (!kind || !r) return null;
+  if (BARRED[kind]) return `${stays}: ${BARRED[kind]}.`;
+  if (refusing && !REFUGE.has(kind)) return `${who} will not go to ${spaceName(c.player, space)}: ${whyText(refusing)}.`;
+  if (p.room !== space && grievance(p.captivity!.story) >= CAPTIVE.wary && (r.fire > AVOID.fire || r.water > AVOID.water)) return `${who} will not go to ${spaceName(c.player, space)}: ${whyText('danger')}.`;
+  return null;
+}
+function free(c: Combat, p: Pirate): Told {
+  const who = labelOf(c, p), result = freeAtSea(c, p.id);
+  return result.ok ? [true, `${who} is free and works no more. At the next harbour they go, or stay if they want to.`] : [false, `${result.reason}.`];
+}
+/** What sending somebody held to a place comes to: how much, how long, and who has to be there. */
+function captiveWarnings(c: Combat, after: Combat, going: Set<string>, order: Order): string[] {
+  if (order.kind !== 'move' && order.kind !== 'post' && order.kind !== 'recall') return [];
+  return after.player.crew.filter(p => going.has(p.id) && isHeld(p)).flatMap(p => {
+    const kind = kindAt(c.player, p.destination)!, who = labelOf(c, p), soon = warningOf(p);
+    if (REFUGE.has(kind)) return [];
+    return [...(isGun(kind) && !watched(c, p.destination) && !boundFor(after, p.destination).some(q => !isBound(q)) ? [`${who} is held and loads only while one of the crew is there`] : []),
+      soon ? `${who} is held and will not go on much longer: ${whyText(soon)}` : `${who} is held: ${Math.round(paceOf(p) * 100)}% of a free hand’s work at most, and may refuse`];
+  });
+}
+
 /** One order to one person: checked, then carried out. */
 function give(c: Combat, id: string, order: Order): Outcome {
   const p = c.player.crew.find(q => q.id === id), told = (ok: boolean, note: string): Outcome => ({ id, name: p?.name ?? 'Unknown', ok, note });
   if (!p) return told(false, 'Not one of your crew.');
   const who = labelOf(c, p);
   if (c.result) return told(false, 'The battle is over.');
+  const refused = unwilling(c, p, order);
+  if (refused) return told(false, refused);
+  if (order.kind === 'free') return isHeld(p) ? told(...free(c, p)) : told(false, `Nobody holds ${who}.`);
   if (!conscious(p)) return told(false, `${who} is down and cannot take orders.`);
   if (p.transit?.phase === 'crossing') return told(false, `${who} is crossing between the ships and lands in ${seconds(p.transit.remaining)}.`);
   switch (order.kind) {
@@ -182,7 +221,7 @@ function rehearsal(c: Combat): Combat {
   };
 }
 /** Whether anyone is left to work the captain's ship. */
-const hands = (c: Combat) => c.player.crew.some(p => conscious(p) && p.shipId === 'player' && !p.transit);
+const hands = (c: Combat) => c.player.crew.some(p => conscious(p) && !isBound(p) && p.shipId === 'player' && !p.transit);
 /** What leaving this space unattended means, or nothing worth stopping for. */
 function neglect(c: Combat, space: number): string[] {
   const r = c.player.rooms[space], name = spaceName(c.player, space), lines: string[] = [];
@@ -211,13 +250,15 @@ function crowdedHelm(c: Combat, going: Set<string>): string[] {
 export function previewOrder(c: Combat, ids: readonly string[], order: Order): Preview {
   const after = rehearsal(c), people = applyOrder(after, ids, order), going = new Set(people.filter(p => p.ok).map(p => p.id));
   const emptied = planOf(c.player).spaces.map(s => s.id).filter(id => boundFor(c, id).length && !boundFor(after, id).length);
+  // What the ship loses is no reason to think twice about this one.
+  if (order.kind === 'free') return { people, emptied, warnings: [] };
   const warnings = emptied.flatMap(id => neglect(c, id));
   for (const { id } of planOf(c.player).spaces) {
     if (id === planOf(c.player).helm) { warnings.push(...crowdedHelm(after, going)); continue; }
     const there = boundFor(after, id), room = workersAt(c.player, id);
     if (there.length > room && there.some(p => going.has(p.id))) warnings.push(`${spaceName(c.player, id)}: ${room} can work here, ${there.length - room} will help or wait`);
   }
-  warnings.push(...rowingWarnings(c, after, going));
+  warnings.push(...rowingWarnings(c, after, going), ...captiveWarnings(c, after, going, order));
   if (order.kind === 'board') {
     const problem = going.size ? boardingProblem(c, 'player') : null;
     if (problem) warnings.push(problem);

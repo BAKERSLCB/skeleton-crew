@@ -14,6 +14,7 @@
  * `checkMutiny` after a settled visit (rules-only harnesses such as the
  * balance benchmark never raise mutinies).
  */
+import { isBound } from './captives';
 import { clamp, seeded, type Combat, type Pirate } from './combat';
 import type { RunState } from './contracts';
 import { PLAYTEST_CAPACITY } from './roster';
@@ -21,14 +22,18 @@ import { assignMarks, type MarkShape } from './identity';
 
 export type MemoryKind =
   | 'burned' | 'downed' | 'beaten' | 'harsh' | 'unpaid' | 'low-morale' | 'quelled' | 'slighted'
-  | 'healed' | 'rescued' | 'victory' | 'raid' | 'heartened' | 'paid' | 'rested' | 'rallied' | 'side-by-side';
+  | 'healed' | 'rescued' | 'victory' | 'raid' | 'heartened' | 'paid' | 'rested' | 'rallied' | 'side-by-side'
+  | 'held' | 'freed' | 'saw-held' | 'saw-freed' | 'old-shipmates';
 export const MEMORY_KINDS: readonly MemoryKind[] = ['burned', 'downed', 'beaten', 'harsh', 'unpaid', 'low-morale', 'quelled', 'slighted', 'healed', 'rescued', 'victory', 'raid', 'heartened', 'paid', 'rested', 'rallied', 'side-by-side'];
+/** The voyage holds nobody, so its saves know nothing of these (#78). */
+export const FLEET_MEMORY_KINDS: readonly MemoryKind[] = [...MEMORY_KINDS, 'held', 'freed', 'saw-held', 'saw-freed', 'old-shipmates'];
 /** Loyalty change for each memory (0–100 scale). */
 export const LOYALTY_DELTA: Readonly<Record<MemoryKind, number>> = {
   burned: -8, downed: -10, beaten: -6, harsh: -5, unpaid: -6, 'low-morale': -4, quelled: -15, slighted: -6,
   healed: 4, rescued: 6, victory: 5, raid: 4, heartened: 4, paid: 12, rested: 8, rallied: 10, 'side-by-side': 3,
+  held: -25, freed: 0, 'saw-held': -5, 'saw-freed': 3, 'old-shipmates': 0,
 };
-export const NEGATIVE: ReadonlySet<MemoryKind> = new Set(['burned', 'downed', 'beaten', 'harsh', 'unpaid', 'low-morale', 'quelled', 'slighted']);
+export const NEGATIVE: ReadonlySet<MemoryKind> = new Set(['burned', 'downed', 'beaten', 'harsh', 'unpaid', 'low-morale', 'quelled', 'slighted', 'held', 'saw-held']);
 export const MEMORY_TEXT: Readonly<Record<MemoryKind, { icon: string; text: string }>> = {
   burned: { icon: '♨', text: 'left burning in a fire' },
   downed: { icon: '✖', text: 'cut down in battle' },
@@ -47,6 +52,11 @@ export const MEMORY_TEXT: Readonly<Record<MemoryKind, { icon: string; text: stri
   rested: { icon: '☾', text: 'rested at anchor' },
   rallied: { icon: '✦', text: 'rallied to the captain' },
   'side-by-side': { icon: '∞', text: 'fought side by side' },
+  held: { icon: '⛓', text: 'was held aboard' },
+  freed: { icon: '◯', text: 'was set free' },
+  'saw-held': { icon: '⛓', text: 'saw somebody held aboard' },
+  'saw-freed': { icon: '◯', text: 'saw somebody set free' },
+  'old-shipmates': { icon: '∞', text: 'sailed together before' },
 };
 export interface Memory { kind: MemoryKind; arrival: number; with?: string }
 export interface CrewRecord { id: string; loyalty: number; mark: MarkShape; memories: Memory[] }
@@ -75,12 +85,14 @@ export function crewMarks(run: Pick<RunState, 'player' | 'memory'>): Map<string,
 }
 /** Creates a record for every pirate aboard, keeping marks stable, and drops departed pirates. */
 export function ensureRecords(run: Pick<RunState, 'player' | 'memory'>) { run.memory.crew = completeRecords(run); }
+/** `fin-` is somebody who came off a Black Fin ship (#78). */
+const firstLoyalty = (id: string) => /^(recruit|fin-)/.test(id) ? LOYALTY.recruit : LOYALTY.original;
 /** Every pirate aboard with a record (existing or default), in roster order. Pure. */
 export function completeRecords(run: Pick<RunState, 'player' | 'memory'>): CrewRecord[] {
   const marks = crewMarks(run);
   return run.player.crew.map(p => {
     const found = run.memory.crew.find(r => r.id === p.id);
-    return found ? { ...found, mark: marks.get(p.id)! } : { id: p.id, loyalty: p.id.startsWith('recruit') ? LOYALTY.recruit : LOYALTY.original, mark: marks.get(p.id)!, memories: [] };
+    return found ? { ...found, mark: marks.get(p.id)! } : { id: p.id, loyalty: firstLoyalty(p.id), mark: marks.get(p.id)!, memories: [] };
   });
 }
 export function recordOf(run: Pick<RunState, 'player' | 'memory'>, id: string): CrewRecord | undefined {
@@ -88,7 +100,7 @@ export function recordOf(run: Pick<RunState, 'player' | 'memory'>, id: string): 
   return run.memory.crew.find(r => r.id === id);
 }
 export function loyaltyOf(run: Pick<RunState, 'player' | 'memory'>, id: string): number {
-  return run.memory.crew.find(r => r.id === id)?.loyalty ?? (id.startsWith('recruit') ? LOYALTY.recruit : LOYALTY.original);
+  return run.memory.crew.find(r => r.id === id)?.loyalty ?? firstLoyalty(id);
 }
 /** Adds one memory (once per kind, partner and arrival) and applies its loyalty change. */
 export function remember(run: Remembering, id: string, kind: MemoryKind, withId?: string): boolean {
@@ -129,7 +141,7 @@ export function observeBattle(ledger: BattleLedger, c: Combat, dt: number) {
     const room = c[p.shipId].rooms[p.room];
     if (room?.fire > .1) ledger.burn.set(p.id, (ledger.burn.get(p.id) ?? 0) + dt);
     const foes = c.enemy.crew.some(e => e.health > 0 && e.shipId === p.shipId && e.room === p.room && e.transit?.phase !== 'crossing');
-    if (foes && p.travel === 0) { const key = `${p.shipId}:${p.room}`; fighting.set(key, [...(fighting.get(key) ?? []), p.id]); }
+    if (foes && p.travel === 0 && !isBound(p)) { const key = `${p.shipId}:${p.room}`; fighting.set(key, [...(fighting.get(key) ?? []), p.id]); }
   }
   for (const ids of fighting.values()) for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
     const key = [ids[i], ids[j]].sort().join('|'); ledger.together.set(key, (ledger.together.get(key) ?? 0) + dt);
@@ -150,7 +162,8 @@ export function recordBattle(run: Remembering, c: Combat, ledger?: BattleLedger,
     if (burned) remember(run, p.id, 'burned');
     if (downed) remember(run, p.id, 'downed');
     if (beaten) remember(run, p.id, 'beaten');
-    if (won) remember(run, p.id, 'victory');
+    // It was not a victory for anybody held here (#78).
+    if (won && !isBound(p)) remember(run, p.id, 'victory');
     if (won && ledger?.boarded.has(p.id)) remember(run, p.id, 'raid');
     if (downed) remember(run, p.id, 'rescued');
     else if (healed && p.health < 50) remember(run, p.id, 'healed');
@@ -168,13 +181,13 @@ export interface Tie { kind: 'bond' | 'grudge'; with: string; name: string; reas
 export function tiesOf(run: Pick<RunState, 'player' | 'memory'>, id: string): Tie[] {
   const r = run.memory.crew.find(x => x.id === id); if (!r) return [];
   const ties: Tie[] = [], name = (pid: string) => run.player.crew.find(p => p.id === pid)?.name;
-  const bonds = new Set<string>(), grudges = new Map<string, MemoryKind>();
+  const bonds = new Map<string, MemoryKind>(), grudges = new Map<string, MemoryKind>();
   for (const m of r.memories) {
     if (!m.with || m.with === CAPTAIN || !name(m.with)) continue;
-    if (m.kind === 'side-by-side') { bonds.add(m.with); grudges.delete(m.with); }
+    if (m.kind === 'side-by-side' || m.kind === 'old-shipmates') { if (!bonds.has(m.with)) bonds.set(m.with, m.kind); grudges.delete(m.with); }
     if (m.kind === 'slighted') { grudges.set(m.with, m.kind); bonds.delete(m.with); }
   }
-  for (const pid of bonds) ties.push({ kind: 'bond', with: pid, name: name(pid)!, reason: MEMORY_TEXT['side-by-side'].text, icon: '∞', label: `Bond: ${name(pid)}` });
+  for (const [pid, how] of bonds) ties.push({ kind: 'bond', with: pid, name: name(pid)!, reason: MEMORY_TEXT[how].text, icon: '∞', label: `Bond: ${name(pid)}` });
   for (const pid of grudges.keys()) ties.push({ kind: 'grudge', with: pid, name: name(pid)!, reason: 'rewarded for mutiny', icon: '⚔', label: `Grudge: ${name(pid)}` });
   const recent = r.memories.slice(-6), negatives = recent.filter(m => NEGATIVE.has(m.kind) && m.kind !== 'slighted');
   if (negatives.length >= 3 || recent.some(m => m.kind === 'quelled')) {

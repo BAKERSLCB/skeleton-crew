@@ -6,11 +6,13 @@
  * `cruise-view.ts` puts a harbour into words and `cruise-save.ts` keeps it. Every action checks first, changes
  * nothing when it refuses, and settles an offer under its id, once, so a second tap or a reload cannot repeat it.
  */
+import { isBound, isHeld, type Deed } from '../captives';
 import { clamp, type Pirate, type Room, type Ship } from '../combat';
 import { ensureRecords, remember, type CrewMemory } from '../crew-memory';
 import { makeFleetShip, watchPosts } from '../fleet-battle';
 import { HULL_PLANS, spaceName, type HullId } from '../plans';
 import { PLAYTEST_CAPACITY } from '../roster';
+import { castOff } from './cruise-captives';
 import { battleId, battleSeed, harbourAt, LEGS, waters, type Meeting, type Stranger } from './cruise-chart';
 import { ITEM_NAMES, launchFittings, usable, type Item, type Loadout, type Spares } from './cruise-fittings';
 
@@ -26,9 +28,15 @@ export type Phase = 'harbour' | 'sea' | 'over';
 /** `away`: the flagship is still afloat, and so are we. */
 export type Ending = 'won' | 'away' | 'lost';
 /** How an offer or a battle was settled. */
-export const SETTLEMENTS = ['joined', 'declined', 'salvage', 'bought', 'rested', 'won', 'escaped', 'lost'] as const;
+export const SETTLEMENTS = ['joined', 'declined', 'salvage', 'bought', 'rested', 'won', 'escaped', 'lost', 'freed', 'held'] as const;
 export type Settlement = typeof SETTLEMENTS[number];
-export interface Lost { id: string; name: string; leg: number; how: 'dead' | 'left behind' }
+export interface Lost { id: string; name: string; leg: number; how: 'dead' | 'left behind';
+  /** Whoever was ever held here keeps their story, whatever became of them (#78). */
+  story?: Deed[] }
+/** Somebody we held who is free and gone. Their story ends with `left`. */
+export interface Ashore { id: string; name: string; story: Deed[] }
+/** Somebody who came off the ship we have just beaten, and waits for the captain's word. `water`: they were pulled out of it. */
+export interface Survivor { id: string; health: number; water: boolean }
 export interface Cruise {
   seed: number;
   /** Tells apart two cruises with the same seed and hull, so that neither can go on with the other's battle. It changes nothing else. */
@@ -43,6 +51,9 @@ export interface Cruise {
   loadout: Loadout; spares: Spares;
   /** Everyone who was once aboard and is not now. Nobody here can join again. */
   lost: Lost[];
+  /** From the battle just won, until each is settled or we sail, when the rest go free (#78). */
+  survivors: Survivor[];
+  ashore: Ashore[];
   settled: Record<string, Settlement>;
   /** The battle whose result this cruise is waiting for. */
   battle: { id: string; seed: number } | null;
@@ -68,7 +79,7 @@ export function createCruise(seed: number, hull: HullId, start = 0): Cruise {
   if (!isSeed(seed) || !isSeed(start) || !Object.hasOwn(HULL_PLANS, hull)) throw new RangeError('Not a cruise');
   const cruise: Cruise = {
     seed, start, hull, leg: 1, phase: 'harbour', ending: null, gold: START_GOLD, player: makeFleetShip(hull, STARTERS), memory: { crew: [] },
-    loadout: launchFittings(hull), spares: { deckgun: 0, harpoon: 0, oars: 0 }, lost: [], settled: {}, battle: null, log: [],
+    loadout: launchFittings(hull), spares: { deckgun: 0, harpoon: 0, oars: 0 }, lost: [], survivors: [], ashore: [], settled: {}, battle: null, log: [],
   };
   ensureRecords(cruise);
   note(cruise, `The ${HULL_PLANS[hull].vessel!.name} lies at ${harbourAt(seed, 1).name} with four hands, ${START_GOLD} gold and the Black Fin somewhere ahead.`);
@@ -88,8 +99,8 @@ export function openPost(cruise: Cruise, trait: Pirate['trait']): number {
   const list = watchPosts(hull, PLAYTEST_CAPACITY), guns = stations.cannons.filter(free);
   return list.slice(0, 2).find(free) ?? (calling && stations[calling].find(free)) ?? guns[0] ?? list.find(free) ?? list[player.crew.length % list.length];
 }
-export const sailor = (p: Pick<Pirate, 'id' | 'name' | 'trait' | 'health' | 'morale'>, post: number): Pirate =>
-  ({ id: p.id, faction: 'player', shipId: 'player', transit: null, name: p.name, trait: p.trait, post, room: post, destination: post, travel: 0, morale: p.morale, health: p.health });
+export const sailor = (p: Pick<Pirate, 'id' | 'name' | 'trait' | 'health' | 'morale' | 'captivity'>, post: number): Pirate =>
+  ({ ...(p.captivity ? { captivity: { state: p.captivity.state, story: p.captivity.story, strain: 0 } } : {}), id: p.id, faction: 'player', shipId: 'player', transit: null, name: p.name, trait: p.trait, post, room: post, destination: post, travel: 0, morale: p.morale, health: p.health });
 /** The only way aboard after the start. */
 function join(cruise: Cruise, person: Stranger) {
   cruise.player.crew.push(sailor(person, openPost(cruise, person.trait)));
@@ -120,17 +131,17 @@ export function yardOffers(cruise: Cruise): YardOffer[] {
   for (const item of ['deckgun', 'harpoon', 'oars', 'chain'] as const) offers.push({ id: `${leg}:${item}`, price: PRICES[item], item });
   return [...offers, ...more];
 }
-const inHarbour = (cruise: Cruise): Done => cruise.phase === 'harbour' ? done : refuse(cruise.phase === 'sea' ? 'We are at sea' : 'The cruise is over');
-const purse = (cruise: Cruise, price: number): Done => cruise.gold >= price ? done : refuse(`Need ${price - cruise.gold} more gold`);
-const SETTLED: Record<Settlement, string> = { joined: 'Already aboard', declined: 'Already sent on their way', salvage: 'We took the salvage instead', bought: 'Already bought', rested: 'Already rested here', won: 'Already fought', escaped: 'Already fought', lost: 'Already fought' };
+export const inHarbour = (cruise: Cruise): Done => cruise.phase === 'harbour' ? done : refuse(cruise.phase === 'sea' ? 'We are at sea' : 'The cruise is over');
+export const purse = (cruise: Cruise, price: number): Done => cruise.gold >= price ? done : refuse(`Need ${price - cruise.gold} more gold`);
+const SETTLED: Record<Settlement, string> = { joined: 'Already aboard', declined: 'Already sent on their way', salvage: 'We took the salvage instead', bought: 'Already bought', rested: 'Already rested here', won: 'Already fought', escaped: 'Already fought', lost: 'Already fought', freed: 'Already free', held: 'Already held aboard' };
 /** The one gate for every offer: in harbour, not settled, and lying here. */
-function open(cruise: Cruise, id: string): Done {
+export function open(cruise: Cruise, id: string): Done {
   const here = inHarbour(cruise);
   if (!here.ok) return here;
   return Object.hasOwn(cruise.settled, id) ? refuse(SETTLED[cruise.settled[id]]) : done;
 }
 const meeting = (cruise: Cruise, id: string): Meeting | undefined => harbourAt(cruise.seed, cruise.leg).people.find(m => m.id === id);
-const first = (...checks: (() => Done)[]): Done => { for (const check of checks) { const result = check(); if (!result.ok) return result; } return done; };
+export const first = (...checks: (() => Done)[]): Done => { for (const check of checks) { const result = check(); if (!result.ok) return result; } return done; };
 
 /** Whether this person can come aboard now, and if not, why. */
 export function canHire(cruise: Cruise, id: string): Done {
@@ -212,16 +223,17 @@ export function rest(cruise: Cruise): Done {
   cruise.settled[coveId(cruise.leg)] = 'rested';
   player.hull = Math.min(player.maxHull, player.hull + COVE.hull); player.rooms.forEach(mend);
   for (const p of player.crew) { p.health = Math.min(100, p.health + COVE.health); p.morale = clamp(p.morale + COVE.morale, 0, 100); remember(recorder(cruise), p.id, 'rested'); }
-  note(cruise, 'Lay a night in quiet water. Everybody slept.');
+  note(cruise, `Lay a night in quiet water. ${player.crew.some(isHeld) ? 'The crew slept.' : 'Everybody slept.'}`);
   return done;
 }
 export function canSail(cruise: Cruise): Done {
-  return first(() => inHarbour(cruise), () => cruise.player.crew.length ? done : refuse('Nobody to sail her'));
+  return first(() => inHarbour(cruise), () => cruise.player.crew.some(p => !isBound(p)) ? done : refuse('Nobody to sail her'));
 }
 /** Leaves harbour. Whoever was not taken on stays behind, and the Black Fin is waiting. */
 export function setSail(cruise: Cruise): Done {
   const check = canSail(cruise);
   if (!check.ok) return check;
+  castOff(cruise);
   cruise.phase = 'sea'; cruise.battle = { id: battleId(cruise, cruise.leg), seed: battleSeed(cruise.seed, cruise.leg) };
   note(cruise, `${waters(cruise.seed, cruise.leg).name}. ${cruise.leg === LEGS ? 'Her flagship is waiting.' : 'Black sails ahead.'}`);
   return done;

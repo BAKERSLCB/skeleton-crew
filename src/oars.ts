@@ -7,6 +7,7 @@
  * Everything here is a pure read except `tire`.
  */
 import { conscious, engaged, occupants, stationary, type ShipId } from './boarding';
+import { paceOf } from './captives';
 import { moraleRate, stationHands, type Combat, type Pirate, type Ship } from './combat';
 import { DUTY, taskOf } from './duty';
 import { FULL_SPEED, helmsman, pulling, sailThrust } from './helm';
@@ -52,8 +53,8 @@ export const rowersAt = (c: Combat, side: ShipId, bay: number, fighting?: Set<Pi
     : stationHands(c, side, bay).slice(0, DUTY.seats).filter(p => taskOf(c, p, fighting) === 'work');
 /** Everyone rowing on this ship, or ready to, bank by bank. Whether they have a reason to pull now is `pulling` in `helm.ts`. */
 export const rowers = (c: Combat, side: ShipId, fighting?: Set<Pirate>): Pirate[] => planOf(c[side]).banks.flatMap(bay => rowersAt(c, side, bay, fighting));
-/** 0 to 1: how hard this pirate pulls. Tired people pull less, and low spirits slow this like any other work. */
-export const pullOf = (p: Pirate) => (1 - (1 - OARS.worn) * (p.fatigue ?? 0)) * moraleRate(p);
+/** 0 to 1: how hard this pirate pulls. Tired people pull less, low spirits slow this like any other work, and nobody held gives it their all. */
+export const pullOf = (p: Pirate) => (1 - (1 - OARS.worn) * (p.fatigue ?? 0)) * moraleRate(p) * paceOf(p);
 
 /** Units a second each fitted bank makes. The best of them counts in full and every further one for less. */
 function bankThrusts(c: Combat, side: ShipId, fighting?: Set<Pirate>): Map<number, number> {
@@ -84,7 +85,7 @@ const percent = (n: number) => `${Math.round(n * 100)}%`;
 /** "tired: rows at 64%", or null for anyone fresh enough. */
 export function tiredText(p: Pirate): string | null {
   const tired = p.fatigue ?? 0;
-  return tired < OARS.tired ? null : `${tired < OARS.spent ? 'tired' : 'worn out'}: rows at ${percent(1 - (1 - OARS.worn) * tired)}`;
+  return tired < OARS.tired ? null : `${tired < OARS.spent ? 'tired' : 'worn out'}: rows at ${percent((1 - (1 - OARS.worn) * tired) * paceOf(p))}`;
 }
 /** One line for the helm: who is pulling with her, or that nobody is when there is nothing else to move her. */
 export function oarNote(c: Combat, side: ShipId): string | null {

@@ -7,6 +7,7 @@ import { CRUISE_KEY, restoreCruise, snapshotCruise } from './cruise-save';
 import { Port } from './port';
 import { icons } from './port-markup';
 import { occupants } from '../boarding';
+import { captiveEvents, eventText, isHeld } from '../captives';
 import { allocate, postOf, step, SYSTEMS, type Combat, type Pirate, type System } from '../combat';
 import { CueReader } from '../cues';
 import { fleetIcon, levelIcon } from '../explore/icons';
@@ -66,6 +67,10 @@ function caption(id: string, icon: string, text: string) { const b = button(id);
 const mates = () => picked.map(id => c.player.crew.find(p => p.id === id)!).filter(Boolean);
 /** Those who can take an order now. */
 const able = () => mates().filter(p => p.health > 0 && p.transit?.phase !== 'crossing');
+/** Everyone chosen is held aboard, so what they can be told is where to go, or that they are free (#78). */
+const captive = () => picked.length > 0 && mates().every(isHeld);
+/** Everything those held have said in this battle, in order. */
+const spokenUp = () => captiveEvents(c.player.crew).flatMap(e => eventText(e) ?? []);
 const names = (list: Pirate[]) => list.length > 2 ? `${list.length} crew` : list.map(p => p.name).join(' and ');
 
 el('mark').innerHTML = art.turn; el('anchor').innerHTML = art.anchor; el('flag').innerHTML = art.flag;
@@ -77,7 +82,7 @@ function begin(next: Combat, note: string) {
   vessels = [planOf(c.player).vessel!, { ...planOf(c.enemy).vessel!, name: 'Black Fin', enemy: true }];
   camera = new Camera(vessels, c.helm!.gap); cast = new Cast({ player: vessels[0], enemy: vessels[1] });
   shows = new Shows(); shows.resume(c); heard = new CueReader();
-  told = false; before = cast.update(c, 0); lag = 0; wasGap = c.helm!.gap;
+  told = false; heardOut = spokenUp().length; before = cast.update(c, 0); lag = 0; wasGap = c.helm!.gap;
   picked = []; faced = ''; following = several = false; mode = 'inspect'; gun = null; deckSide = undefined; last = 0;
   const ship = vessels[0];
   document.title = ship.name + ' vs Black Fin · Skeleton Crew';
@@ -105,7 +110,7 @@ const port = new Port({
   sail: () => { leg.claim(); leg.write(null); begin(toBattle(cruise!)!, 'Paused · Look around, give orders, then press play'); store.save(); },
   say: (text, ok) => { put(el('port-said'), text); el('port-said').hidden = !text; el('port-said').classList.toggle('bad', !ok); audio.play(ok ? 'coins' : 'tap'); clearTimeout(said); said = window.setTimeout(() => { el('port-said').hidden = true; }, 3200); },
 });
-let said = 0, told = false;
+let said = 0, told = false, heardOut = 0;
 const store = {
   save() {
     if (!c || port.open || (touring ? leg : fight).write(snapshotBattle(c)) || told) return;
@@ -285,7 +290,7 @@ function shipsMenu() {
 }
 function roster(keep = false) {
   const at = dialog.scrollTop, focus = document.activeElement?.id;
-  modal(vessels[0].name + ' · Crew', crewMarkup(c, picked, several, search));
+  modal(vessels[0].name + ' · Crew', crewMarkup(c, picked, several, search, touring ? cruise?.memory : undefined));
   const rows = found(c, search);
   dialog.querySelectorAll('canvas').forEach((node, i) => { const k = c.player.crew.findIndex(p => p.id === rows[i].id); portrait(node.getContext('2d')!, lookOf(c.player.crew[k], k)); });
   if (!keep) return;
@@ -402,8 +407,8 @@ function controls(threats: Threat[]) {
     toggle(el('locate'), following); button('post').disabled = chosen.every(q => q.health <= 0);
     const away = able().some(q => q.shipId === 'enemy'), going = able().some(q => q.transit);
     caption('post', art.anchor, 'Post');
-    caption('board', art.board, mode === 'board' ? 'Cancel' : going ? 'Call off' : away ? 'Come home' : 'Board');
-    toggle(el('board'), mode === 'board'); button('board').disabled = !able().length && mode !== 'board';
+    caption('board', captive() ? art.away : art.board, mode === 'board' ? 'Cancel' : captive() ? 'Set free' : going ? 'Call off' : away ? 'Come home' : 'Board');
+    toggle(el('board'), mode === 'board'); button('board').disabled = !able().length && !captive() && mode !== 'board';
   }
   caption('posts', art.anchor, 'Posts'); caption('wheel', art.helm, 'Helm'); el('wheel').classList.toggle('bad', !helm.operator); caption('power', art.power, 'Power'); caption('aim', art.locate, 'Aim');
   if (aiming) {
@@ -498,6 +503,7 @@ document.addEventListener('click', e => {
     case 'board': {
       const chosen = able(), going = chosen.filter(p => p.transit), away = chosen.filter(p => p.shipId === 'enemy');
       if (mode === 'board') { mode = 'inspect'; info('Nobody sent'); }
+      else if (captive()) { command({ kind: 'free' }, 'are free'); if (c.paused) store.save(); }
       else if (going.length || away.length) command({ kind: 'retreat' }, going.length ? 'staying aboard' : 'heading home');
       else { mode = 'board'; if (camera.side !== 1 || !camera.canOrder) goto(1, 1); }
       break;
@@ -568,6 +574,9 @@ function frame(now: number) {
   if (running) {
     lag += dt;
     while (lag >= TICK && !c.result) { lag -= TICK; before = cast.poses; wasGap = c.helm!.gap; step(c, TICK); cast.update(c, TICK); shows.update(c); }
+    // Somebody held says it before they stop, and when they do.
+    const lines = spokenUp(), fresh = lines.slice(heardOut);
+    if (fresh.length) { heardOut = lines.length; info(fresh.join('\n'), 4200); }
     for (const cue of heard.read(c)) { const sfx = soundFor(cue); if (sfx) audio.play(sfx, `${battle}:${cue.seq}`); }
     if (c.result) { ended = now; finished(); select([]); goto(); if (document.activeElement !== document.body) pressed = button('again'); }
   } else if (dirty) before = cast.update(c, 0);

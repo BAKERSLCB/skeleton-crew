@@ -1,12 +1,13 @@
 /** The harbour screen of a cruise: it shows what lies here, passes each choice to the cruise and saves it. */
 import { decline, hire, repair, rest, setSail, takeSalvage, buyFitting, type Cruise, type Done } from './cruise';
+import { ask, hold, putAshore, ransom, setFree, survivorsAt, walkAway } from './cruise-captives';
 import { chooseAmmunition, placeFitting, removeFitting, type Ammunition, type Item } from './cruise-fittings';
-import { harbourView, type OfferView } from './cruise-view';
+import { harbourView, type CaptiveChoice, type OfferView } from './cruise-view';
 import { fleetIcon } from '../explore/icons';
 import { fleet } from '../horizon/fleet';
 import { lookOf, portrait } from './figures';
 import { drawMooring } from './mooring';
-import { companyMarkup, fittingsMarkup, logMarkup, nextText, offerMarkup, offersMarkup, routeMarkup } from './port-markup';
+import { captiveMarkup, companyMarkup, fittingsMarkup, logMarkup, nextText, offerMarkup, offersMarkup, routeMarkup } from './port-markup';
 
 export interface PortHooks {
   modal(title: string, body: string): void; close(): void;
@@ -18,6 +19,8 @@ export interface PortHooks {
 }
 const el = (id: string) => document.getElementById(id)!;
 const ENDINGS = { won: 'The Black Fin is beaten', away: 'Home, with the Black Fin still afloat', lost: 'Lost at sea' } as const;
+
+const CHOICES: Record<CaptiveChoice, (cruise: Cruise, id: string) => Done> = { ransom, walkAway, putAshore, ask, hold };
 
 export class Port {
   private cruise!: Cruise;
@@ -45,10 +48,10 @@ export class Port {
     el('port-hull').querySelector('i')!.style.width = `${player.hull / player.maxHull * 100}%`;
     el('port-hull').querySelector('small')!.textContent = `Hull ${player.hull}/${player.maxHull}`;
     el('port-crew').querySelector('small')!.textContent = v ? `${v.crew} of ${v.berths}` : String(player.crew.length);
-    const offers = el('port-offers'), at = offers.scrollTop, held = document.activeElement instanceof HTMLElement && offers.contains(document.activeElement) ? document.activeElement.dataset.offer : undefined;
+    const offers = el('port-offers'), at = offers.scrollTop, held = document.activeElement instanceof HTMLElement && offers.contains(document.activeElement) ? document.activeElement.dataset.offer ?? document.activeElement.dataset.captive : undefined;
     offers.innerHTML = v ? offersMarkup(v) : logMarkup(cruise);
     offers.scrollTop = at; this.faces(offers);
-    if (held) (offers.querySelector<HTMLElement>(`[data-offer="${CSS.escape(held)}"]:not(:disabled)`) ?? el('port-sail')).focus({ preventScroll: true });
+    if (held) (offers.querySelector<HTMLElement>(`[data-offer="${CSS.escape(held)}"]:not(:disabled),[data-captive="${CSS.escape(held)}"]:not(:disabled)`) ?? el('port-sail')).focus({ preventScroll: true });
     if (v) {
       const next = nextText(v.next);
       el('port-next').innerHTML = `<strong></strong><small></small>`;
@@ -69,6 +72,8 @@ export class Port {
     this.render();
     return told.ok;
   }
+  private company() { this.hooks.modal(`Crew · ${this.cruise.player.crew.length}`, companyMarkup(this.cruise)); this.faces(document.querySelector('dialog')!); }
+  private captive(id: string) { const v = harbourView(this.cruise)?.captives; return v && [...v.dealer, ...v.survivors].find(p => p.id === id); }
   private fittings() { const v = harbourView(this.cruise); if (v) this.hooks.modal('Fittings', fittingsMarkup(v.fittings)); }
   private mendAll() {
     for (;;) {
@@ -80,7 +85,7 @@ export class Port {
   /** True when the button belonged to the harbour. */
   press(b: HTMLButtonElement): boolean {
     if (!this.open) return false;
-    const { offer, take, salvage, decline: send, socket, item, shot } = b.dataset, { cruise } = this;
+    const { offer, take, salvage, decline: send, socket, item, shot, captive, choice, free } = b.dataset, { cruise } = this;
     if (offer) {
       const o = this.find(offer);
       if (!o) return true;
@@ -90,11 +95,15 @@ export class Port {
     } else if (take) { const o = this.find(take); this.hooks.close(); if (o) { const done = this.act(c => o.person ? hire(c, take) : buyFitting(c, take)); if (done && o.action === 'buyFitting') this.fittings(); } }
     else if (salvage) { this.hooks.close(); this.act(c => takeSalvage(c, salvage)); }
     else if (send) { this.hooks.close(); this.act(c => decline(c, send)); }
+    else if (captive && choice) { this.hooks.close(); this.act(c => CHOICES[choice as CaptiveChoice](c, captive)); }
+    else if (captive) { const p = this.captive(captive); if (p) { this.hooks.modal(p.person.name, captiveMarkup(p)); this.faces(document.querySelector('dialog')!); } }
+    else if (free) { this.act(c => setFree(c, free)); this.company(); }
+    else if (b.id === 'port-ashore') this.act(c => { for (const s of survivorsAt(c)) putAshore(c, s.offer); return { ok: true }; }, 'Everybody off the Black Fin went ashore, free');
     else if (socket) { if (b.getAttribute('aria-pressed') !== 'true') this.act(c => item === 'none' ? removeFitting(c, Number(socket)) : placeFitting(c, item as Item, Number(socket))); this.fittings(); }
     else if (shot) { if (b.getAttribute('aria-pressed') !== 'true') this.act(c => chooseAmmunition(c, shot as Ammunition), shot === 'chain' ? 'Chain shot loaded' : 'Round shot loaded'); this.fittings(); }
     else if (b.id === 'port-mend') { const had = cruise.gold; this.act(() => { this.mendAll(); return { ok: true }; }, `Rooms mended for ${had - cruise.gold} gold`); }
     else if (b.id === 'port-fit') this.fittings();
-    else if (b.id === 'port-crew') { this.hooks.modal(`Crew · ${cruise.player.crew.length}`, companyMarkup(cruise)); this.faces(document.querySelector('dialog')!); }
+    else if (b.id === 'port-crew') this.company();
     else if (b.id === 'port-log') this.hooks.modal('Captain’s log', logMarkup(cruise));
     else if (b.id === 'port-sail') { if (setSail(cruise).ok && this.hooks.save(cruise)) this.hooks.sail(cruise); }
     else return false;
