@@ -8,7 +8,7 @@ import { drawBehind, drawFront } from '../explore/bay-live';
 import { drawBays } from '../explore/bays';
 import { crew, figure } from '../explore/crew';
 import { drawFlags, drawHull } from '../explore/hull';
-import { H, W, type Vessel } from '../explore/ships';
+import { H, W, type Bay, type Vessel } from '../explore/ships';
 import type { Camera, Side } from '../horizon/camera';
 import { bounds, sides } from '../horizon/scene';
 import type { Threat } from '../threats';
@@ -49,6 +49,7 @@ export class Sea {
   private sky = layer();
   private hulls = [layer(), layer()];
   private ships: (Vessel | undefined)[] = [];
+  private far = [0, 1].map(() => ({ c: layer(), ship: undefined as Vessel | undefined, scale: 0, at: 0 }));
   private c: Brush;
   constructor(canvas: HTMLCanvasElement) { this.c = canvas.getContext('2d', { alpha: false })!; }
   resize(w: number, h: number) {
@@ -74,7 +75,9 @@ export class Sea {
       c.drawImage(this.hulls[side].canvas, -235, -ship.rise, span, height);
       const states = roomStates(v.c, id, (ship, gun) => v.shows.recoil(ship, gun, v.now));
       const inView = ship.rooms.filter(b => { const { left, top, width, height } = bounds(cam, side, b); return left < w && left + width > 0 && top < h && top + height > 0; });
-      for (const b of inView) drawBehind(c, ship, b, states[b.id], time, v.quiet, { landmarks: true });
+      const machinery = (c: Brush, rooms: Bay[]) => { for (const b of rooms) drawBehind(c, ship, b, states[b.id], time, v.quiet, { landmarks: true }); };
+      if (cam.canOrder) machinery(c, inView);
+      else c.drawImage(this.distant(side, ship, scale, v, c => machinery(c, ship.rooms)), -235, -ship.rise, span, height);
       drawFlags(c, ship, time);
       for (const t of v.trails) if (t.ship === id) trail(c, t.points, t.color, time);
       const here = v.poses.filter(q => q.ship === id && q.action !== 'cross');
@@ -85,6 +88,22 @@ export class Sea {
     }
     effects(c, cam, v);
     if (!cam.canOrder) this.pips(cam, v);
+  }
+  /**
+   * From Sea every room of both ships is in view and an inch wide. Their machinery is drawn small, ten times a second
+   * and one ship at a time, which keeps the sea, the shots and the crew smooth. A paused battle always shows the latest order.
+   */
+  private distant(side: Side, ship: Vessel, scale: number, v: View, paint: (c: Brush) => void) {
+    const far = this.far[side], c = far.c, s = scale * Math.min(2, window.devicePixelRatio || 1), now = performance.now();
+    const fits = far.ship === ship && Math.abs(far.scale / s - 1) < .12;
+    if (fits && !v.c.paused && (now - far.at < 100 || now - this.far[side ? 0 : 1].at < 25)) return c.canvas;
+    if (fits) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); }
+    else { c.canvas.width = Math.ceil((ship.cols * W + 470) * s); c.canvas.height = Math.ceil((ship.rise + ship.decks * H + 120) * s); far.ship = ship; far.scale = s; }
+    far.at = now;
+    c.setTransform(c.canvas.width / (ship.cols * W + 470), 0, 0, c.canvas.height / (ship.rise + ship.decks * H + 120), 0, 0);
+    c.translate(235, ship.rise); c.lineJoin = c.lineCap = 'round';
+    paint(c);
+    return c.canvas;
   }
   private rooms(cam: Camera, side: Side, v: View) {
     const c = this.c, id = SHIP[side], ship = v.vessels[side];

@@ -7,7 +7,8 @@
 }
 #alerts small { color:#ffb9a6; font-weight:650 }
 #alerts span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-#alerts:not(:empty) ~ #notice { top:auto; bottom:7px }
+/* In the sky from Sea. On a deck it sits along the bottom, clear of room names and warnings. */
+#notice.low,#alerts:not(:empty) ~ #notice { top:auto; bottom:7px }
 #commands,#guns { grid-column:3 }
 #commands button,#guns button { flex:1 }
 #board { color:var(--mint) }

@@ -346,8 +346,8 @@ function controls(threats: Threat[]) {
   if (over) put(el('result').querySelector('h2')!, c.result === 'win' ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost');
   for (const b of document.querySelectorAll<HTMLButtonElement>('#pause,#crew,#decks button,#actions button')) b.disabled = over;
   alerts(over ? [] : threats);
-  const tip = over ? '' : message || (aiming ? `Tap an enemy room for ${gun === null ? 'all guns' : spaceName(c.player, gun)}` : steering ? helm.text : mode === 'board' ? `Tap where ${names(chosen)} should board` : c.paused && !threats.some(live) ? 'Paused' : '');
-  el('notice').hidden = !tip; put(el('notice'), tip);
+  const tip = over ? '' : message || (aiming ? `Tap an enemy room for ${gun === null ? 'all guns' : spaceName(c.player, gun)}` : steering ? helm.text : mode === 'board' ? `Tap where ${names(chosen)} should board` : c.paused && camera.whole && !threats.some(live) ? 'Paused' : '');
+  el('notice').hidden = !tip; el('notice').classList.toggle('low', !camera.whole); put(el('notice'), tip);
   updateTargets();
 }
 
