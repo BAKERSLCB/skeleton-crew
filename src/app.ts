@@ -225,7 +225,8 @@ export function createApp(env: AppEnv): AppHandle {
     if (!run) return;
     disposeView(); screen = 'map'; battle = null; modal = false;
     app.innerHTML = header() + '<main id="chart-root"></main>';
-    bindHeader();
+    // Sail can open under the last tap of a battle, a story or the port.
+    bindHeader(); ignoreLeftovers($('#chart-root')!);
     // The risk warning sounds once per arrival; a pending mutiny sounds with its own dialog.
     if (sound && !run.mutiny.pending) for (const key of warningKeys(run)) audio.play('mutiny', key);
     view = mountChart($('#chart-root')!, () => run!, { journal: () => showJournal($('[data-log]') ?? undefined), crew: () => showCrew($<HTMLElement>('[data-crew-roster]') ?? undefined), shipwright: showShipwright, sail: id => {
@@ -246,9 +247,9 @@ export function createApp(env: AppEnv): AppHandle {
     disposeView(); screen = 'port'; battle = null;
     app.innerHTML = header() + '<main id="port-root"></main>'; bindHeader();
     const visitId = run.activeVisit!.id;
-    // Leave lies where Sail was, and Sail where Leave is: a double tap would pass the only shop, or pick the way on.
+    // Leave lies where Sail was: a double tap would pass the only shop.
     ignoreLeftovers($('#port-root')!);
-    const leave = () => { if (run && !modal && completeVisit(run, visitId, { kind: 'port' })) { settleOnChart(); ignoreLeftovers($('#chart-root')!); } };
+    const leave = () => { if (run && !modal && completeVisit(run, visitId, { kind: 'port' })) settleOnChart(); };
     if (initializePort(run, features) && features.port) {
       view = features.port.mount($('#port-root')!, () => run!, {
         buy: itemId => {
@@ -308,6 +309,7 @@ export function createApp(env: AppEnv): AppHandle {
     if (encounterId === 'widows-passage') {
       overlay(`<div class="passage-art"><img src="${ferrymanUrl}" alt="A hooded ferryman raises a lantern from his boat."></div><div class="passage-story">${content}</div>`, undefined, 'encounter widows-passage');
     } else overlay(content, undefined, 'encounter');
+    ignoreLeftovers($('#modal')!); // On a low phone an answer can lie where Sail was.
     app.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach(b => b.addEventListener('click', () => {
       if (!run || !completeVisit(run, visitId, { kind: 'encounter', choice: Number(b.dataset.choice) })) return;
       closeModalSilently(); settleOnChart();

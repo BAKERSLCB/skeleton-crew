@@ -16,9 +16,11 @@ const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage', PAST_KEY = 's
 const dist = resolve(root, process.env.DIST || 'dist'), failures = resolve(root, 'work/browser-failures'), captures = process.env.CAPTURES;
 const phone = (width, height) => ({ width, height, touch: true }), desktop = (width, height) => ({ width, height, touch: false });
 const LIMIT = 180_000, SETTLE = 500;
-/** A mutiny, the port, the chart after it and the end screen ignore presses for this long after they open (src/leftover.ts, 700 ms). */
+/** A chart, a story, a mutiny, the port and the end screen ignore presses for this long after they open (src/leftover.ts, 700 ms). */
 const LEFTOVER = 750;
 const COMPACT = phone(667, 320), SMALL = phone(667, 375), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
+/** With a notch at each side and a home indicator. Only Chromium can pretend to have them. */
+const notched = (size, side = 47) => ({ ...size, insets: { left: side, right: side, top: 0, bottom: 21 } });
 
 // ---- static server: dist/ at the Pages path, nothing anywhere else -------------------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
@@ -175,6 +177,8 @@ class Voyage {
     await this.press('#new-voyage');
     await this.fresh(seed);
   }
+  /** What a screen that has just opened ignores is over. */
+  async seen() { await this.page.waitForTimeout(LEFTOVER); }
   /** A voyage at its very start, with nothing left over from the last one. */
   async fresh(seed) {
     this.gold = 25; this.note(`seed ${seed}`);
@@ -182,7 +186,7 @@ class Voyage {
     await this.purse();
     const save = await this.save();
     assert.deepEqual([save.seed, save.arrival, save.screen, save.fogContacts, save.journal.length], [seed, 0, 'map', 0, 0]);
-    assert.deepEqual([save.equipment.weapon, save.equipment.charms.length], ['roundshot', 0]);
+    assert.deepEqual([save.equipment.weapon, save.equipment.charms.length], ['roundshot', 0]); await this.seen();
   }
   /** `found`: gold in the wreckage on the way, plus any a promise pays there. */
   async sail(node, expected = /No hull damage/, found = 0) {
@@ -202,7 +206,7 @@ class Voyage {
   }
   async answer(choice, gold) {
     this.note(`answer ${choice}`);
-    await this.reachable(`[data-choice="${choice}"]`, true); await this.snap('encounter');
+    await this.reachable(`[data-choice="${choice}"]`, true); await this.snap('encounter'); await this.seen();
     await this.press(`[data-choice="${choice}"]`, { scrolls: true });
     await this.charted(gold);
   }
@@ -210,12 +214,12 @@ class Voyage {
   async charted(gold) {
     await this.$('.chart-r2').waitFor();
     assert.equal(await this.$('.mutiny-modal').count(), 0, 'a mutiny interrupted this route');
-    await this.purse(gold);
+    await this.purse(gold); await this.seen();
   }
   async reload() {
     this.note('reload');
     await this.page.reload();
-    await this.press('#continue');
+    await this.press('#continue'); await this.seen();
   }
 
   // ---- battle
@@ -256,7 +260,17 @@ class Voyage {
     }
     throw new Error('the battle did not finish in 15 minutes of game time');
   }
-  async win(gold) { assert.equal(await this.play(), 'over'); await this.charted(gold); }
+  /** Wins, with an order for the pumps given just as she sinks: it must not sail on. */
+  async win(gold) {
+    const plus = this.size.touch && await this.$('[data-power="pumps"][data-delta="1"]').boundingBox(), late = plus && [plus.x + plus.width / 2, plus.y + 6], { arrival } = await this.save();
+    assert.equal(await this.play(), 'over');
+    if (late) {
+      await this.page.touchscreen.tap(...late); const save = await this.save();
+      assert.deepEqual([save.screen, save.arrival], ['map', arrival], 'a late order in battle sailed on');
+      assert.equal(await this.under(late), 'primary', 'Sail does not lie under the late order: this route needs another look');
+    }
+    await this.charted(gold);
+  }
   /** The first Black Fin's spoils: they cannot be skipped, one tap on a card takes nothing, and a reload asks again. */
   async keep(id, gold = 35) {
     const other = id === 'cutlasses' ? 'drowned-hands' : 'cutlasses';
@@ -314,8 +328,8 @@ class Voyage {
   async noTip(hint, name) { assert(!await this.$('#coach').isVisible(), 'the tip is still showing'); await this.says('#hint-primary', hint); await this.allReachable(); await this.snap(name); }
   // ---- port
   /** In port, with the moment past in which it takes no press. */
-  async docked() { await this.$('.port-leave').waitFor(); await this.page.waitForTimeout(LEFTOVER); }
-  async leavePort() { await this.press('.port-leave'); await this.charted(0); await this.page.waitForTimeout(LEFTOVER); }
+  async docked() { await this.$('.port-leave').waitFor(); await this.seen(); }
+  async leavePort() { await this.press('.port-leave'); await this.charted(0); }
   async buy(item, price) {
     this.note(`buy ${item}`);
     await this.press(`[data-item="${item}"]`, { scrolls: true });
@@ -341,6 +355,11 @@ class Voyage {
     const after = await this.save(); assert.deepEqual([after.arrival, after.fogFront, after.refit], [before.arrival, before.fogFront, id]);
   }
   async middle(selector) { const b = await (await this.reachable(selector)).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; }
+  /** Two quick taps near the right edge. */
+  async twice(selector, down) {
+    await this.reachable(selector); const b = await this.$(selector).boundingBox(), at = [b.x + b.width - 40, b.y + b.height * down];
+    await this.page.touchscreen.tap(...at); await this.page.touchscreen.tap(...at); return at;
+  }
   /** The enabled button at this point, by its answer, its ID or its class. */
   under([x, y]) { return this.page.evaluate(([x, y]) => { const b = document.elementFromPoint(x, y)?.closest('button:not(:disabled)'); return b ? b.dataset.mutiny ?? (b.id || b.className) : ''; }, [x, y]); }
   past() { return this.page.evaluate(key => JSON.parse(localStorage.getItem(key))?.voyages ?? [], PAST_KEY); }
@@ -369,7 +388,7 @@ class Voyage {
     assert(await inside(), 'the dialog did not take focus');
     for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) { await this.key(key); assert(await inside(), `${key} left the dialog`); }
   }
-  async restart(seed) { await this.page.waitForTimeout(LEFTOVER); await this.press('#restart', { scrolls: true }); await this.fresh(seed); }
+  async restart(seed) { await this.seen(); await this.press('#restart', { scrolls: true }); await this.fresh(seed); }
 }
 const ROOMS = ['Cannons', 'Ward-witch', 'Sails', 'Bilge pumps', 'Cargo hold', 'Quarters'];
 
@@ -523,7 +542,7 @@ async function keyboard(v, url) {
   await v.enter('#help'); await v.trapped(); await v.key('Escape');
   assert.equal(await v.$('#modal').count(), 0); assert(await v.focused('#help'), 'focus did not return to Help');
   await v.enter('[data-node="sea-1-1"]'); await v.enter('[data-sail]');
-  await v.trapped(); await v.key('Escape'); assert(await v.$('#modal').isVisible(), 'Escape skipped the captain’s decision');
+  await v.trapped(); await v.key('Escape'); assert(await v.$('#modal').isVisible(), 'Escape skipped the captain’s decision'); await v.seen();
   await v.enter('[data-choice="1"]'); await v.charted(20);
   await v.enter('[data-node="sea-2-1"]'); await v.enter('[data-sail]'); await v.opening();
   await v.enter('[data-select-system="cannons"]'); await v.enter(v.room('enemy', 1)); await v.says('#hint-primary', /^Target: enemy Ward-witch/);
@@ -610,16 +629,30 @@ async function doubleTap(v, url) {
   await v.reachable('.mutiny-modal [data-mutiny="bribe"]'); await v.snap('mutiny');
   assert.equal(await v.under(keep), 'bribe', 'no bribe lies under the second tap: this route needs another look');
   // Once the captain has seen it, the same tap counts, once.
-  await page.waitForTimeout(LEFTOVER); await page.touchscreen.tap(...keep); await page.touchscreen.tap(...keep);
+  await v.seen(); await page.touchscreen.tap(...keep); await page.touchscreen.tap(...keep);
   await v.$('.mutiny-modal').waitFor({ state: 'detached' }); const paid = await v.save();
   assert.deepEqual([paid.gold, paid.mutiny.pending], [before.gold - 45, null]);
   // Sail and Leave port share the lower right corner.
-  const twice = async (selector, down) => { await v.reachable(selector); const b = await v.$(selector).boundingBox(), at = [b.x + b.width - 40, b.y + b.height * down]; await page.touchscreen.tap(...at); await page.touchscreen.tap(...at); return at; };
-  await v.press('#close'); await v.press('[data-node="sea-3-0"]', { scrolls: true }); v.note('sail, twice'); const sail = await twice('[data-sail]', .8);
+  await v.press('#close'); await v.seen(); await v.press('[data-node="sea-3-0"]', { scrolls: true }); v.note('sail, twice'); const sail = await v.twice('[data-sail]', .8);
   await v.$('.port-leave').waitFor(); assert.equal(await v.under(sail), 'port-leave', 'Leave port does not lie under Sail: this route needs another look');
   assert.deepEqual([(await v.save()).screen, (await v.save()).arrival], ['port', 3], 'the second tap left the port'); await v.docked(); v.note('leave, twice');
-  const leave = await twice('.port-leave', .2); await v.$('.chart-r2').waitFor(); assert.equal(await v.under(leave), 'primary', 'Sail does not lie under Leave port: this route needs another look');
-  assert.deepEqual([(await v.save()).screen, (await v.save()).arrival], ['map', 3], 'the second tap sailed on'); await page.waitForTimeout(LEFTOVER); await v.press('[data-sail]'); assert.equal((await v.save()).arrival, 4);
+  const leave = await v.twice('.port-leave', .2); await v.$('.chart-r2').waitFor(); assert.equal(await v.under(leave), 'primary', 'Sail does not lie under Leave port: this route needs another look');
+  assert.deepEqual([(await v.save()).screen, (await v.save()).arrival], ['map', 3], 'the second tap sailed on'); await v.seen(); await v.press('[data-sail]'); assert.equal((await v.save()).arrival, 4);
+}
+/** Seed 22 in a low window with a notch, one stop from the Widow's Passage: her third answer and Sail lie on each other. */
+async function widowTaps(v, url) {
+  await v.open(url); await v.newVoyage(22);
+  await v.page.evaluate(key => {
+    const save = JSON.parse(localStorage.getItem(key)), way = ['sea-1-0', 'sea-2-0', 'sea-3-0', 'sea-4-0'];
+    Object.assign(save, { arrival: way.length, currentNode: way.at(-1), clearedNodeIds: ['anchorage', ...way], fogFront: 2 }); localStorage.setItem(key, JSON.stringify(save));
+  }, SAVE_KEY);
+  await v.reload(); await v.press('[data-node="sea-5-0"]', { scrolls: true }); await v.says('[data-detail]', /^Widow’s Passage/);
+  v.note('sail, twice'); const sail = await v.twice('[data-sail]', .15), save = await v.save();
+  assert.deepEqual([save.screen, save.arrival, save.ship.crew.find(p => p.id === 'nell').health], ['encounter', 5, 100], 'the second tap answered the ferryman');
+  assert.equal(await v.under(sail), 'choice special', 'no answer lies under Sail: this route needs another look');
+  await v.seen(); v.note('answer, twice'); const answer = await v.twice('.choice.special', .95), after = await v.save();
+  assert.deepEqual([after.screen, after.arrival, after.ship.crew.find(p => p.id === 'nell').health], ['map', 5, 70], 'the second tap sailed on');
+  assert.equal(await v.under(answer), 'primary', 'Sail does not lie under her answer: this route needs another look');
 }
 /** Seeds 7 and 2, a crew near revolt and an idol about to wake: the fullest panels a chart can show, and nothing is cut off. */
 async function promised(v, url) {
@@ -633,7 +666,11 @@ async function promised(v, url) {
     }, [SAVE_KEY, way, fogFront]);
     await v.reload(); await v.says('.mutiny-risk', /^⚠ Mutiny risk: .*near revolt$/);
   };
-  const fits = async () => { assert(await v.page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'the chart scrolls'); await v.reachable('[data-sail]'); await v.snap('promised'); };
+  const fits = async () => {
+    assert(await v.page.evaluate(() => document.documentElement.scrollHeight <= innerHeight), 'the chart scrolls');
+    const low = await v.$('[data-detail]').evaluate(e => { const text = document.createRange(); text.selectNodeContents(e); return innerHeight - Math.max(...[...text.getClientRects()].map(r => r.bottom)); });
+    assert(low > (v.size.insets?.bottom ?? 0) - 1, `the last line ends ${low.toFixed(1)}px above the edge`); await v.reachable('[data-sail]'); await v.snap('promised');
+  };
   const idol = 'Idol wakes: −20 morale · all crew below 35: slower work · −loyalty';
   await v.open(url); await cursed(7, ['sea-1-0', 'sea-2-1', 'sea-3-1', 'sea-4-1', 'sea-5-1'], 3);
   await v.says('[data-detail]', new RegExp(`^The Pale Sovereign.*${idol}Normal passage · Fog \\+1 → front 4, separation 2 · No hull damage$`)); await v.reachable('[data-shipwright]'); await fits();
@@ -654,12 +691,9 @@ async function warnedOnce(v, url) {
   await v.answer(0, 0); await v.says('.mutiny-risk', /^! Crew uneasy/); await v.page.waitForTimeout(200); assert(await growls() > 0, 'a new arrival must warn');
   await v.reload(); await v.page.waitForTimeout(200); assert.equal(await growls(), 0);
 }
-/** Seed 22 with a home indicator and a notch: nothing scrolls, and no button lies under either. Only Chromium can pretend to have them. */
+/** Seed 22 with a home indicator and a notch: nothing scrolls, and no button lies under either. */
 async function insets(v, url) {
-  const { page } = v, edge = { left: 47, right: 47, top: 0, bottom: 21 };
-  const session = await page.context().newCDPSession(page).catch(() => null);
-  if (!session) { v.note('no insets in this engine'); return; }
-  await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...edge, leftMax: edge.left, rightMax: edge.right, topMax: edge.top, bottomMax: edge.bottom } });
+  const { page } = v, edge = v.size.insets;
   const everySize = async (name, check) => {
     for (const [width, height] of [[667, 320], [740, 360], [812, 330], [844, 340], [667, 375], [844, 390]]) {
       await page.setViewportSize({ width, height }); await page.waitForTimeout(150);
@@ -714,21 +748,32 @@ const scenarios = [
   { name: 'promised', size: COMPACT, seeds: [7, 2], run: promised },
   { name: 'promised', size: SMALL, seeds: [7, 2], run: promised },
   { name: 'promised', size: REGULAR, seeds: [7, 2], run: promised },
+  { name: 'promised', size: notched(REGULAR), seeds: [7, 2], run: promised },
+  { name: 'promised', size: notched(phone(812, 375), 44), seeds: [7, 2], run: promised },
+  { name: 'promised', size: notched(phone(812, 335), 44), seeds: [7, 2], run: promised },
   { name: 'double-tap', size: COMPACT, seeds: [22], run: doubleTap },
   { name: 'double-tap', size: REGULAR, seeds: [22], run: doubleTap },
-  { name: 'insets', size: COMPACT, seeds: [22], run: insets },
+  { name: 'widow-taps', size: notched(phone(812, 335), 44), seeds: [22], run: widowTaps },
+  { name: 'insets', size: notched(COMPACT), seeds: [22], run: insets },
   { name: 'keyboard', size: DESKTOP, seeds: [22], run: keyboard },
 ];
 
 // ---- runner ------------------------------------------------------------------------------
+const named = ({ name, size }) => `${name}-${size.width}x${size.height}${size.insets ? '-notch' : ''}`;
+async function pretend(page, insets) {
+  const session = await page.context().newCDPSession(page).catch(() => null);
+  await session?.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...insets, leftMax: insets.left, rightMax: insets.right, topMax: insets.top, bottomMax: insets.bottom } });
+  return !!session;
+}
 async function play(engine, browser, scenario, url) {
-  const { size, seeds, realTime } = scenario, name = `${scenario.name}-${size.width}x${size.height}`, started = Date.now();
+  const { size, seeds, realTime } = scenario, name = named(scenario), started = Date.now();
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, ...(size.touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
   await context.tracing.start({ screenshots: true, snapshots: true });
   await context.addInitScript(fixSeeds, seeds);
   await context.addInitScript(eyes);
   if (realTime) await context.addInitScript(tally); else await context.addInitScript(holdClock);
   const page = await context.newPage(), problems = [];
+  if (size.insets && !await pretend(page, size.insets)) { console.log(`- ${engine} ${name} skipped: this engine has no insets`); await context.close(); return true; }
   page.captureName = `${engine}-${name}`;
   page.setDefaultTimeout(15_000);
   // The first problem ends the scenario on the spot, so the screenshot and trace show where it happened.
@@ -761,7 +806,7 @@ if (!existsSync(`${dist}/index.html`)) { console.error(`Nothing to play in ${dis
 await rm(failures, { recursive: true, force: true });
 if (captures) await mkdir(captures, { recursive: true });
 const asked = process.env.BROWSERS?.split(','), only = process.argv[2];
-const chosen = scenarios.filter(s => !only || `${s.name}-${s.size.width}x${s.size.height}`.includes(only));
+const chosen = scenarios.filter(s => !only || named(s).includes(only));
 if (!chosen.length) { console.error(`No scenario matches ${only}.`); process.exit(1); }
 const server = await serve();
 let ran = 0, failed = 0;
