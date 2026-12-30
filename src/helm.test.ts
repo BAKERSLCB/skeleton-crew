@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BATTLE_KEY, restoreBattle, snapshotBattle } from './battle-save';
 import { BOARDING, moveCrewById, queueBoard, queueRetreat, type ShipId } from './boarding';
-import { createCombat, makeShip, seeded, step, systemOutput, type Combat } from './combat';
+import { createCombat, makeShip, postOf, seeded, step, systemOutput, type Combat } from './combat';
 import { cuesSince } from './cues';
 import { createFleetCombat, makeFleetShip } from './fleet-battle';
 import { incomingShots } from './gunnery';
@@ -152,6 +152,31 @@ describe('who is at the wheel', () => {
     c.paused = false; step(c, .1);
     expect(c.helm!.orders.player).toBe('disengage');
   });
+  it('never shows or uses an old order under a new hand while paused', () => {
+    const c = calm(fight()), { helm, rail } = planOf(c.player), read = () => { const s = helmStatus(c, 'player')!; return [s.operator?.id, s.order, s.trend, s.text]; };
+    const relieve = (order: HelmOrder) => {
+      Object.assign(who(c, 'kit'), { room: helm, destination: helm, travel: 0 }); Object.assign(who(c, 'rook'), { room: rail, destination: rail, travel: 0 });
+      delete who(c, 'kit').route; step(c, .1);
+      expect(setHelm(c, order).ok).toBe(true);
+      Object.assign(who(c, 'rook'), { room: helm, destination: helm });
+      moveCrewById(c, 'kit', 'player', rail);
+      expect(helmStatus(c, 'player')!.operator?.id).toBe('rook');
+    };
+    sails(c, 'player', 3); sails(c, 'enemy', 0);
+    relieve('disengage');
+    const paused = read();
+    expect(paused).toEqual(['rook', 'maintain', 'holding', 'Rook is holding range.']);
+    step(c, .1);
+    expect(read()).toEqual(paused);
+    relieve('evade');
+    const dodge = systemOutput(c, c.player, 'sails').amount;
+    expect(dodge).toBeCloseTo(.15);
+    step(c, .1);
+    expect(systemOutput(c, c.player, 'sails').amount).toBe(dodge);
+    // Nor does it carry the ship away on the last tick.
+    relieve('disengage'); c.helm!.gap = ESCAPE_GAP; step(c, .1);
+    expect(c.result).toBe(null);
+  });
   it('halves the dodge while adrift and doubles it under evade, everywhere it is read', () => {
     const c = calm(fight()), dodge = () => systemOutput(c, c.player, 'sails').amount;
     sails(c, 'player', 2);
@@ -183,6 +208,17 @@ describe('what drives her', () => {
     const { gap } = c.helm!;
     run(c, 3);
     expect(c.helm).toMatchObject({ gap, trend: 0 });
+  });
+  it('tells sails that need retaking from sails that need mending', () => {
+    const c = calm(fight()), { stations } = planOf(c.player), [first, ...rest] = stations.sails;
+    sails(c, 'player', 3);
+    for (const id of stations.sails) c.boarding.capture.player[id].captured = true;
+    expect(helmStatus(c, 'player')!.problems).toEqual([{ kind: 'sails-captured', text: 'The sails are captured' }]);
+    // One wrecked and the rest taken: retaking them still brings some canvas back.
+    c.player.rooms[first].health = 0;
+    expect(kinds(c)).toEqual(['sails-captured']);
+    for (const id of rest) c.player.rooms[id].health = 0;
+    expect(kinds(c)).toEqual(['sails-wrecked']);
   });
   it('says when the enemy matches us and when they are faster', () => {
     const c = calm(fight());
@@ -242,14 +278,44 @@ describe('lines and range', () => {
     expect(c.helm!.gap).toBe(gap);
     expect(helmStatus(c, 'player')).toMatchObject({ trend: 'holding', canCut: true, problems: [{ kind: 'line' }] });
     expect(cutLine(c, 'player')).toEqual({ ok: true });
-    expect(who(c, 'nell').transit).toMatchObject({ phase: 'queued' });
-    expect(c.boarding.hooks.player).toEqual({ active: null, queue: ['nell'], cooldown: BOARDING.cooldown });
+    // Our own cut calls her off, so no hook goes back over while we pull away.
+    expect(who(c, 'nell')).toMatchObject({ transit: null, destination: postOf(who(c, 'nell')) });
+    expect(c.boarding.hooks.player).toEqual({ active: null, queue: [], cooldown: BOARDING.cooldown });
     step(c, .1);
     expect(c.helm!.gap).toBeGreaterThan(gap);
     expect(cutLine(c, 'player')).toEqual({ ok: false, reason: 'No line to cut' });
+    sails(c, 'enemy', 3); steer(c, 'enemy', 'maintain'); run(c, BOARDING.cooldown + 8);
+    expect(inBoardingRange(c)).toBe(true);
+    expect(who(c, 'nell')).toMatchObject({ shipId: 'player', room: postOf(who(c, 'nell')), transit: null });
     // Closing on a line is allowed.
     const d = hooked('attachment'); setHelm(d, 'close'); run(d, .5);
     expect(d.helm!.trend).toBeLessThan(0);
+  });
+  it('leaves a boarder waiting at the rail when the enemy cuts the hook', () => {
+    const c = hooked('attachment');
+    expect(cutLine(c, 'enemy').ok).toBe(true);
+    expect(who(c, 'nell').transit).toMatchObject({ phase: 'queued' });
+    expect(c.boarding.hooks.player).toEqual({ active: null, queue: ['nell'], cooldown: BOARDING.cooldown });
+    until(c, () => who(c, 'nell').shipId === 'enemy', 20);
+  });
+  it('brings people home before a boarder who is only waiting for range', () => {
+    const c = calm(fight()), nell = who(c, 'nell'), vesper = who(c, 'vesper');
+    for (const p of c.enemy.crew) if (p.id !== 'enemy-0') p.health = 0;
+    queueBoard(c, 'nell', planOf(c.enemy).sickBay);
+    until(c, () => nell.shipId === 'enemy' && !nell.transit && !nell.travel);
+    c.helm!.gap = 900; run(c, BOARDING.cooldown);
+    expect(queueBoard(c, 'vesper', planOf(c.enemy).sickBay).ok).toBe(true);
+    until(c, () => vesper.transit?.phase === 'staging' && !vesper.travel);
+    queueRetreat(c, 'nell');
+    run(c, 15);
+    expect(c.boarding.hooks.player).toMatchObject({ active: 'nell', queue: ['vesper'] });
+    const raw = snapshotBattle(c)!, loaded = restoreBattle(raw);
+    expect(loaded.status === 'ok' && JSON.parse(snapshotBattle(loaded.combat)!)).toEqual(JSON.parse(raw));
+    c.helm!.gap = BOARD_RANGE - 10;
+    until(c, () => nell.shipId === 'player', BOARDING.cross + .5);
+    expect(vesper.shipId).toBe('player');
+    // Her turn comes next.
+    until(c, () => vesper.shipId === 'enemy', 10);
   });
   it('needs somebody at the wheel to cut, and spares our own people coming home', () => {
     const c = hooked('crossing'), nell = who(c, 'nell');
@@ -358,6 +424,19 @@ describe('getting away', () => {
     steer(c, 'enemy', 'disengage'); step(c, .1);
     expect(c).toMatchObject({ result: 'escaped', helm: { escaped: 'enemy' } });
   });
+  it('goes to the faster ship when both are running, and to us on a tie', () => {
+    const escaped = (ours: number, theirs: number) => {
+      const c = calm(fight());
+      sails(c, 'player', ours); sails(c, 'enemy', theirs);
+      setHelm(c, 'disengage'); steer(c, 'enemy', 'disengage');
+      until(c, () => !!c.result);
+      return [c.helm!.escaped, c.events.at(-1)];
+    };
+    expect(escaped(0, 3)).toEqual(['enemy', 'The enemy got away. No plunder.']);
+    expect(escaped(1, 3)[0]).toBe('enemy');
+    expect(escaped(3, 1)[0]).toBe('player');
+    expect(escaped(2, 2)).toEqual(['player', 'We got away. No plunder.']);
+  });
   it('is no way out of sinking on the same tick', () => {
     const c = calm(fight()); away(c);
     c.helm!.gap = ESCAPE_GAP; c.player.hull = 0;
@@ -376,6 +455,24 @@ describe('the Black Fin at her own helm', () => {
     expect(c.boarding.hooks.player.cooldown + c.elapsed).toBeGreaterThan(BOARDING.cooldown);
     expect(c.enemy.crew.every(p => p.shipId === 'enemy')).toBe(true);
     expect(c.events.at(-1)).toContain('The enemy got away. No plunder.');
+  });
+  it.each(HULL_IDS)('lets a recalled boarder leave her while she runs (%s)', hull => {
+    const c = fight(hull), nell = who(c, 'nell');
+    c.player.power.cannons = 0; c.enemy.power.cannons = 0; sails(c, 'player', 3);
+    // Nell is kept on her feet: this is about the line, not the fight at the rail.
+    const hold = (done: () => boolean, seconds: number) => until(c, () => { nell.health = 100; return done(); }, seconds);
+    queueBoard(c, 'nell', planOf(c.enemy).rail);
+    hold(() => nell.shipId === 'enemy', 20);
+    c.enemy.hull = c.enemy.maxHull * .29; setHelm(c, 'close');
+    hold(() => c.helm!.orders.enemy === 'disengage', 10);
+    queueRetreat(c, 'nell');
+    hold(() => nell.shipId === 'player', BOARDING.cross + 2);
+    expect(c.events.join(' ')).not.toContain('Nell loses the line');
+    // Anyone still coming over is cut off.
+    until(c, () => c.boarding.hooks.player.cooldown === 0, 20);
+    expect(inBoardingRange(c) && queueBoard(c, 'nell', planOf(c.enemy).rail).ok).toBe(true);
+    until(c, () => /Nell loses the line|Nell's hook lets go/.test(c.events.join(' ')), 20);
+    expect(nell.shipId).toBe('player');
   });
   it('comes back into boarding range when she has someone to send', () => {
     const c = fight();
