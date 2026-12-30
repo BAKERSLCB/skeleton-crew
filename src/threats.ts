@@ -112,7 +112,7 @@ export function threatText(t: Threat): string {
       return `⚠ Broadside at your ${room} in ${countdown(t)}. ${t.bracer ? `${t.bracer} is bracing: half the fire and breach risk.` : t.runner ? `${t.runner} is on the way to brace.` : 'Send crew there to brace, or power Sails to dodge.'}`;
   }
 }
-/** Short label drawn on the canvas: inside a boarded room, or on the tab beside an aimed one. */
+/** Short label drawn on the canvas, on a tab beside the threatened room. */
 export function threatBadge(t: Threat): string {
   switch (t.kind) {
     case 'hook': return `⚠ HOOK ${t.seconds.toFixed(0)}s`;
@@ -122,6 +122,11 @@ export function threatBadge(t: Threat): string {
     case 'captured': { const system = t.place ? t.place.system : ROOM_SYSTEM[t.room]; return system ? `CAPTURED · ${system.toUpperCase()} OFF` : 'CAPTURED'; }
     case 'aimed': return t.held ? 'AIM HELD' : `${t.bracer ? 'BRACED' : 'AIMED'} ${countdown(t)}`;
   }
+}
+
+/** The boarding half of a tab shared with a broadside: "BOARDER · AIMED 3s". What a capture stops is on the command line. */
+export function sharedBadge(t: Threat): string {
+  return t.kind === 'captured' ? 'CAPTURED' : t.kind === 'capturing' ? `CAPTURING ${countdown(t)}` : threatBadge(t).replace('⚠ ', '');
 }
 
 /** The first hostile hook that is visibly attached or crossing; a cancelled queue never counts. */

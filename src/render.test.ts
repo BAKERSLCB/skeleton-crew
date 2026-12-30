@@ -246,23 +246,25 @@ describe('walking room by room (#46)', () => {
 describe('incoming broadside marker (#43)', () => {
   /** Records text with its position, and every path point, so motion shows up as a difference. */
   function record(c: Combat, w: number, h: number, reducedMotion = false) {
-    const texts: { label: string; y: number }[] = [], points: number[] = [], noop = () => {};
+    const texts: { label: string; x: number; y: number; w: number; max: number }[] = [], points: number[] = [], noop = () => {};
     const ctx = new Proxy({
-      fillText: (label: string, _x: number, y: number) => texts.push({ label, y }),
+      fillText: (label: string, x: number, y: number, max = Infinity) => texts.push({ label, x, y, w: label.length * 6, max }),
       moveTo: (x: number, y: number) => points.push(x, y), lineTo: (x: number, y: number) => points.push(x, y),
       measureText: (label: string) => ({ width: label.length * 6 }), createLinearGradient: () => ({ addColorStop: noop }),
     }, { get: (target, key) => Reflect.get(target, key) ?? noop });
     const canvas = { getBoundingClientRect: () => ({ width: w, height: h }), getContext: () => ctx };
     drawBattle(canvas as unknown as HTMLCanvasElement, c, null, false, c.elapsed, { reducedMotion });
-    return { texts, labels: texts.map(t => t.label), points };
+    return { texts, labels: texts.map(t => t.label), points, boxes: layoutRooms(w, h) };
   }
   function marked(room: number) {
     const c = createCombat(makeShip(), true, seeded(1)); c.boarding.aiEnabled = false;
     c.enemy.charge = .84; c.incoming = room; return c;
   }
 
-  // Battlefield sizes measured in the browser for 844x390 and 667x320 viewports.
-  it.each([[844, 160], [667, 117]])('fits the tab outside every room of the %ix%i battlefield', (w, h) => {
+  // The phone battlefields are 844x190 (844x390 viewport), 667x175 (667x375) and 667x137 (667x320), measured in
+  // the browser. The smaller two here are the least the layout has ever had to fit.
+  const FIELDS = [[844, 190], [667, 175], [667, 137], [844, 160], [667, 117]] as const;
+  it.each(FIELDS)('fits the tab outside every room of the %ix%i battlefield', (w, h) => {
     const boxes = layoutRooms(w, h).slice(0, 6);
     for (const b of boxes) {
       const tab = roomTab(b, 80);
@@ -281,14 +283,30 @@ describe('incoming broadside marker (#43)', () => {
     }
     expect(layoutRooms(667, 117).some(b => b.tabTop !== undefined)).toBe(false);
   });
-  it.each([[844, 160], [667, 117]])('keeps room name, capture badge and marker together at %ix%i', (w, h) => {
+  it.each(FIELDS)('gives a boarded room that is also aimed at one tab, outside the room, at %ix%i', (w, h) => {
     const c = marked(2), raider = c.enemy.crew[0];
     raider.shipId = 'player'; raider.room = raider.destination = 2;
     c.player.rooms[2].fire = .5; c.boarding.capture.player[2].progress = 1;
-    const { labels, texts } = record(c, w, h);
-    expect(labels).toEqual(expect.arrayContaining(['Sails', '⚠ CAPTURING 2.0s', 'AIMED 3s', '84%']));
-    const y = (label: string) => texts.find(t => t.label === label)!.y;
-    expect(y('AIMED 3s')).toBeLessThan(y('Sails')); expect(y('⚠ CAPTURING 2.0s')).toBeGreaterThan(y('Sails'));
+    const { labels, texts, boxes } = record(c, w, h);
+    expect(labels).toEqual(expect.arrayContaining(['Sails', 'CAPTURING 2s · AIMED 3s', '84%']));
+    expect(labels.filter(l => /CAPTUR|AIMED/i.test(l))).toHaveLength(1);
+    const tab = texts.find(t => t.label.startsWith('CAPTURING'))!;
+    expect(tab.y).toBeLessThan(boxes[2].y); expect(tab.w).toBeLessThanOrEqual(tab.max); // Beside free rooms it is never squeezed.
+  });
+  it.each(FIELDS)('keeps every boarding label off the rooms, and off the other tabs, at %ix%i', (w, h) => {
+    for (let room = 0; room < 6; room++) for (let target = 0; target < 6; target++) {
+      const c = marked(target), [raider, second] = c.enemy.crew;
+      Object.assign(raider, { shipId: 'player', room, destination: room });
+      Object.assign(second, { shipId: 'player', room: (room + 2) % 6, destination: (room + 2) % 6 });
+      const { texts, boxes } = record(c, w, h), tabs = texts.filter(t => /BOARDER|AIMED|BRACED/.test(t.label));
+      expect(tabs).toHaveLength(new Set([room, (room + 2) % 6, target]).size);
+      const spans = tabs.map(t => ({ y: t.y, left: t.x, right: t.x + Math.min(t.w, t.max) }));
+      for (const [i, a] of spans.entries()) {
+        for (const b of boxes) expect(a.y > b.y && a.y < b.y + b.h).toBe(false);
+        expect(a.left).toBeGreaterThanOrEqual(0); expect(a.right).toBeLessThan(boxes[6].x); expect(a.y).toBeLessThan(h);
+        for (const b of spans.slice(i + 1)) expect(a.y !== b.y || a.right <= b.left || b.right <= a.left).toBe(true);
+      }
+    }
   });
   it('says in words whether the shot is aimed, braced or held', () => {
     expect(record(marked(5), 667, 117).labels).toContain('AIMED 3s');

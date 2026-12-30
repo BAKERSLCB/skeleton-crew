@@ -152,7 +152,7 @@ class Voyage {
     assert.equal(problem, '', `${selector} is ${problem}`);
     return target;
   }
-  /** Every enabled battle control at once, with no tip or dialog in the way. */
+  /** Every enabled battle control at once: no tip or dialog may be in the way. */
   async allReachable() {
     const buttons = this.$('#app header button, .battle-screen button:not(:disabled)').filter({ visible: true });
     assert(await buttons.count() > 25, 'battle controls are missing');
@@ -309,7 +309,7 @@ const ROOMS = ['Cannons', 'Ward-witch', 'Sails', 'Bilge pumps', 'Cargo hold', 'Q
 async function victory(v, url) {
   await v.open(url); await v.newVoyage(22);
   await v.sail('sea-1-0'); await v.answer(0, 25);
-  await v.sail('sea-2-0'); await v.opening(); await v.snap('battle');
+  await v.sail('sea-2-0'); await v.opening(); if (v.size.touch) await v.allReachable(); await v.snap('battle');
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
   await v.raid('rook', 4); await v.retreat('rook');
   await v.win(35);
@@ -317,7 +317,7 @@ async function victory(v, url) {
   await v.reload();
   await v.purse(); await v.says('[data-item="recruit-gunner"]', /Sold out/, true);
   await v.buy('recruit-mender', 40); await v.press('.port-leave'); await v.charted(0);
-  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); await v.says('#hint-primary', /^Sink the Black Fin salvage rig:/); assert.equal(await v.$('.crew-card').count(), 5);
+  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); await v.says('#hint-primary', /^Sink the Black Fin salvage rig:/); await v.says('.enemy-status .status-label', /^ ?BLACK FIN( · SALVAGE RIG)?$/); assert.equal(await v.$('.crew-card').count(), 5);
   await v.snap('battle-five'); await v.aim(0); await v.resume();
   await v.page.evaluate(() => window.voyageAdvance(20));
   const before = await v.save();
@@ -356,7 +356,7 @@ async function sunk(v, url) {
   await v.sail('sea-1-1'); await v.answer(1, -10);
   await v.sail('sea-2-1'); await v.opening();
   for (const system of ['cannons', 'cannons', 'ward', 'ward', 'sails']) await v.power(system, -1);
-  await v.says('.power-budget', /5\/6/); await v.resume();
+  await v.says('.power-budget', /^POWER\s*5\s*spare$/); await v.resume();
   assert.equal(await v.play(), 'over');
   await v.ended(/keeps.*her secrets/, /The Wayward sank to The Black Fin/, 0);
   await v.press('#end-title', { scrolls: true });
@@ -505,7 +505,7 @@ async function insets(v, url) {
     // Every other place a card can name, on every card. The battle is paused, so nothing writes over them.
     const cut = await page.evaluate(places => [...document.querySelectorAll('.crew-location')].flatMap(e => {
       const own = e.textContent, long = places.filter(place => { e.textContent = place; return e.scrollWidth > e.clientWidth; });
-      e.textContent = own; return long;
+      e.textContent = own; if (e.scrollHeight > e.clientHeight + 1) long.push(`the lower edge of ${own}`); return long;
     }), [...ROOMS.flatMap(room => [`Enemy ${room}`, `→ ${room}`]), 'Retreat queued', 'Retreating', '✚ Healing']);
     assert.deepEqual(cut, [], `cut short ${at}`);
     const names = await page.evaluate(() => [...document.querySelectorAll('.crew-card')].filter(card => {
