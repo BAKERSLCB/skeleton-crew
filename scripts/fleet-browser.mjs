@@ -28,7 +28,8 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const bay = (side, n) => `[data-side="${side}"][data-bay="${n}"]`;
   const centre = async s => { const b = await page.locator(s).boundingBox(); assert(b && b.width >= 44 && b.height >= 44, 'Unreachable ' + s); return [b.x + b.width / 2, b.y + b.height / 2]; };
   const touch = async s => { await page.touchscreen.tap(...await centre(s)); await settled(); };
-  const drag = async (from, to, steps = 12) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps }); await page.mouse.up(); await settled(); };
+  /** A slow drag pans. A quick one is a swipe to the other ship, and some engines send thirty moves in no time. */
+  const drag = async (from, to, steps = 12) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps }); await page.waitForTimeout(430); await page.mouse.up(); await settled(); };
   const check = async () => {
     const issues = await page.evaluate(() => [...document.querySelectorAll('main button:not([data-bay])')].filter(b => {
       if (!b.getClientRects().length || b.closest('#guns')) return false;
