@@ -45,6 +45,9 @@ export class VfxState {
         case 'extinguish': if (cue.ship === 'player') popup('✓ FIRE OUT', 'good'); break;
         case 'sealed': if (cue.ship === 'player') popup('✓ SEALED', 'good'); break;
         case 'hook': popup(cue.faction === 'enemy' ? '⚠ HOOK!' : '⚓ HOOK SET', cue.faction === 'enemy' ? 'danger' : 'info'); burst('grapple'); break;
+        case 'harpoon-hit': popup(cue.ship === 'player' ? '⚠ HARPOONED!' : '⚓ HARPOON HOLDS', cue.ship === 'player' ? 'danger' : 'good'); burst('grapple'); break;
+        case 'harpoon-miss': popup('HARPOON MISSED', 'info'); break;
+        case 'line-parted': popup('LINE PARTED', 'info'); break;
         case 'land': popup(`${cue.who ?? 'Boarder'} BOARDS`, cue.faction === 'enemy' ? 'danger' : 'info'); break;
         case 'clash': popup('⚔ CLASH', 'info'); burst('spark'); break;
         case 'down': popup(`✖ ${cue.who ?? 'Pirate'} DOWN`, cue.faction === 'player' ? 'danger' : 'good'); break;

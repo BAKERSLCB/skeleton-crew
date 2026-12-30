@@ -17,6 +17,8 @@
 #guns { overflow-x:auto; justify-content:flex-start }
 #guns button { flex:1 0 auto; padding-inline:8px }
 #guns #cancel { color:var(--red) }
+#guns .ready { color:var(--gold) } #guns [data-iron] svg { width:20px; height:20px } #guns [data-iron] small { min-width:70px }
+#ashore { margin:0 0 9px }
 /* The card keeps one width, so nothing beside it moves while somebody works. */
 footer.picked { grid-template-columns:auto minmax(0,1fr) auto }
 #locate { width:clamp(122px,20cqw,176px); min-width:0 } #locate > span { min-width:0 } #locate small,#locate strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }

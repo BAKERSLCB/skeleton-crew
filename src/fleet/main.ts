@@ -19,7 +19,12 @@ import { art } from '../horizon/icons';
 import { gestures } from '../horizon/input';
 import { bounds, sides } from '../horizon/scene';
 import { cutLine, disengageWarning, escapeText, HELM_ORDERS, helmStatus, setHelm, type HelmOrder } from '../helm';
-import { hasSystem, planOf, spaceName, type HullId } from '../plans';
+import { hasSystem, kindAt, planOf, spaceName, type HullId } from '../plans';
+import { LOADS, setAmmo } from '../ammo';
+import { fireHarpoon, harpoonLines, harpoonStatus, releaseHarpoon, type HarpoonStatus } from '../harpoon';
+import { oarReport } from '../oars';
+import { awayAtEnd, boardingProblem } from '../parties';
+import { sailTargets } from '../sails';
 import { systemReadout } from '../readouts';
 import { playerThreats, type Threat } from '../threats';
 import { live, warnings } from './alerts';
@@ -109,7 +114,7 @@ const store = {
   /** Remembers which of the two to open next time. */
   mode(tours: boolean) { touring = tours; try { localStorage.setItem(MODE_KEY, tours ? 'cruise' : 'fight'); } catch { /* As in Keep. */ } },
 };
-function start(hull: HullId) { store.mode(false); fight.claim(); begin(createFleetCombat(makeFleetShip(hull)), 'Paused · Look around, give orders, then press play'); store.save(); }
+function start(hull: HullId) { store.mode(false); fight.claim(); begin(createFleetCombat(makeFleetShip(hull), { chain: true }), 'Paused · Look around, give orders, then press play'); store.save(); }
 function voyage(hull: HullId) {
   store.mode(true); tour.claim(); leg.claim(); leg.write(null);
   cruise = createCruise(crypto.getRandomValues(new Uint32Array(1))[0], hull);
@@ -197,6 +202,20 @@ function helmOrder(o: HelmOrder) {
   const told = setHelm(c, o);
   info(told.ok ? helmStatus(c, 'player')!.text : told.reason, 3600);
 }
+/** What a harpoon button says under its name: the one thing it waits for, or what a tap would do. */
+function ironText(s: HarpoonStatus): string {
+  if (s.line) return `Let go · ${Math.ceil(s.line.left)}s left`;
+  if (s.state === 'flying') return 'In the air';
+  const [first] = s.problems;
+  if (!first) return 'Ready · Fire';
+  return first.kind === 'loading' ? s.ready === null ? 'Not loaded' : `Loading ${Math.max(1, Math.ceil(s.ready))}s` : { captured: 'Captured', broken: 'Broken', unmanned: 'Nobody there', busy: 'Crew busy', range: `Reaches ${s.range / 10} m` }[first.kind];
+}
+function harpoon(space: number | undefined) {
+  const s = space === undefined ? null : harpoonStatus(c, 'player', space);
+  if (!s) return;
+  const told = s.action === 'release' ? releaseHarpoon(c, 'player', s.space) : fireHarpoon(c, 'player', s.space);
+  info(told.ok ? s.action === 'release' ? 'Line let go' : 'Harpoon away' : told.reason, 3200);
+}
 function choose(side: Side, space: number) {
   const question = asked;
   detach(); asked = question;
@@ -218,7 +237,9 @@ function choose(side: Side, space: number) {
 }
 function describe(side: Side, space: number): string {
   const ship = c[SHIP[side]], r = ship.rooms[space], crew = occupants(c, SHIP[side], space).filter(p => p.health > 0);
-  const state = [r.health < 99.5 && `${Math.round(r.health)}% sound`, r.fire > .01 && 'on fire', r.breach > .01 && 'leaking', r.water > .15 && 'flooded', c.boarding.capture[SHIP[side]][space].captured && 'captured'].filter(Boolean);
+  const state = [r.health < 99.5 && kindAt(ship, space) !== 'rigging' && `${Math.round(r.health)}% sound`, r.fire > .01 && 'on fire', r.breach > .01 && 'leaking', r.water > .15 && 'flooded', c.boarding.capture[SHIP[side]][space].captured && 'captured'].filter(Boolean);
+  const sail = sailTargets(c, SHIP[side]).find(t => t.space === space), iron = harpoonStatus(c, SHIP[side], space), bank = oarReport(c, SHIP[side])?.banks.find(b => b.bay === space && b.fitted);
+  if (sail) state.unshift(sail.text); else if (iron && side === 0) state.push(ironText(iron).toLowerCase()); else if (bank?.thrust) state.push(bank.pulling ? 'rowing' : 'oars resting');
   return [spaceName(ship, space), ...state, crew.length ? crew.map(p => p.name).join(', ') : 'nobody here'].join(' · ');
 }
 function pick(p: Point) {
@@ -295,6 +316,8 @@ function guide() {
     '<p><strong>Aim.</strong> Point every gun at one room, or pick a gun and give it a target of its own.</p>' +
     '<p><strong>Helm.</strong> Someone at the wheel can close in, hold range, evade or pull away. Sails do the pushing, so give them power. The number under Sea is the gap between the ships.</p>' +
     '<p><strong>Board.</strong> Choose a pirate and tap Board, then a room on the Black Fin. The ships must be within 60 m. They cross from rail to rail. Bring them home with Come home.</p>' +
+    '<p><strong>Harpoon.</strong> Load it with one pirate, then fire it from Aim. It holds the ships together and winds them closer. The other ship can cut the line from her helm, and so can you.</p>' +
+    '<p><strong>Sails and oars.</strong> Shoot the rigging and a ship slows and dodges less. Torn canvas can be patched but not made whole before harbour. Two pirates on the oars keep a ship moving without sails, and get tired.</p>' +
     '<div id="settings"><button id="labels"></button><button id="motion"></button><button id="mute"></button><button id="reset">Restart fight</button></div>');
   settings();
 }
@@ -316,20 +339,31 @@ function updateTargets() {
 }
 
 const ALERT: Record<Threat['kind'], string> = { captured: 'Captured', capturing: 'Being captured', boarder: 'Boarder', crossing: 'Boarder crossing', hook: 'Enemy hook', aimed: 'Broadside' };
+function alertTitle(t: Threat): string {
+  const n = t.count ?? 1;
+  if (t.harpoon) return t.harpoon.cut === null ? 'Harpooned · Cut the line' : 'Cutting the line';
+  if (t.kind === 'hook') return t.mustering ? n > 1 ? `${n} raiders gathering` : 'Raider at the rail' : n > 1 ? `Enemy hook · ${n} raiders` : ALERT.hook;
+  return n > 1 && (t.kind === 'crossing' || t.kind === 'boarder') ? `${n} boarders${t.kind === 'crossing' ? ' crossing' : ''}` : ALERT[t.kind];
+}
 function alerts(threats: Threat[]) {
   const shown = warnings(threats), host = el('alerts');
   while (host.children.length > shown.length) host.lastChild!.remove();
   shown.forEach((t, i) => {
     let b = host.children[i] as HTMLButtonElement;
     if (!b) { b = document.createElement('button'); b.innerHTML = '<span><strong></strong><small></small></span>'; host.append(b); }
-    b.dataset.alert = String(t.room);
-    const name = spaceName(c.player, t.room), seconds = t.seconds > 0 && Number.isFinite(t.seconds) ? ` ${Math.ceil(t.seconds)}s` : '';
-    put(b.querySelector('strong')!, ALERT[t.kind] + seconds); put(b.querySelector('small')!, name + (t.bracer ? ` · ${t.bracer} bracing` : ''));
+    b.dataset.alert = String(t.room); b.dataset.line = t.harpoon ? 'yes' : '';
+    const name = spaceName(c.player, t.room), left = t.harpoon ? t.harpoon.cut ?? 0 : t.seconds, seconds = left > 0 && Number.isFinite(left) ? ` ${Math.ceil(left)}s` : '';
+    put(b.querySelector('strong')!, alertTitle(t) + seconds); put(b.querySelector('small')!, name + (t.bracer ? ` · ${t.bracer} bracing` : ''));
   });
-  const say = shown.map(t => `${ALERT[t.kind]}, ${spaceName(c.player, t.room)}`).join('. ');
+  const say = shown.map(t => `${alertTitle(t)}, ${spaceName(c.player, t.room)}`).join('. ');
   if (say !== spoken) { spoken = say; put(el('spoken'), say); }
 }
 
+/** Who of ours was over there when it ended. An escape already names them. */
+function ashore(): string {
+  const ours = awayAtEnd(c).filter(p => p.faction === 'player'), said = ours.map(p => p.name), all = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0];
+  return !said.length || c.result === 'escaped' ? '' : c.result === 'win' ? `${all} ${said.length > 1 ? 'come' : 'comes'} back aboard` : `${all} went down with her`;
+}
 function controls(threats: Threat[]) {
   const over = !!c.result, chosen = mates();
   for (const side of sides) {
@@ -373,28 +407,37 @@ function controls(threats: Threat[]) {
   }
   caption('posts', art.anchor, 'Posts'); caption('wheel', art.helm, 'Helm'); el('wheel').classList.toggle('bad', !helm.operator); caption('power', art.power, 'Power'); caption('aim', art.locate, 'Aim');
   if (aiming) {
-    const guns = c.player.guns!, key = guns.map(g => gunTarget(c, g)).join() + gun;
+    const guns = c.player.guns!, irons = c.player.harpoons ?? [], { ammo } = c.player, key = [guns.map(g => gunTarget(c, g)), gun, irons.map(h => h.space), ammo].join(), at = el('guns').contains(document.activeElement) ? document.activeElement : null;
     if (el('guns').dataset.key !== key) {
       el('guns').dataset.key = key;
-      el('guns').innerHTML = `<button id="cancel">Cancel</button><button data-gun="all" aria-pressed="${gun === null}">All guns</button>` + guns.map(g => `<button data-gun="${g.space}" aria-pressed="${gun === g.space}"><span>${spaceName(c.player, g.space)}<small>${spaceName(c.enemy, gunTarget(c, g))}</small></span></button>`).join('');
+      el('guns').innerHTML = `<button id="cancel">Cancel</button><button data-gun="all" aria-pressed="${gun === null}">All guns</button>` + guns.map(g => `<button data-gun="${g.space}" aria-pressed="${gun === g.space}"><span>${spaceName(c.player, g.space)}<small>${spaceName(c.enemy, gunTarget(c, g))}</small></span></button>`).join('') +
+        irons.map(h => `<button data-iron="${h.space}">${art.hook}<span>${spaceName(c.player, h.space)}<small></small></span></button>`).join('') +
+        (ammo ? `<button id="load"><span>${LOADS[ammo].name}<small>${ammo === 'round' ? 'Use chain' : 'Use round'}</small></span></button>` : '');
+      if (at) refocus(el('guns'), at);
+    }
+    for (const b of el('guns').querySelectorAll<HTMLElement>('[data-iron]')) {
+      const s = harpoonStatus(c, 'player', Number(b.dataset.iron))!;
+      put(b.querySelector('small')!, ironText(s)); b.classList.toggle('ready', s.action === 'fire');
     }
   }
   if (steering) {
-    const key = [helm.order, !!helm.operator, helm.canCut].join(), at = el('helm').contains(document.activeElement) ? document.activeElement : null;
+    const ours = harpoonLines(c, 'player')[0], line = helm.canCut || helm.cutting !== null || !ours ? 'cut' : 'let-go', key = [helm.order, !!helm.operator, helm.canCut, line].join(), at = el('helm').contains(document.activeElement) ? document.activeElement : null;
     if (el('helm').dataset.key !== key) {
       el('helm').dataset.key = key;
       el('helm').innerHTML = '<button id="back">Back</button>' +
         HELM_ORDERS.map(o => `<button data-helm="${o}" aria-pressed="${!!helm.operator && helm.order === o}" ${helm.operator ? '' : 'disabled'}>${HELM[o][0]}<span>${HELM[o][1]}</span></button>`).join('') +
-        `<button id="cut" ${helm.canCut ? '' : 'disabled'}>${art.hook}<span>Cut line</span></button>`;
+        `<button id="${line}" ${helm.canCut || line === 'let-go' ? '' : 'disabled'}>${art.hook}<span>${line === 'cut' ? 'Cut line' : 'Let go'}</span></button>`;
       // The row is made again when a hook lands or the order changes. A keyboard stays where it was.
       if (at) refocus(el('helm'), at);
     }
+    if (line === 'cut') put(el('cut').querySelector('span')!, helm.cutting === null ? 'Cut line' : `Cutting ${Math.max(1, Math.ceil(helm.cutting - 1e-6))}s`);
   }
   el('result').hidden = !over; el('onward').hidden = !touring; put(el('onward'), cruise?.phase === 'over' ? 'Captain’s log' : 'Into harbour'); el('again').hidden = el('swap').hidden = touring;
   if (over) put(el('result').querySelector('h2')!, c.result === 'win' ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost');
+  if (over) { const fate = ashore(); put(el('ashore'), fate); el('ashore').hidden = !fate; }
   for (const b of document.querySelectorAll<HTMLButtonElement>('#pause,#crew,#decks button,#actions button')) b.disabled = over;
   alerts(over ? [] : threats);
-  const tip = over ? '' : message || (aiming ? `Tap an enemy room for ${gun === null ? 'all guns' : spaceName(c.player, gun)}` : steering ? helm.text : mode === 'board' ? `Tap where ${names(chosen)} should board` : c.paused && camera.whole && !threats.some(live) ? 'Paused' : '');
+  const tip = over ? '' : message || (aiming ? `Tap an enemy room for ${gun === null ? 'all guns' : spaceName(c.player, gun)}` : steering ? helm.text : mode === 'board' ? [`Tap where ${names(chosen)} should board`, boardingProblem(c, 'player')].filter(Boolean).join(' · ') : c.paused && camera.whole && !threats.some(live) ? 'Paused' : '');
   el('notice').hidden = !tip; el('notice').classList.toggle('low', !camera.whole); put(el('notice'), tip);
   updateTargets();
 }
@@ -413,8 +456,9 @@ document.addEventListener('click', e => {
     if (several) { picked = pickMany(picked, mate); roster(true); }
     else { dialog.close(); select([mate]); }
   } else if (power) { allocate(c.player, power as System, Number(change)); powerMenu(); }
-  else if (alert !== undefined) { cancel(); detach(); camera.room(0, vessels[0].rooms[Number(alert)], !quiet); }
+  else if (alert !== undefined) { cancel(); detach(); camera.room(0, vessels[0].rooms[Number(alert)], !quiet); if (b.dataset.line) mode = 'helm'; }
   else if (b.dataset.helm) helmOrder(b.dataset.helm as HelmOrder);
+  else if (b.dataset.iron) harpoon(Number(b.dataset.iron));
   else if (b.dataset.gun) gun = b.dataset.gun === 'all' ? null : Number(b.dataset.gun);
   else if (deck !== undefined) goto(camera.side, Number(deck));
   else if (side !== undefined && bay !== undefined) choose(Number(side) as Side, Number(bay));
@@ -461,7 +505,9 @@ document.addEventListener('click', e => {
     case 'cancel': mode = 'inspect'; info('Target unchanged'); break;
     case 'back': mode = 'inspect'; info(); break;
     case 'wheel': mode = 'helm'; info(); break;
-    case 'cut': { const told = cutLine(c, 'player'); info(told.ok ? 'Line cut' : told.reason); break; }
+    case 'cut': { const told = cutLine(c, 'player'); info(told.ok ? helmStatus(c, 'player')!.cutting === null ? 'Line cut' : 'Cutting the harpoon line · Stay at the wheel' : told.reason); break; }
+    case 'let-go': harpoon(harpoonLines(c, 'player')[0]?.space); break;
+    case 'load': { const next = c.player.ammo === 'round' ? 'chain' : 'round'; setAmmo(c, 'player', next); info(next === 'chain' ? 'Chain shot next · Tears sails, half as hard on the hull' : 'Round shot next · Breaks hull and rooms', 3600); break; }
     case 'pause': c.paused = !c.paused; last = 0; info(); if (c.paused) store.save(); break;
     case 'help': guide(); break;
     case 'locate': if (picked.length) { cancel(); follow(); } break;

@@ -32,7 +32,7 @@ export function crewMarkup(c: Combat, picked: readonly string[], several: boolea
     `<button id="several" aria-pressed="${several}">Choose several</button>` +
     (several ? `<button id="shown" ${ids.length ? '' : 'disabled'}>${chosen ? 'Drop' : 'Pick'} these ${ids.length}</button>` : '') +
     (picked.length ? `<button id="use" class="primary">Orders for ${picked.length}</button><button id="none">Clear</button>` : '') + '</div>' +
-    `<div id="roster">${rows.map(r => `<button data-mate="${r.id}" aria-pressed="${picked.includes(r.id)}" class="${r.health < 40 ? 'hurt' : ''}"><canvas width="84" height="84"></canvas><span><strong>${safe(r.label)}</strong><small>${duty(c, r.id)}</small>` +
+    `<div id="roster">${rows.map(r => `<button data-mate="${r.id}" aria-pressed="${picked.includes(r.id)}" class="${r.health < 40 ? 'hurt' : ''}"><canvas width="84" height="84"></canvas><span><strong>${safe(r.label)}</strong><small>${duty(c, r.id)}${r.note ? ` · ${r.note.split(':')[0]}` : ''}</small>` +
       `<span class="meter" role="img" aria-label="${Math.round(r.health)}% health"><i style="width:${Math.round(r.health)}%"></i></span></span></button>`).join('')}</div>` +
     (rows.length ? '' : '<p>Nobody matches.</p>');
 }
