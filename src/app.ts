@@ -79,7 +79,7 @@ export function createApp(env: AppEnv): AppHandle {
   let battle: Combat | null = null;
   let screen: AppScreen = 'start', modal = false, saveFailed = false, restoredBattle = false;
   let ui: CommandUI = createCommandUI();
-  let coach: 'aim' | 'hook' | null = null, coachReturnFocus: HTMLElement | null = null, coachSelected: string | null = null;
+  let coach: 'aim' | 'hook' | null = null, coachReturnFocus: HTMLElement | null = null, coachSelected: string | null = null, coachMode: CommandUI['mode'] = 'inspect';
   let view: MountedView | null = null;
   let boardingView: (MountedView & { render?(): void }) | null = null;
   let boxes: Box[] = [], accumulated = 0, previous = 0, uiClock = 0, frameId = 0, disposed = false;
@@ -410,7 +410,7 @@ export function createApp(env: AppEnv): AppHandle {
       $('#coach-title')!.textContent = tip.title; $('#coach-body')!.textContent = tip.body; $('#coach-example')!.textContent = tip.example;
       el.dataset.dock = 'power';
     }
-    coach = kind; coachSelected = ui.selectedId; el.hidden = false;
+    coach = kind; coachSelected = ui.selectedId; coachMode = ui.mode; el.hidden = false;
     if (kind === 'hook') {
       coachReturnFocus = doc.activeElement instanceof win.HTMLElement && app.contains(doc.activeElement) ? doc.activeElement : null;
       if (coachReturnFocus) $('#coach-ok')!.focus({ preventScroll: true });
@@ -517,8 +517,8 @@ export function createApp(env: AppEnv): AppHandle {
     const prompt = commandPrompt(c, ui);
     set('hint-primary', prompt.primary.text); set('hint-secondary', prompt.secondary);
     // On phones a tip takes the command line, so it steps aside while that line answers the captain. A pirate
-    // already selected when the boarding tip paused the battle is no answer: that tip must still be seen.
-    $('#coach')?.classList.toggle('yields', !!coach && (!!ui.feedback || ui.mode === 'aim' || ui.mode === 'board' || (!!ui.selectedId && ui.selectedId !== coachSelected)));
+    // selected, or an order armed, when the boarding tip paused the battle is no answer: that tip must still be seen.
+    $('#coach')?.classList.toggle('yields', !!coach && (!!ui.feedback || (ui.mode !== 'inspect' && ui.mode !== coachMode) || (!!ui.selectedId && ui.selectedId !== coachSelected)));
     const hint = $('#command-hint'); if (hint && hint.dataset.tone !== prompt.primary.tone) hint.dataset.tone = prompt.primary.tone;
     // Only the hint gives way to All hands: Crew orders and Resume keep their place, so a second tap as it
     // leaves lands on the hint, never on Resume.

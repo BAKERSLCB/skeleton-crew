@@ -365,7 +365,7 @@ async function tips(v, url) {
   if (await v.$('[data-crew="nell"]').getAttribute('aria-pressed') === 'true') await v.press('[data-crew="nell"]');
   await v.power('sails', 1); await v.reachable('#all-hands'); await v.tip(opening, 'tip-all-hands');
   // Resume is an answer too. A pirate selected beforehand must not hide the boarding tip that pauses the battle.
-  await v.press('[data-crew="rook"]'); await v.resume(); assert(!await v.$('#coach').isVisible());
+  await v.press('[data-crew="rook"]'); await v.press('[data-select-system="cannons"]'); await v.resume(); assert(!await v.$('#coach').isVisible());
   assert.equal(await v.page.evaluate(() => window.voyageAdvance(120)), 'tip');
   const boarders = /^Boarders! A hook is on your .*Crew in the room fight back\..*Got it$/;
   await v.tip(boarders, 'tip-boarders');
