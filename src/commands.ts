@@ -12,6 +12,7 @@ import { healingRate, homeStation, incomingBroadside, postOf, stationWorker, SIC
 import { cancelBoard, engaged, occupants, stationary, type CommandMode, type ShipId } from './boarding';
 import { routeRoomOrder, type FeatureAdapters } from './contracts';
 import { jobText, openPosts } from './enemy-crew';
+import { escapeText } from './helm';
 import { arrivalSeconds, tripOf } from './movement';
 import { isDeck, LOCATION_NAMES } from './locations';
 import { validLocation } from './plans';
@@ -312,7 +313,7 @@ export function pirateStatus(c: Combat, p: Pirate, mode: CommandMode): string {
 }
 
 export function guidance(c: Combat, ui: CommandUI): string {
-  if (c.result) return c.result === 'win' ? 'Victory! The enemy is sinking.' : 'The Wayward is sinking.';
+  if (c.result) return c.result === 'escaped' ? escapeText(c) : c.result === 'win' ? 'Victory! The enemy is sinking.' : 'The Wayward is sinking.';
   if (ui.mode === 'aim') return `Aim: tap an enemy room. Cannons fire there on every charge (now enemy ${room(c.target)}).`;
   // The initial pause always states the objective and the repeating target.
   if (c.paused && c.elapsed === 0) return `Sink ${ui.enemy ?? (c.ghost ? 'the Pale Sovereign' : 'the Black Fin')}: cannons repeat at enemy ${room(c.target)}. Aim with ✹ Cannons, then Resume ▶.`;

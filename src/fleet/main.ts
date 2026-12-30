@@ -1,0 +1,505 @@
+import './style.css';
+import { createAudio } from '../audio';
+import { BATTLE_KEY, restoreBattle, snapshotBattle } from '../battle-save';
+import { occupants } from '../boarding';
+import { allocate, postOf, step, SYSTEMS, type Combat, type Pirate, type System } from '../combat';
+import { CueReader } from '../cues';
+import { fleetIcon, levelIcon } from '../explore/icons';
+import { H, LADDER_X as hatch, W, level, type Vessel } from '../explore/ships';
+import { createFleetCombat, makeFleetShip } from '../fleet-battle';
+import { aimGun, gunTarget } from '../gunnery';
+import { Camera, type Point, type Side } from '../horizon/camera';
+import { fleet } from '../horizon/fleet';
+import { art } from '../horizon/icons';
+import { gestures } from '../horizon/input';
+import { bounds, sides } from '../horizon/scene';
+import { cutLine, disengageWarning, escapeText, HELM_ORDERS, helmStatus, setHelm, type HelmOrder } from '../helm';
+import { hasSystem, planOf, spaceName, type HullId } from '../plans';
+import { systemReadout } from '../readouts';
+import { playerThreats, type Threat } from '../threats';
+import { live, warnings } from './alerts';
+import { crewMarkup, duty, everyone, found, type Search } from './crew-list';
+import { Shows } from './effects';
+import { applyOrder, previewOrder, type Order } from './orders';
+import { toggle as pickMany } from './roster';
+import { between, Cast, type Pose } from './people';
+import { lookOf, portrait } from './figures';
+import { Sea, SHIP, SINKING } from './scene';
+import { soundFor } from '../sound';
+
+const el = (id: string) => document.getElementById(id)!;
+const button = (id: string) => el(id) as HTMLButtonElement;
+const canvas = el('sea') as HTMLCanvasElement, dialog = document.querySelector('dialog')!, footer = document.querySelector('footer')!;
+const landscape = matchMedia('(orientation: landscape)'), motion = matchMedia('(prefers-reduced-motion: reduce)');
+const sea = new Sea(canvas), audio = createAudio({ storage: () => localStorage });
+const TICK = .1;
+const SYSTEM_NAME: Record<System, string> = { cannons: 'Guns', ward: 'Ward', sails: 'Sails', pumps: 'Pumps' };
+type Mode = 'inspect' | 'aim' | 'board' | 'helm';
+const HELM: Record<HelmOrder, [icon: string, text: string]> = { close: [art.near, 'Close in'], maintain: [art.hold, 'Hold range'], evade: [art.dodge, 'Evade'], disengage: [art.away, 'Pull away'] };
+const TREND = { opening: 'Opening', closing: 'Closing', holding: 'Holding' } as const;
+
+let c: Combat, vessels: [Vessel, Vessel], camera: Camera, cast: Cast, shows: Shows, heard: CueReader, battle = 0;
+let before: Pose[] = [], lag = 0, wasGap = 0;
+let picked: string[] = [], several = false, following = false, mode: Mode = 'inspect', gun: number | null = null;
+let quiet = motion.matches, labels = true, dirty = true, last = 0, drawn = 0, message = '', expires = 0, deckSide: Side | undefined;
+let targets: HTMLButtonElement[][], ended = -1e9, spoken = '', pressed: Element | null = null, search: Search = everyone(), asked = '';
+const cancel = gestures(canvas, () => camera, pick, detach, () => quiet);
+const put = (node: Element, text: string) => { if (node.textContent !== text) node.textContent = text; };
+const toggle = (node: Element, value: boolean) => { if (node.getAttribute('aria-pressed') !== String(value)) node.setAttribute('aria-pressed', String(value)); };
+const info = (text = '', ms = 2600) => { message = text; expires = performance.now() + ms; dirty = true; };
+function caption(id: string, icon: string, text: string) { const b = button(id); if (b.textContent !== text) b.innerHTML = icon + '<span>' + text + '</span>'; }
+
+const mates = () => picked.map(id => c.player.crew.find(p => p.id === id)!).filter(Boolean);
+/** Those who can take an order now. */
+const able = () => mates().filter(p => p.health > 0 && p.transit?.phase !== 'crossing');
+const names = (list: Pirate[]) => list.length > 2 ? `${list.length} crew` : list.map(p => p.name).join(' and ');
+
+el('mark').innerHTML = art.turn; el('anchor').innerHTML = art.anchor; el('flag').innerHTML = art.flag;
+el('wide').innerHTML = art.sea + '<span>Sea<small id="range"></small></span>'; el('help').innerHTML = art.help; el('crew').innerHTML = art.crew + 'Crew';
+
+function begin(next: Combat, note: string) {
+  cancel();
+  c = next; battle++;
+  vessels = [planOf(c.player).vessel!, { ...planOf(c.enemy).vessel!, name: 'Black Fin', enemy: true }];
+  camera = new Camera(vessels, c.helm!.gap); cast = new Cast({ player: vessels[0], enemy: vessels[1] });
+  shows = new Shows(); shows.resume(c); heard = new CueReader();
+  before = cast.update(c, 0); lag = 0; wasGap = c.helm!.gap;
+  picked = []; following = several = false; mode = 'inspect'; gun = null; deckSide = undefined; last = 0;
+  const ship = vessels[0];
+  document.title = ship.name + ' vs Black Fin · Skeleton Crew';
+  put(el('name'), ship.name);
+  el('fleet').innerHTML = fleetIcon(fleet.findIndex(v => v.id === ship.id) + 1) + '<span>' + ship.type + '</span>' + art.drop;
+  el('fleet').setAttribute('aria-label', ship.type + ' · Change ship');
+  canvas.setAttribute('aria-label', ship.name + ' and Black Fin');
+  el('alerts').replaceChildren(); el('targets').replaceChildren();
+  targets = vessels.map((v, side) => v.rooms.map(b => {
+    const node = document.createElement('button');
+    node.dataset.side = String(side); node.dataset.bay = String(b.id); node.hidden = true;
+    el('targets').append(node);
+    return node;
+  }));
+  info(note, 4200);
+  resize();
+}
+function start(hull: HullId) { begin(createFleetCombat(makeFleetShip(hull)), 'Paused · Look around, give orders, then press play'); }
+
+/** `mine` is the save as this tab last knew it. If it has changed since, another tab has moved on and keeps it. */
+let mine: string | null = null;
+const store = {
+  save() {
+    try {
+      if (localStorage.getItem(BATTLE_KEY) !== mine) return;
+      mine = snapshotBattle(c);
+      if (mine) localStorage.setItem(BATTLE_KEY, mine); else localStorage.removeItem(BATTLE_KEY);
+    } catch { /* Play on without a checkpoint. */ }
+  },
+  load() { try { mine = localStorage.getItem(BATTLE_KEY); return restoreBattle(mine); } catch { return { status: 'empty' as const }; } },
+  /** The captain chose a new fight in this tab. */
+  claim() { try { mine = localStorage.getItem(BATTLE_KEY); } catch { /* As above. */ } },
+};
+
+function resize() {
+  cancel();
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!(w && h && landscape.matches)) return;
+  camera.resize(w, h); sea.resize(w, h);
+  dirty = true; last = 0;
+}
+function detach() { following = false; dirty = true; message = ''; }
+function goto(side?: Side, row = 1) { cancel(); detach(); if (side === undefined) camera.sea(!quiet); else camera.focus(side, row, !quiet); }
+const sideOf = (p: Pirate): Side => p.shipId === 'player' ? 0 : 1;
+
+/** How the followed pirate was last seen, so the camera eases once when they step off or land. */
+let trailed = '';
+const footing = (p: Pose) => p.action === 'cross' ? 'cross' : p.ship;
+function follow() {
+  const p = mates()[0], pose = p && cast.poses.find(q => q.id === p.id);
+  if (!pose) return;
+  following = true; trailed = footing(pose);
+  if (pose.action === 'cross') camera.crossing(!quiet);
+  else camera.near(sideOf(p), { x: pose.x, y: pose.y - 80 }, !quiet);
+}
+/** Brings someone into view without moving anything that is already in reach. */
+function show(p: Pirate) {
+  const pose = cast.poses.find(q => q.id === p.id), side = sideOf(p);
+  if (!pose) return;
+  if (pose.action === 'cross') return camera.crossing(!quiet);
+  const at = camera.screen(side, { x: pose.x, y: pose.y - 60 });
+  if (camera.canOrder && at.x > 30 && at.x < camera.w - 30 && at.y > 40 && at.y < camera.h - 20) return;
+  camera.around(side, { x: pose.x, y: pose.y - 80 }, !quiet);
+}
+function select(ids: string[], move = true) {
+  cancel(); detach(); asked = '';
+  picked = ids; mode = 'inspect';
+  const [first] = mates();
+  if (!first) return;
+  portrait(el('locate').querySelector('canvas')!.getContext('2d')!, lookOf(first, c.player.crew.indexOf(first)));
+  if (move) show(first);
+  info(`Tap where ${names(mates())} should go`);
+}
+/** Losing the wheel or the whole ship's company is worth a second tap. Everything else is only reported. */
+const GRAVE = /^Leaves nobody (at the helm|to work the ship)/;
+/** Gives one order to everyone chosen and says who goes, who stays and why. */
+function command(order: Order, summary: string): boolean {
+  const ids = [...picked], plan = previewOrder(c, ids, order), grave = plan.warnings.find(w => GRAVE.test(w)), key = JSON.stringify([ids, order]);
+  if (grave && asked !== key && plan.people.some(p => p.ok)) { asked = key; info(`${grave} · Tap again to send`, 6000); return false; }
+  asked = '';
+  const told = applyOrder(c, ids, order), going = told.filter(p => p.ok), stay = told.filter(p => !p.ok);
+  const head = !going.length ? '' : going.length === 1 && told.length === 1 ? going[0].note : `${going.length === told.length ? going.length > 2 ? `All ${going.length}` : going.map(p => p.name).join(' and ') : `${going.length} of ${told.length}`} ${summary}`;
+  const rest = plan.warnings.filter(w => !GRAVE.test(w));
+  info([head, ...stay.slice(0, 2).map(p => p.note), ...(stay.length > 2 ? [`${stay.length - 2} more stay`] : []), ...(going.length ? rest.slice(0, 1) : [])].filter(Boolean).join('\n'), 2600 + 1500 * (stay.length + rest.length));
+  return true;
+}
+/** The wheel takes orders from the captain while someone is there. A risky one asks first. */
+function helmOrder(o: HelmOrder) {
+  const warning = o === 'disengage' ? disengageWarning(c) : null, key = 'helm' + o + warning?.away.map(p => p.id).join();
+  if (warning && asked !== key) { asked = key; return info(`${warning.text}\nTap again to pull away`, 7000); }
+  asked = '';
+  const told = setHelm(c, o);
+  info(told.ok ? helmStatus(c, 'player')!.text : told.reason, 3600);
+}
+function choose(side: Side, space: number) {
+  detach();
+  const bay = vessels[side].rooms[space], ship = c[SHIP[side]], name = spaceName(ship, space);
+  if (!camera.canOrder) return goto(side, bay.row);
+  if (mode === 'aim' && side === 1) {
+    if (gun === null) { c.target = space; for (const g of c.player.guns!) g.aim = null; } else aimGun(c, gun, space);
+    const all = gun === null; mode = 'inspect';
+    return info(`${all ? 'All guns' : spaceName(c.player, gun!)} → ${name}`);
+  }
+  const chosen = able();
+  if (mode === 'board' && side === 1) {
+    if (command({ kind: 'board', space }, `will board · ${name}`)) mode = 'inspect';
+    return;
+  }
+  if (chosen.length && mode === 'inspect' && (side === 0 || chosen.some(p => sideOf(p) === 1))) { command({ kind: 'move', space, ship: SHIP[side] }, `→ ${name}`); return; }
+  camera.room(side, bay, !quiet);
+  info(describe(side, space), 4200);
+}
+function describe(side: Side, space: number): string {
+  const ship = c[SHIP[side]], r = ship.rooms[space], crew = occupants(c, SHIP[side], space).filter(p => p.health > 0);
+  const state = [r.health < 99.5 && `${Math.round(r.health)}% sound`, r.fire > .01 && 'on fire', r.breach > .01 && 'leaking', r.water > .15 && 'flooded', c.boarding.capture[SHIP[side]][space].captured && 'captured'].filter(Boolean);
+  return [spaceName(ship, space), ...state, crew.length ? crew.map(p => p.name).join(', ') : 'nobody here'].join(' · ');
+}
+function pick(p: Point) {
+  if (c.result || camera.moving) return;
+  for (const side of sides) {
+    const ship = vessels[side], local = camera.local(side, p), col = Math.floor(local.x / W), row = Math.floor(local.y / H) + 1;
+    if (local.x < -235 || local.x > ship.cols * W + 235 || local.y < -ship.rise || local.y > ship.decks * H + 120) continue;
+    if (!camera.canOrder) return goto(side, Math.min(ship.decks, Math.max(0, row)));
+    if (mode === 'inspect' && !picked.length) {
+      const own = cast.poses.filter(q => q.faction === 'player' && q.ship === SHIP[side] && q.action !== 'cross');
+      const distance = (q: Pose) => Math.hypot((local.x - q.x) / Math.max(51, 22 / camera.scale), (local.y - q.y + 75) / Math.max(80, 22 / camera.scale));
+      const near = own.length ? own.reduce((a, b) => distance(a) < distance(b) ? a : b) : undefined;
+      if (near && distance(near) <= 1) return select([near.id]);
+    }
+    if (row >= 0 && row <= ship.decks && col >= 0 && col < ship.cols) return choose(side, row * ship.cols + col);
+    if (row < 0) return goto(side, 0);
+  }
+}
+
+/** A rebuilt control keeps the keyboard. If it is gone or disabled, its neighbour takes over. */
+function refocus(host: Element, was: Element | null) {
+  if (!(was instanceof HTMLElement) || was.isConnected && was.getClientRects().length) return;
+  const { power, mate, gun: g, helm: o } = was.dataset;
+  const same = was.id ? '#' + was.id : power ? `[data-power="${power}"][data-change="${was.dataset.change}"]` : mate ? `[data-mate="${CSS.escape(mate)}"]` : g ? `[data-gun="${g}"]` : o ? `[data-helm="${o}"]` : '';
+  const find = (q: string) => q ? [...host.querySelectorAll<HTMLElement>(q)].find(b => b.getClientRects().length && !(b as HTMLButtonElement).disabled) : undefined;
+  (find(same) ?? (power ? find(`[data-power="${power}"]`) : undefined) ?? find('#guns button,#helm button,#locate,#actions button') ?? find('button') ?? canvas).focus({ preventScroll: true });
+}
+function modal(title: string, body: string) {
+  cancel();
+  const was = dialog.open ? document.activeElement : null;
+  dialog.innerHTML = '<header><h2 id="heading">' + title + '</h2><button id="done">Done</button></header>' + body;
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
+  if (was) refocus(dialog, was);
+}
+function shipsMenu() {
+  modal('Choose your ship', '<div id="choices">' + fleet.map((v, i) => `<button data-ship="${v.id}" aria-pressed="${v.id === vessels[0].id}">${fleetIcon(i + 1)}<strong>${v.type}</strong>${v.name}<small>${v.decks + 1} decks · ${v.crew} crew<br>${v.cols} across</small></button>`).join('') +
+    '</div><p>Choosing a ship starts a new fight. This battle ends.</p>');
+}
+function roster(keep = false) {
+  const at = dialog.scrollTop, focus = document.activeElement?.id;
+  modal(vessels[0].name + ' · Crew', crewMarkup(c, picked, several, search));
+  const rows = found(c, search);
+  dialog.querySelectorAll('canvas').forEach((node, i) => { const k = c.player.crew.findIndex(p => p.id === rows[i].id); portrait(node.getContext('2d')!, lookOf(c.player.crew[k], k)); });
+  if (!keep) return;
+  dialog.scrollTop = at;
+  const again = focus && document.getElementById(focus);
+  if (again) { again.focus(); if (again instanceof HTMLInputElement) again.setSelectionRange(again.value.length, again.value.length); }
+}
+function powerMenu() {
+  const free = 6 - SYSTEMS.reduce((n, s) => n + c.player.power[s], 0);
+  modal(`Power · ${free} spare`, '<div id="powers">' + SYSTEMS.filter(s => hasSystem(c.player, s)).map(s => {
+    const n = c.player.power[s], r = systemReadout(c, s);
+    return `<div><span><strong>${SYSTEM_NAME[s]}</strong><small class="${r.cause ? 'bad' : ''}">${r.value} ${r.unit}${r.cause ? ' · ' + r.cause.word.toLowerCase() : ''}</small></span><b role="img" aria-label="${n} of 3">${[0, 1, 2].map(i => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</b>` +
+      `<button data-power="${s}" data-change="-1" aria-label="Less ${SYSTEM_NAME[s]} power" ${n ? '' : 'disabled'}>−</button><button data-power="${s}" data-change="1" aria-label="More ${SYSTEM_NAME[s]} power" ${n < 3 && free ? '' : 'disabled'}>+</button></div>`;
+  }).join('') + '</div><p>Six points run the ship. Take one away to use it somewhere else.</p>');
+}
+/** Go back to their post, or keep the space they stand in as the new one. */
+function postMenu() {
+  const chosen = mates(), home = chosen.filter(p => p.shipId === 'player' && !p.transit && p.health > 0), spots = [...new Set(home.map(p => p.destination))];
+  const lines = chosen.map(p => `<li><strong>${p.name}</strong> ${spaceName(c.player, postOf(p))}</li>`).join('');
+  modal('Posts', `<ul id="duties">${lines}</ul><div id="tools"><button id="recall" class="primary" ${home.length ? '' : 'disabled'}>Go to ${chosen.length > 1 ? 'their posts' : spaceName(c.player, postOf(chosen[0]))}</button>` +
+    `<button id="keep" ${home.some(p => p.destination !== (postOf(p))) ? '' : 'disabled'}>${spots.length === 1 ? `Make ${spaceName(c.player, spots[0])} the post` : 'Keep where they are'}</button></div>` +
+    '<p>A post is where someone goes when you call all hands back.</p>');
+}
+function guide() {
+  modal('Captain’s guide',
+    '<p><strong>Look around.</strong> Tap a ship or a deck. Drag to pan, pinch to zoom. Sea shows both ships. Looking never gives an order.</p>' +
+    '<p><strong>Crew.</strong> Tap a pirate, then a space. They walk there and do what it needs: fires first, then leaks, repairs and the station. Guns only load while someone works them.</p>' +
+    '<p><strong>Aim.</strong> Point every gun at one room, or pick a gun and give it a target of its own.</p>' +
+    '<p><strong>Helm.</strong> Someone at the wheel can close in, hold range, evade or pull away. Sails do the pushing, so give them power. The number under Sea is the gap between the ships.</p>' +
+    '<p><strong>Board.</strong> Choose a pirate and tap Board, then a room on the Black Fin. The ships must be within 60 m. They cross from rail to rail. Bring them home with Come home.</p>' +
+    '<div id="settings"><button id="labels"></button><button id="motion"></button><button id="mute"></button><button id="reset">Restart fight</button></div>');
+  settings();
+}
+function settings() {
+  put(el('labels'), labels ? 'Hide names' : 'Show names'); put(el('motion'), quiet ? 'Full motion' : 'Less motion'); put(el('mute'), audio.muted ? 'Sound on' : 'Sound off');
+}
+
+function updateTargets() {
+  const chosen = able();
+  for (const side of sides) for (const b of vessels[side].rooms) {
+    const node = targets[side][b.id], box = bounds(camera, side, b);
+    node.hidden = !camera.canOrder || !!c.result || box.width < 44 || box.height < 44;
+    if (node.hidden) continue;
+    const verb = side && mode === 'aim' ? 'Target ' : side && mode === 'board' ? 'Board ' : mode === 'inspect' && chosen.some(p => sideOf(p) === side) ? `Send ${names(chosen.filter(p => sideOf(p) === side))} to ` : 'Inspect ';
+    const label = verb + spaceName(c[SHIP[side]], b.id) + ', ' + vessels[side].name + ', section ' + (b.col + 1);
+    if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
+    node.style.cssText = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`;
+  }
+}
+
+const ALERT: Record<Threat['kind'], string> = { captured: 'Captured', capturing: 'Being captured', boarder: 'Boarder', crossing: 'Boarder crossing', hook: 'Enemy hook', aimed: 'Broadside' };
+function alerts(threats: Threat[]) {
+  const shown = warnings(threats), host = el('alerts');
+  while (host.children.length > shown.length) host.lastChild!.remove();
+  shown.forEach((t, i) => {
+    let b = host.children[i] as HTMLButtonElement;
+    if (!b) { b = document.createElement('button'); b.innerHTML = '<span><strong></strong><small></small></span>'; host.append(b); }
+    b.dataset.alert = String(t.room);
+    const name = spaceName(c.player, t.room), seconds = t.seconds > 0 && Number.isFinite(t.seconds) ? ` ${Math.ceil(t.seconds)}s` : '';
+    put(b.querySelector('strong')!, ALERT[t.kind] + seconds); put(b.querySelector('small')!, name + (t.bracer ? ` · ${t.bracer} bracing` : ''));
+  });
+  const say = shown.map(t => `${ALERT[t.kind]}, ${spaceName(c.player, t.room)}`).join('. ');
+  if (say !== spoken) { spoken = say; put(el('spoken'), say); }
+}
+
+function controls(threats: Threat[]) {
+  const over = !!c.result, chosen = mates();
+  for (const side of sides) {
+    const b = button(side ? 'enemy' : 'home'), ship = c[SHIP[side]], text = String(Math.ceil(ship.hull / ship.maxHull * 100));
+    toggle(b, !camera.whole && camera.side === side);
+    const value = b.querySelector('.hp')!;
+    if (value.textContent !== text || !b.getAttribute('aria-label')) {
+      b.setAttribute('aria-label', (side ? 'Enemy' : 'Your ship') + ' · ' + vessels[side].name + ' · ' + text + '% hull');
+      put(value, text); b.querySelector('i')!.style.width = text + '%';
+    }
+  }
+  toggle(el('wide'), camera.whole);
+  if (deckSide !== camera.side) {
+    deckSide = camera.side;
+    const ship = vessels[deckSide];
+    el('decks').innerHTML = ship.rows.map((row, i) => `<button data-deck="${i}">${levelIcon(i, ship.rows.length)}${row}</button>`).join('');
+  }
+  for (const b of el('decks').children) toggle(b, !camera.whole && Number((b as HTMLElement).dataset.deck) === camera.row);
+  el('zoom').hidden = over;
+  button('plus').disabled = camera.scale >= camera.max - .0001; button('minus').disabled = camera.whole;
+  if (el('pause').getAttribute('aria-pressed') !== String(c.paused)) {
+    toggle(el('pause'), c.paused);
+    el('pause').innerHTML = c.paused ? art.play : art.pause; el('pause').setAttribute('aria-label', c.paused ? 'Resume' : 'Pause');
+  }
+  const aiming = mode === 'aim', steering = mode === 'helm', helm = helmStatus(c, 'player')!;
+  put(el('range'), `${Math.round(helm.gap / 10)} m · ${TREND[helm.trend]}`); el('range').dataset.trend = helm.trend;
+  const special = aiming || steering;
+  footer.classList.toggle('picked', !!chosen.length && !special); footer.classList.toggle('aiming', special);
+  el('selection').hidden = el('commands').hidden = !chosen.length || special;
+  el('actions').hidden = !!chosen.length || special; el('helm').hidden = !steering; el('guns').hidden = !aiming;
+  if (chosen.length) {
+    const [p] = chosen;
+    put(el('chosen'), chosen.length > 1 ? `${chosen.length} crew` : p.name);
+    put(el('duty'), chosen.length > 1 ? chosen.map(q => q.name).join(', ') : duty(c, p.id));
+    toggle(el('locate'), following);
+    const away = able().some(q => q.shipId === 'enemy'), going = able().some(q => q.transit);
+    caption('post', art.anchor, 'Post');
+    caption('board', art.board, mode === 'board' ? 'Cancel' : going ? 'Call off' : away ? 'Come home' : 'Board');
+    toggle(el('board'), mode === 'board'); button('board').disabled = !able().length && mode !== 'board';
+  }
+  caption('posts', art.anchor, 'Posts'); caption('wheel', art.helm, 'Helm'); el('wheel').classList.toggle('bad', !helm.operator); caption('power', art.power, 'Power'); caption('aim', art.locate, 'Aim');
+  if (aiming) {
+    const guns = c.player.guns!, key = guns.map(g => gunTarget(c, g)).join() + gun;
+    if (el('guns').dataset.key !== key) {
+      el('guns').dataset.key = key;
+      el('guns').innerHTML = `<button id="cancel">Cancel</button><button data-gun="all" aria-pressed="${gun === null}">All guns</button>` + guns.map(g => `<button data-gun="${g.space}" aria-pressed="${gun === g.space}"><span>${spaceName(c.player, g.space)}<small>${spaceName(c.enemy, gunTarget(c, g))}</small></span></button>`).join('');
+    }
+  }
+  if (steering) {
+    const key = [helm.order, !!helm.operator, helm.canCut].join();
+    if (el('helm').dataset.key !== key) {
+      el('helm').dataset.key = key;
+      el('helm').innerHTML = '<button id="back">Back</button>' + (helm.canCut ? `<button id="cut">${art.hook}<span>Cut line</span></button>` : '') +
+        HELM_ORDERS.map(o => `<button data-helm="${o}" aria-pressed="${!!helm.operator && helm.order === o}" ${helm.operator ? '' : 'disabled'}>${HELM[o][0]}<span>${HELM[o][1]}</span></button>`).join('');
+    }
+  }
+  el('result').hidden = !over;
+  if (over) put(el('result').querySelector('h2')!, c.result === 'win' ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost');
+  for (const b of document.querySelectorAll<HTMLButtonElement>('#pause,#crew,#decks button,#actions button')) b.disabled = over;
+  alerts(over ? [] : threats);
+  const tip = over ? '' : message || (aiming ? `Tap an enemy room for ${gun === null ? 'all guns' : spaceName(c.player, gun)}` : steering ? helm.text : mode === 'board' ? `Tap where ${names(chosen)} should board` : c.paused && camera.whole && !threats.some(live) ? 'Paused' : '');
+  el('notice').hidden = !tip; el('notice').classList.toggle('low', !camera.whole); put(el('notice'), tip);
+  updateTargets();
+}
+
+document.addEventListener('click', e => {
+  const b = (e.target as Element).closest('button');
+  if (b && e.detail === 0 && !dialog.contains(b)) pressed = b;
+  if (audio.status !== 'running') audio.unlock();
+  if (!b || b.disabled) return;
+  audio.play('tap');
+  const { ship, deck, mate, side, bay, alert, power, change } = b.dataset;
+  dirty = true;
+  if (ship) { dialog.close(); store.claim(); start(ship as HullId); }
+  else if (mate) {
+    if (several) { picked = pickMany(picked, mate); roster(true); }
+    else { dialog.close(); select([mate]); }
+  } else if (power) { allocate(c.player, power as System, Number(change)); powerMenu(); }
+  else if (alert !== undefined) { cancel(); detach(); camera.room(0, vessels[0].rooms[Number(alert)], !quiet); }
+  else if (b.dataset.helm) helmOrder(b.dataset.helm as HelmOrder);
+  else if (b.dataset.gun) gun = b.dataset.gun === 'all' ? null : Number(b.dataset.gun);
+  else if (deck !== undefined) goto(camera.side, Number(deck));
+  else if (side !== undefined && bay !== undefined) choose(Number(side) as Side, Number(bay));
+  else switch (b.id) {
+    case 'fleet': case 'swap': shipsMenu(); break;
+    case 'crew': search = everyone(); roster(); break;
+    case 'several': several = !several; roster(true); break;
+    case 'shown': picked = pickMany(picked, found(c, search).filter(p => p.state !== 'down').map(p => p.id)); roster(true); break;
+    case 'none': picked = []; roster(true); break;
+    case 'use': several = false; dialog.close(); select(picked, false); break;
+    case 'done': case 'stay': dialog.close(); break;
+    case 'home': goto(0, camera.whole ? 1 : camera.row); break;
+    case 'wide': goto(); break;
+    case 'enemy': goto(1, camera.whole ? 1 : camera.row); break;
+    case 'power': powerMenu(); break;
+    case 'posts': {
+      const away = c.player.crew.filter(p => p.health > 0 && p.shipId === 'player' && !p.transit && p.destination !== postOf(p));
+      const told = applyOrder(c, away.map(p => p.id), { kind: 'recall' }), going = told.filter(p => p.ok);
+      info([going.length ? `${going.length} returning to ${going.length > 1 ? 'their posts' : 'their post'}` : away.length ? '' : 'Everyone aboard is at their post', ...told.filter(p => !p.ok).slice(0, 2).map(p => p.note)].filter(Boolean).join('\n'), 3200); break;
+    }
+    case 'post': postMenu(); break;
+    case 'keep': {
+      dialog.close();
+      const told = mates().filter(p => p.shipId === 'player' && !p.transit && p.destination !== postOf(p)).flatMap(p => applyOrder(c, [p.id], { kind: 'post', space: p.destination }));
+      info(told.slice(0, 3).map(p => p.note).join('\n'), 3600); break;
+    }
+    case 'recall': dialog.close(); command({ kind: 'recall' }, 'to their posts'); break;
+    case 'board': {
+      const chosen = able(), going = chosen.filter(p => p.transit), away = chosen.filter(p => p.shipId === 'enemy');
+      if (mode === 'board') { mode = 'inspect'; info('Nobody sent'); }
+      else if (going.length || away.length) command({ kind: 'retreat' }, going.length ? 'staying aboard' : 'heading home');
+      else { mode = 'board'; if (camera.side !== 1 || !camera.canOrder) goto(1, 1); }
+      break;
+    }
+    case 'aim': mode = 'aim'; gun = null; if (camera.side !== 1 || !camera.canOrder) goto(1, vessels[1].rooms[c.target].row); break;
+    case 'cancel': mode = 'inspect'; info('Target unchanged'); break;
+    case 'back': mode = 'inspect'; info(); break;
+    case 'wheel': mode = 'helm'; info(); break;
+    case 'cut': { const told = cutLine(c, 'player'); info(told.ok ? 'Line cut' : told.reason); break; }
+    case 'pause': c.paused = !c.paused; last = 0; info(); if (c.paused) store.save(); break;
+    case 'help': guide(); break;
+    case 'locate': if (picked.length) { cancel(); follow(); } break;
+    case 'clear': select([]); mode = 'inspect'; break;
+    case 'plus': case 'minus': cancel(); detach(); camera.step(b.id === 'plus' ? 1 : -1, !quiet); break;
+    case 'labels': labels = !labels; settings(); break;
+    case 'motion': quiet = !quiet; settings(); break;
+    case 'mute': audio.toggleMuted(); settings(); break;
+    case 'reset': modal('Restart this fight?', '<p>Orders and damage will reset.</p><button class="primary" id="confirm">Restart fight</button>'); break;
+    case 'confirm': case 'again': dialog.close(); store.claim(); start(c.player.hullClass!); break;
+  }
+});
+dialog.addEventListener('input', e => {
+  const t = e.target as HTMLInputElement | HTMLSelectElement;
+  if (t.id === 'find') search.name = t.value;
+  else if (t.id === 'where') search.deck = t.value === '' ? null : t.value === 'off' ? 'off' : Number(t.value);
+  else if (t.id === 'doing') search.job = (t.value || null) as Search['job'];
+  else return;
+  roster(true);
+});
+document.addEventListener('keydown', e => {
+  if (!landscape.matches || dialog.open || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape') { if (mode !== 'inspect') { mode = 'inspect'; dirty = true; } else if (picked.length) select([]); else goto(); }
+  else if (e.key === 'Home') goto();
+  else if (e.key === '+' || e.key === '=') button('plus').click();
+  else if (e.key === '-') button('minus').click();
+  else if (e.key === ' ' && e.target === canvas && !e.repeat) button('pause').click();
+  else if (e.key.startsWith('Arrow') && e.target === canvas) {
+    camera.pan((Number(e.key === 'ArrowLeft') - Number(e.key === 'ArrowRight')) * 88, (Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown')) * 88);
+    detach();
+  } else return;
+  e.preventDefault();
+});
+
+function trails() {
+  return mates().filter(p => p.travel > 0 && p.route?.length).map(p => {
+    const plan = planOf(c[p.shipId]), pose = cast.poses.find(q => q.id === p.id)!, points = [{ x: pose.x, y: pose.y }];
+    for (const id of p.route!) {
+      const { col, row } = plan.spaces[id], y = level(row), at = points.at(-1)!, lane = Math.floor(at.x / W) * W + hatch;
+      if (at.y !== y) { if (at.x !== lane) points.push({ x: lane, y: at.y }); points.push({ x: lane, y }); }
+      points.push({ x: col * W + hatch, y });
+    }
+    return { points, ship: p.shipId, color: lookOf(p, c.player.crew.indexOf(p)).color };
+  });
+}
+function frame(now: number) {
+  requestAnimationFrame(frame);
+  const still = !landscape.matches || document.hidden || dialog.open;
+  audio.setActive(landscape.matches && !document.hidden);
+  if (still) { last = 0; return; }
+  const dt = last ? Math.min(.25, (now - last) / 1000) : 0; last = now;
+  const running = !c.paused && !c.result, ending = c.result ? (now - ended) / 1000 : 0;
+  if (c.result && !quiet && ending < SINKING + .2) dirty = true;
+  if (running) {
+    lag += dt;
+    while (lag >= TICK && !c.result) { lag -= TICK; before = cast.poses; wasGap = c.helm!.gap; step(c, TICK); cast.update(c, TICK); shows.update(c); }
+    for (const cue of heard.read(c)) { const sfx = soundFor(cue); if (sfx) audio.play(sfx, `${battle}:${cue.seq}`); }
+    if (c.result) { ended = now; store.save(); select([]); goto(); }
+  } else if (dirty) before = cast.update(c, 0);
+  audio.setLoop('fire', running && c.player.rooms.some(r => r.fire > .1));
+  camera.setGap(running ? wasGap + (c.helm!.gap - wasGap) * lag / TICK : c.helm!.gap);
+  if (camera.moving) { camera.tick(now); dirty = true; }
+  if (message && now >= expires) { message = ''; dirty = true; }
+  if (!dirty && (!running || now - drawn < 1000 / 32)) return;
+  const share = running ? lag / TICK : 1, old = new Map(before.map(p => [p.id, p])), threats = playerThreats(c), poses = cast.poses.map(p => between(old.get(p.id), p, share));
+  // The camera uses the same moment as the picture. It holds still under a finger, so a tap lands where it was aimed.
+  const led = following && running && !camera.moving && !cancel.held() ? poses.find(q => q.id === picked[0]) : undefined;
+  if (led && footing(led) !== trailed) follow();
+  else if (led && led.action !== 'cross') camera.near(led.ship === 'player' ? 0 : 1, { x: led.x, y: led.y - 80 }, false);
+  sea.draw(camera, {
+    c, vessels, poses, now: c.elapsed - (1 - share) * TICK,
+    picked: new Set(picked), trails: trails(), aiming: mode === 'aim', boarding: mode === 'board', labels, quiet, threats, shows, ending,
+    aimed: new Set(c.player.guns!.map(g => gunTarget(c, g))),
+  });
+  controls(threats);
+  if (pressed && !dialog.open) { refocus(footer, pressed); pressed = null; }
+  drawn = now; dirty = false;
+}
+dialog.addEventListener('close', () => { last = 0; dirty = true; });
+document.addEventListener('visibilitychange', () => {
+  cancel(); last = 0;
+  // Coming back from a call should not drop the captain into a running fight.
+  if (document.hidden) { if (!c.result) c.paused = true; dirty = true; store.save(); }
+});
+addEventListener('pagehide', () => store.save());
+landscape.addEventListener('change', resize);
+motion.addEventListener('change', () => { quiet = motion.matches; dirty = true; });
+
+const url = new URL(location.href), requested = fleet.find(v => v.id === url.searchParams.get('ship')), saved = store.load();
+// The address is only a way in. Left there, a bookmark would replace a battle in progress.
+url.searchParams.delete('ship'); history.replaceState(null, '', url);
+if (saved.status === 'ok') begin(saved.combat, 'Your battle is where you left it · Press play');
+else start((requested ?? fleet[1]).id);
+vessels = vessels!;
+if (saved.status === 'ok' && requested && requested.id !== vessels[0].id) modal(`Start a new fight aboard ${requested.name}?`,
+  `<p>Your battle aboard ${vessels[0].name} is still going. A new fight ends it.</p><div id="tools"><button class="primary" id="stay">Keep fighting</button><button data-ship="${requested.id}">New fight</button></div>`);
+new ResizeObserver(resize).observe(el('field'));
+requestAnimationFrame(frame);

@@ -89,7 +89,7 @@ export function wheel(c: Ctx, x: number, y: number, r: number, turn: number, hel
 }
 // Small jointed deck crew. Feet stay down as each torso moves.
 export function hand(c: Ctx, x: number, y: number, s: number, t: number, kind = 0, foe = false,
-  movement: 'walk' | 'climb' | 'idle' = 'idle') {
+  movement: 'walk' | 'climb' | 'idle' = 'idle', grip?: { x: number; y: number }) {
   const { group, pop, dot, bar, seg, fill, path, line } = brushes(c);
   const coat = foe ? rust : [sea, rust, navy, sea, '#534578',navy,'#803a66'][kind],
     accent = foe ? red : [teal, red, gold, mist, '#a299e5',red,'#ff91ad'][kind];
@@ -162,7 +162,7 @@ export function hand(c: Ctx, x: number, y: number, s: number, t: number, kind = 
     dot(85, 0, 4, teal, 9);
     pop();
   }
-  const target = climb ? { x: 19, y: -56 - 17 * stride } :
+  const target = grip ? { ...grip } : climb ? { x: 19, y: -56 - 17 * stride } :
     look ? { x: 45, y: -68 + phase * 3 } : { x: 43 - 21 * stride, y: -30 + phase * 6 + 12 * stride };
   const elbow = { x: -6, y: look ? -21 : -12 };
   for (let i = 0; i < 2; i++) {
@@ -175,6 +175,11 @@ export function hand(c: Ctx, x: number, y: number, s: number, t: number, kind = 
   dot(target.x, target.y, 7, gold);
   pop();
   pop();
+}
+/** From a point beside somebody's feet to the grip that puts their hand there. The arm has a fixed length. */
+export function reach(x: number, y: number, longest = 78) {
+  const dx = x + 6, dy = y + 64, far = Math.hypot(dx, dy), k = far > longest ? longest / far : 1;
+  return { x: -6 + dx * k, y: -12 + dy * k };
 }
 // Working points of the helm and the harpoon, measured from the fixture's foot.
 export const HELM = { y: -88, r: 79 };

@@ -21,7 +21,8 @@ import { systemLabel, systemReadout } from './readouts';
 import { describeSave, hydrateRun, VoyageStore, type LoadResult, type StorageLike } from './save';
 import { escapeHtml as esc } from './text';
 import { createAudio, type AudioController, type Sfx } from './audio';
-import { CueReader, type Cue } from './cues';
+import { CueReader } from './cues';
+import { soundFor } from './sound';
 import { VfxState } from './vfx';
 import { Repaint } from './repaint';
 import type { JobKind } from './enemy-crew';
@@ -135,20 +136,6 @@ export function createApp(env: AppEnv): AppHandle {
     });
   }
   function bindMute() { app.querySelectorAll<HTMLButtonElement>('[data-mute]').forEach(b => b.addEventListener('click', () => { audio.toggleMuted(); syncMuteButtons(); })); syncMuteButtons(); }
-  /** Sound for one combat cue; each cue is read once, and its key guards against a second play. */
-  function soundFor(cue: Cue): Sfx | null {
-    switch (cue.kind) {
-      case 'cannon': return 'cannon';
-      case 'impact': return 'hull';
-      case 'ward-hit': return 'ward';
-      case 'ward-break': return 'ward-break';
-      case 'ignite': return 'fire';
-      case 'extinguish': case 'sealed': return cue.ship === 'player' ? 'heal' : null;
-      case 'hook': return 'hook';
-      case 'clash': return 'clash';
-      default: return null;
-    }
-  }
   function playCues() {
     if (!battle) return;
     for (const cue of soundCues.read(battle)) { const sfx = soundFor(cue); if (sfx) audio.play(sfx, `battle:${battleInstance}:${cue.seq}`); }

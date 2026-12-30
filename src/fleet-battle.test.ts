@@ -200,9 +200,10 @@ describe('review regressions', () => {
   it('warns where a boarder lands, then where they are heading', () => {
     const c = fight('galleon');
     c.enemy.power.cannons = c.player.power.cannons = 0;
-    const said = new Set<string>();
+    const said = new Set<string>(), rail = planOf(c.player).rail;
     for (let i = 0; i < 120; i++) { step(c, .1); for (const t of playerThreats(c)) if (t.kind !== 'aimed') said.add(threatText(t).replace(/[\d.]+s/g, 'Ns')); }
     const text = [...said].join('\n');
+    expect(cuesSince(c, 0).filter(q => q.kind === 'hook').every(q => q.room === rail)).toBe(true);
     expect(text).toContain('Enemy hook on your Harpoon · boarder lands in Ns, heading for');
     expect(text).toMatch(/is aboard and reaches your Deck gun \d in Ns/);
     expect(text).not.toContain('passing');

@@ -272,12 +272,20 @@ export function drawHull(c: Ctx, ship: Vessel, look?: Look) {
 }
 
 export function drawFlags(c: Ctx, ship: Vessel, t: number) {
+  c.save();
+  c.lineJoin = 'round';
+  pennants(c, ship, t);
+  c.restore();
+  drawSwell(c, ship, t);
+}
+
+/** The waves along the hull. They stay when a ship goes down. */
+export function drawSwell(c: Ctx, ship: Vessel, t: number) {
   const { group, pop, fill, seg } = brushes(c);
   const width = W * ship.cols,
     keel = H * ship.decks;
   c.save();
   c.lineJoin = 'round';
-  pennants(c, ship, t);
   for (let i = 0; i < ship.cols * 2; i++) {
     const x = 112 + i * 225;
     group(x + 17 * Math.sin(t + i), keel + 77 + Math.sin(2 * t + i) * 6);

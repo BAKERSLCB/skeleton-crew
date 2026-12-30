@@ -142,6 +142,13 @@ export class Camera {
   near(side: Side, point: Point, ease = true) {
     this.go({ ...this.world(side, point), scale: this.close }, ease);
   }
+  /** The whole deck around a point: close enough to order, wide enough to see where to send someone. */
+  around(side: Side, point: Point, ease = true) {
+    // Someone at the end of the ship stands to one side of the picture, so it shows rooms rather than open water.
+    const scale = this.deck(side), half = this.w / 2 / scale, wide = span(this.ships[side]);
+    const x = half * 2 > wide + 2 * rim ? wide / 2 : clamp(point.x, half - rim, wide + rim - half);
+    this.go({ ...this.world(side, { x, y: point.y }), scale }, ease);
+  }
   room(side: Side, bay: Bay, ease = true) {
     this.near(side, { x: (bay.col + .5) * W, y: (bay.row - .5) * H }, ease);
   }
