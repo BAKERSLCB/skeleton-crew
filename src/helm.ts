@@ -14,6 +14,7 @@ import { arrivalSeconds } from './movement';
 import { oarNote, rowing, tire } from './oars';
 import { awayNow, partLine, riders, thrower, waiting } from './parties';
 import { planOf } from './plans';
+import { isRebel, stewardOf } from './revolt';
 import { sailCondition, sailsHeld } from './sails';
 export { sailCondition } from './sails';
 
@@ -186,7 +187,10 @@ export function steer(c: Combat, side: ShipId, order: HelmOrder): OrderResult {
   }
   return { ok: true };
 }
-export const setHelm = (c: Combat, order: HelmOrder): OrderResult => steer(c, 'player', order);
+export function setHelm(c: Combat, order: HelmOrder): OrderResult {
+  const p = stewardOf(c);
+  return p ? no(`${p.name} has the wheel and takes no orders`) : steer(c, 'player', order);
+}
 /** Whoever is on this side's rope on their way home. */
 const homeward = (c: Combat, side: ShipId) => riders(c, side).find(p => p.transit!.retreat);
 /** Lines this ship would cut, by whose they are. She never cuts one that is bringing her own people home. */
@@ -259,6 +263,8 @@ const CHORES: Partial<Record<string, string>> = { fire: 'fighting a fire', breac
 /** Why nobody is steering. */
 function unattended(c: Combat, side: ShipId): HelmProblem {
   const helm = helmOf(c, side), here = occupants(c, side, helm).filter(conscious);
+  const rebel = here.find(p => isRebel(c, p));
+  if (rebel) return { kind: 'captured', text: `${rebel.name} keeps us from the wheel` };
   if (c.boarding.capture[side][helm].captured) return { kind: 'captured', text: 'The helm is captured' };
   const own = here.filter(p => p.faction === side && p.travel === 0), fighter = own.find(p => engaged(c, p));
   if (fighter) return { kind: 'fighting', text: `${fighter.name} is fighting at the helm` };

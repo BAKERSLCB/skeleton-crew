@@ -13,6 +13,7 @@ import { sailThrust } from '../helm';
 import { arrivalSeconds, AVOID } from '../movement';
 import { boardingProblem, heldAtRail, waiting } from '../parties';
 import { hasSystem, kindAt, planOf, spaceName, validLocation, type SpaceKind } from '../plans';
+import { defiance, downTools, excused, isRebel, nextPlace, reconsider } from '../revolt';
 import { labelOf, placeName } from './roster';
 
 export type Order =
@@ -48,15 +49,16 @@ const boundFor = (c: Combat, space: number) => c.player.crew.filter(p => conscio
 const seconds = (n: number) => `${n.toFixed(1)}s`;
 const others = (n: number) => `${n} other${n > 1 ? 's' : ''}`;
 
-const boarders = (c: Combat, space: number) => occupants(c, 'player', space).filter(q => q.faction === 'enemy' && conscious(q));
-/** A boarder has stopped here. One who only passes through does not make a room worth storming. */
+const boarders = (c: Combat, space: number) => occupants(c, 'player', space).filter(q => (q.faction === 'enemy' || isRebel(c, q)) && conscious(q));
+/** A boarder, or one of ours who is taking the ship, has stopped here. One who only passes through does not make a room worth storming. */
 const contested = (c: Combat, space: number) => boarders(c, space).some(stationary);
 /**
  * Who keeps `p` from going to the helm, or null. Coming back to your own post outranks someone covering it: the
  * poster takes the wheel on arrival. With a boarder standing at the helm nobody can steer, and anyone may join the fight.
  */
 function wheelTaken(c: Combat, p: Pirate, space: number, recall: boolean): Pirate | null {
-  if (space !== planOf(c.player).helm || contested(c, space)) return null;
+  // Nor is it a place for one while people are about to take it from us (#79).
+  if (space !== planOf(c.player).helm || contested(c, space) || nextPlace(c) === space || c.revolt?.place === space) return null;
   return boundFor(c, space).find(q => q !== p && (!recall || postOf(q) === space)) ?? null;
 }
 /** Everyone who will end up at the helm, those coming home to it included. The first of them gets the wheel. */
@@ -155,8 +157,10 @@ function retreat(c: Combat, p: Pirate): Told {
  * other place; what they do there, and for how long, is theirs to settle.
  */
 function unwilling(c: Combat, p: Pirate, order: Order): string | null {
+  const who = labelOf(c, p), stays = `${who} ${goesOn(c, p)}`, defies = conscious(p) && order.kind !== 'free' ? defiance(c, p) : null;
+  // Whoever stands up to the captain with others takes no order at all (#79). Whoever was promised rest will still go and rest.
+  if (defies && !(excused(c, p) && order.kind === 'move' && order.ship !== 'enemy' && REFUGE.has(kindAt(c.player, order.space)!))) return `${who} takes no orders: ${defies}.`;
   if (!isBound(p)) return null;
-  const who = labelOf(c, p), stays = `${who} ${goesOn(c, p)}`;
   if (order.kind === 'free') return isHeld(p) ? null : `${who} is free already.`;
   if (!isHeld(p)) return `${who} is free and waits for the next harbour. Orders are for the crew.`;
   if (order.kind === 'board' || order.kind === 'retreat') return `${stays}: ${who} is held here, and only the crew board.`;
@@ -170,6 +174,7 @@ function unwilling(c: Combat, p: Pirate, order: Order): string | null {
 }
 function free(c: Combat, p: Pirate): Told {
   const who = labelOf(c, p), result = freeAtSea(c, p.id);
+  reconsider(c);
   return result.ok ? [true, `${who} is free and works no more. At the next harbour they go, or stay if they want to.`] : [false, `${result.reason}.`];
 }
 /** What sending somebody held to a place comes to: how much, how long, and who has to be there. */
@@ -221,7 +226,7 @@ function rehearsal(c: Combat): Combat {
   };
 }
 /** Whether anyone is left to work the captain's ship. */
-const hands = (c: Combat) => c.player.crew.some(p => conscious(p) && !isBound(p) && p.shipId === 'player' && !p.transit);
+const hands = (c: Combat) => c.player.crew.some(p => conscious(p) && !isBound(p) && !downTools(c, p) && p.shipId === 'player' && !p.transit);
 /** What leaving this space unattended means, or nothing worth stopping for. */
 function neglect(c: Combat, space: number): string[] {
   const r = c.player.rooms[space], name = spaceName(c.player, space), lines: string[] = [];

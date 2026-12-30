@@ -4,7 +4,7 @@
  * battle opens every time, and `resumeBattle` carries on from a checkpoint only if it is of that very battle.
  */
 import { restoreBattle } from '../battle-save';
-import { isBound, isHeld, tell } from '../captives';
+import { isBound, isHeld, naming, tell } from '../captives';
 import { seeded, step, type Combat, type Pirate, type Ship } from '../combat';
 import { recordBattle, recordLowMorale, remember } from '../crew-memory';
 import { beginCues } from '../cues';
@@ -13,9 +13,10 @@ import { escapeText } from '../helm';
 import { HULL_PLANS } from '../plans';
 import { REWARDS } from '../run';
 import { done, note, PRICES, recorder, refuse, sailor, type Cruise, type Done, type Lost } from './cruise';
-import { landFreed, letGo, naming, pickUp } from './cruise-captives';
+import { landFreed, letGo, pickUp } from './cruise-captives';
 import { herNames, LEGS, rivalAt, waters } from './cruise-chart';
 import type { Loadout, Spares } from './cruise-fittings';
+import { mindsOf, recordRevolt, rowedAway, walkOff } from './cruise-revolt';
 
 /** A checkpoint of a cruise battle has a place of its own, away from the single fleet battle's. Clear it when a cruise starts and when a battle is settled. */
 export const CRUISE_BATTLE_KEY = 'skeleton-crew.fleet-cruise-battle';
@@ -50,6 +51,8 @@ export function toBattle(cruise: Cruise): Combat | null {
   // Whoever comes off her afterwards is somebody, so they are from the start (#78).
   const hers = herNames(cruise.seed, cruise.leg);
   c.enemy.crew.forEach((p, i) => { p.name = hers[i]; });
+  const minds = mindsOf(cruise);
+  if (minds.length) c.minds = minds;
   beginCues(c);
   return c;
 }
@@ -60,12 +63,16 @@ export function resumeBattle(cruise: Cruise, checkpoint: string | null): Combat 
   return saved.status === 'ok' && saved.combat.battleId === cruise.battle!.id && manned(cruise, saved.combat) ? saved.combat : opening;
 }
 /** Everybody's story so far is the one they sailed with, and what happened since comes after it. */
-const told = (cruise: Cruise, c: Combat) => c.player.crew.every((p, i) => {
-  const was = cruise.player.crew[i].captivity?.story, now = p.captivity?.story;
+const told = (cruise: Cruise, c: Combat) => cruise.player.crew.every(({ id, captivity }) => {
+  const was = captivity?.story, now = c.player.crew.find(p => p.id === id)?.captivity?.story ?? c.revolt?.gone.find(g => g.id === id)?.story;
   return !was === !now && (was ?? []).every((d, n) => JSON.stringify(d) === JSON.stringify(now![n])) && (now ?? []).slice(was?.length).every(d => d.leg === cruise.leg);
 });
-/** The same hull, as whole as she sailed, with the same people aboard. */
-const manned = (cruise: Cruise, c: Combat) => c.player.hullClass === cruise.hull && c.ledger?.startHull === cruise.player.hull && c.player.crew.map(p => p.id).join() === cruise.player.crew.map(p => p.id).join() && told(cruise, c);
+/** The same hull, as whole as she sailed, with the same people aboard, but for those who have left her in the boat (#79), and of the same mind. */
+function manned(cruise: Cruise, c: Combat): boolean {
+  const gone = new Set(c.revolt?.gone.map(g => g.id)), sailed = cruise.player.crew;
+  return c.player.hullClass === cruise.hull && c.ledger?.startHull === cruise.player.hull && c.player.crew.map(p => p.id).join() === sailed.filter(p => !gone.has(p.id)).map(p => p.id).join()
+    && sailed.filter(p => gone.has(p.id)).length === gone.size && told(cruise, c) && JSON.stringify(c.minds ?? []) === JSON.stringify(mindsOf(cruise));
+}
 
 /** How many the crew who are on their feet can carry between them. Nobody held is asked to. */
 const carriers = (aboard: Pirate[]) => aboard.filter(p => p.health > 0 && !isBound(p)).reduce((sum, p) => sum + (p.trait === 'Mender' ? CARRY.mender : CARRY.hand), 0);
@@ -94,12 +101,18 @@ export function settle(cruise: Cruise, c: Combat): Done {
   if (!c.result) return refuse('The battle is not over');
   const won = c.result === 'win', place = waters(cruise.seed, leg).name, gone = new Set(won ? [] : c.helm!.leftBehind.filter(p => p.faction === 'player').map(p => p.id));
   const aboard = c.player.crew.filter(p => !gone.has(p.id)), dead = fallen(aboard);
-  if (c.result === 'lose' || c.player.hull <= 0) return finish(cruise, 'lost', `The ${ship(cruise)} went down in ${place} with all hands.`, true);
+  rowedAway(cruise, c);
+  if (c.result === 'lose' || c.player.hull <= 0) {
+    // What was settled before she sank was settled, and somebody may be alive because of it.
+    if (c.revolt?.outcome) recordRevolt(cruise, c);
+    return finish(cruise, 'lost', `The ${ship(cruise)} went down in ${place} with all hands.`, true);
+  }
 
   const { player } = cruise, spoils = won ? SPOILS[leg - 1] : null, lift = won ? REWARDS.morale : 0;
   // Only her surgeon's chest heals anyone here, so only then is it remembered.
   recordBattle(recorder(cruise), c, c.ledger, won, !!spoils?.heal);
   if (!won) for (const p of aboard) remember(recorder(cruise), p.id, 'harsh');
+  recordRevolt(cruise, c);
   const grieve = dead.some(p => p.captivity);
   const lost = (people: Pirate[], how: Lost['how']) => people.map((p): Lost => {
     const { id, name, captivity } = p, end = { ...p };
@@ -112,6 +125,7 @@ export function settle(cruise: Cruise, c: Combat): Done {
     sailor({ ...p, health: spoils?.heal ? 100 : p.health > 0 ? whole(p.health, 1, 100) : CARRY.health, morale: whole(p.morale + (isBound(p) ? 0 : lift), 0, 100) }, p.post!));
   // Going down as the guns stop is no less of a hurt.
   for (const p of player.crew) if (isHeld(p)) { if (aboard.some(q => q.id === p.id && q.health <= 0)) tell(p, 'hurt', { leg }); if (grieve) tell(p, 'mourned', { leg }); }
+  walkOff(cruise, c);
   cruise.memory.crew = cruise.memory.crew.filter(r => player.crew.some(p => p.id === r.id));
   recordLowMorale(recorder(cruise));
   passWatch(cruise);

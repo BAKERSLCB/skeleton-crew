@@ -84,7 +84,7 @@ export function companyMarkup(cruise: Cruise): string {
     const past = recordOf(cruise, p.id)?.memories.at(-1);
     return `<div class="${p.health < 40 ? 'hurt' : ''}"><canvas width="84" height="84" data-face="${safe(p.id)}"></canvas><span><strong>${safe(p.name)}${tag(isHeld(p) ? 'held' : null)}</strong><small>${safe(spaceName(cruise.player, p.post!))} · ${conditionText(p.health, p.morale).split(',')[0]}</small>` +
       `<small>${safe(cap(past ? MEMORY_TEXT[past.kind].text : skillText(cruise.hull, p.trait)))}</small><span class="meter" role="img" aria-label="${Math.round(p.health)}% health"><i style="width:${Math.round(p.health)}%"></i></span></span>${isHeld(p) && cruise.phase === 'harbour' ? `<button data-free="${safe(p.id)}">Set free</button>` : ''}</div>`;
-  }).join('')}</div>` + (cruise.lost.length ? `<p>Lost: ${cruise.lost.map(l => `${safe(l.name)} (${l.how})`).join(', ')}.</p>` : '') + (cruise.ashore.length ? `<p>Held here once, and gone: ${cruise.ashore.map(p => safe(p.name)).join(', ')}.</p>` : '');
+  }).join('')}</div>` + (cruise.lost.length ? `<p>Lost: ${cruise.lost.map(l => `${safe(l.name)} (${l.how === 'gone' ? 'left in the boat' : l.how})`).join(', ')}.</p>` : '') + (cruise.ashore.length ? `<p>Held here once, and gone: ${cruise.ashore.map(p => safe(p.name)).join(', ')}.</p>` : '');
 }
 export const logMarkup = (cruise: Cruise): string => `<ol id="log">${[...cruise.log].reverse().map(l => `<li><small>${l.leg}</small> ${safe(l.text)}</li>`).join('')}</ol>`;
 export function routeMarkup(leg: number, legs: number, over = false): string {

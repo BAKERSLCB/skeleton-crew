@@ -12,6 +12,7 @@ import { taskOf, type Task } from '../duty';
 import { arrivalSeconds } from '../movement';
 import { pulling } from '../helm';
 import { tiredText } from '../oars';
+import { defiance, downTools, excused, isRebel, stewardOf } from '../revolt';
 import { kindAt, planOf, spaceName } from '../plans';
 
 /** What someone's hands are doing; the job filter uses these. `away` is standing on the enemy ship without a fight. */
@@ -36,6 +37,8 @@ export interface CrewRow {
   job: JobKey; doing: string;
   /** 0 fresh, 1 worn out by rowing (#77), and what the captain should know about it: "tired: rows at 64%". For somebody held, that they refuse, or soon will, comes first. */
   fatigue: number; note: string | null;
+  /** Stands up to the captain with others and takes no orders (#79). */
+  defies: boolean;
   post: number; postPlace: string; atPost: boolean;
 }
 
@@ -60,10 +63,11 @@ function jobKey(c: Combat, p: Pirate): JobKey {
   if (engaged(c, p)) return 'fight';
   // Someone waiting for the hook still lends a hand where they stand.
   const task = taskOf(c, p);
-  if (p.captivity?.refusing && task === 'idle') return 'refuse';
+  if ((p.captivity?.refusing || (downTools(c, p) && !excused(c, p))) && task === 'idle') return 'refuse';
   return p.transit && (!task || task === 'idle') ? 'board' : task ?? 'away';
 }
 function doing(c: Combat, p: Pirate, job: JobKey): string {
+  if (job === 'refuse' && isRebel(c, p) && p.room === c.revolt!.place) return 'Taking the room';
   if (job === 'work' && kindAt(c[p.shipId], p.room) === 'oars' && pulling(c, p.shipId)) return 'Rowing';
   if (job === 'work') return STATION_WORK[kindAt(c[p.shipId], p.room) ?? ''] ?? WORDS.work;
   if (job === 'idle' && p.captivity?.state === 'freed') return 'Free, waiting for a harbour';
@@ -78,8 +82,10 @@ function bound(c: Combat, p: Pirate): CrewRow['bound'] {
   }
   return p.travel > 0 ? { ship: p.shipId, space: p.destination, place: placeName(c, p.shipId, p.destination), seconds: arrivalSeconds(c[p.shipId].rooms, p, planOf(c[p.shipId])) } : null;
 }
-function noteOf(p: Pirate): string | null {
+function noteOf(c: Combat, p: Pirate): string | null {
   if (!conscious(p)) return null;
+  const defies = defiance(c, p);
+  if (defies) return `takes no orders: ${defies}`;
   const why = p.captivity?.refusing, soon = warningOf(p);
   return why ? `refuses: ${whyText(why)}` : soon ? `close to stopping: ${whyText(soon)}` : tiredText(p);
 }
@@ -90,7 +96,7 @@ export function crewRow(c: Combat, p: Pirate): CrewRow {
     state: !conscious(p) ? 'down' : crossing ? 'crossing' : t ? t.retreat ? 'returning' : 'boarding' : p.shipId === 'enemy' ? 'away' : 'aboard',
     space: crossing ? null : p.room, place: crossing ? 'Between the ships' : placeName(c, p.shipId, p.room),
     bound: bound(c, p), mission: t ? t.retreat ? 'Coming home' : `Boarding ${placeName(c, t.destinationShip, t.destinationRoom)}` : null,
-    job, doing: doing(c, p, job), fatigue: p.fatigue ?? 0, note: noteOf(p), post, postPlace: spaceName(c.player, post), atPost: p.shipId === 'player' && !crossing && p.room === post && p.travel === 0,
+    job, doing: doing(c, p, job), fatigue: p.fatigue ?? 0, note: noteOf(c, p), defies: conscious(p) && (stewardOf(c) === p || (downTools(c, p) && !excused(c, p))), post, postPlace: spaceName(c.player, post), atPost: p.shipId === 'player' && !crossing && p.room === post && p.travel === 0,
   };
 }
 

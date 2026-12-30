@@ -12,6 +12,7 @@ import { moraleRate, stationHands, type Combat, type Pirate, type Ship } from '.
 import { DUTY, taskOf } from './duty';
 import { FULL_SPEED, helmsman, pulling, sailThrust } from './helm';
 import { arrivalSeconds } from './movement';
+import { isRebel } from './revolt';
 import { HULL_PLANS, kindAt, planOf, spaceName, type HullId, type OarFit } from './plans';
 
 export const OARS = {
@@ -130,6 +131,8 @@ function bankProblems(c: Combat, side: ShipId, bay: number, seated: Pirate[]): O
   const add = (kind: OarProblemKind, text: string) => { problems.push({ kind, text }); };
   if (kindAt(ship, bay) !== 'oars') { add('unfitted', 'No oars are fitted here'); return problems; }
   const here = occupants(c, side, bay).filter(p => conscious(p)), own = here.filter(p => p.faction === side && stationary(p));
+  const rebel = here.find(p => isRebel(c, p));
+  if (rebel) { add('captured', `${rebel.name} keeps us from ${name}`); return problems; }
   if (c.boarding.capture[side][bay].captured) { add('captured', `${name} is captured`); return problems; }
   if (here.some(p => p.faction !== side)) { add('fighting', own.some(p => engaged(c, p)) ? `There is a fight at ${name}` : `A boarder is at ${name}`); return problems; }
   if (r.health < DUTY.broken) add('broken', `${name} is broken: mend it to half first`);

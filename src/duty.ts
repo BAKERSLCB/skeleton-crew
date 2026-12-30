@@ -8,6 +8,7 @@ import { complies, cornered, isBound } from './captives';
 import { mendable, mendLimit } from './canvas';
 import { healingRate, stationHands, stationWorker, type Combat, type Pirate } from './combat';
 import { UPKEEP } from './enemy-crew';
+import { downTools, stewardOf } from './revolt';
 import { hasSystem, kindAt } from './plans';
 
 export type Task = 'fire' | 'breach' | 'bail' | 'repair' | 'work' | 'heal' | 'idle';
@@ -21,7 +22,7 @@ export function taskOf(c: Combat, p: Pirate, fighting?: Set<Pirate>): Task | nul
   const ship = c[p.shipId], r = ship.rooms[p.room];
   if (!r || p.health <= 0 || p.shipId !== p.faction || !stationary(p) || (fighting ? fighting.has(p) : engaged(c, p))) return null;
   // Nobody works for whoever holds them once they have stopped, and somebody free waiting for a harbour owes us nothing (#78).
-  if (isBound(p) && (!complies(p) || cornered(c, p))) return healingRate(c, p, fighting) > 0 ? 'heal' : 'idle';
+  if ((isBound(p) && (!complies(p) || cornered(c, p)) && stewardOf(c) !== p) || downTools(c, p)) return healingRate(c, p, fighting) > 0 ? 'heal' : 'idle';
   if (r.fire > 0) return 'fire';
   if (r.breach > 0) return 'breach';
   if (r.water > DUTY.puddle && !hasSystem(ship, 'pumps')) return 'bail';

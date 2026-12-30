@@ -546,7 +546,7 @@ describe('the saved cruise (#71)', () => {
     const bad: [string, (v: any) => void][] = [
       ['unknown field', v => { v.cheat = 1; }],
       ['unknown field in a person', v => { v.ship.crew[0].wings = 2; }],
-      ['version', v => { v.version = 3; }],
+      ['version', v => { v.version = 4; }],
       ['negative gold', v => { v.gold = -1; }],
       ['more gold than was ever paid', v => { v.gold = 5000; }],
       ['a copy', v => { v.ship.crew.push(v.ship.crew[0]); v.memory.push(v.memory[0]); }],

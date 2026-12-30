@@ -12,7 +12,7 @@ const JOBS: Partial<Record<JobKey, string>> = { work: 'On duty', idle: 'Standing
 export const safe = (text: string) => text.replace(/[&<>"]/g, x => `&#${x.charCodeAt(0)};`);
 
 /** Somebody who is not one of the crew says so beside their name (#78). */
-export const tag = (status: CrewRow['status'] | undefined) => status ? ` <b class="status" data-status="${status}">${status === 'held' ? 'Held' : 'Freed'}</b>` : '';
+export const tag = (status: CrewRow['status'] | undefined, defies = false) => defies ? ' <b class="status" data-status="defies">Defiant</b>' : status ? ` <b class="status" data-status="${status}">${status === 'held' ? 'Held' : 'Freed'}</b>` : '';
 /** How near those held are to doing something about it, and why. Nothing at all while nobody is held. */
 export const unrestMarkup = (u: Unrest): string => u.level === 'none' ? '' : `<div id="unrest" data-level="${u.level}"><strong>Unrest ${u.score} of 100</strong><ul>${u.causes.slice(0, 4).map(x => `<li><b>${safe(x.name)}</b> ${safe(x.text)}</li>`).join('')}</ul></div>`;
 /** One line for a narrow card: where they are going first, or what they are doing and where. */
@@ -38,8 +38,8 @@ export function crewMarkup(c: Combat, picked: readonly string[], several: boolea
     `<select id="doing" aria-label="Job">${option('', 'Any job', !search.job)}${jobs.map(j => option(j, JOBS[j]!, search.job === j)).join('')}</select>` +
     `<button id="several" aria-pressed="${several}">Choose several</button>` +
     (several ? `<button id="shown" ${ids.length ? '' : 'disabled'}>${chosen ? 'Drop' : 'Pick'} these ${ids.length}</button>` : '') +
-    (picked.length ? `<button id="use" class="primary">Orders for ${picked.length}</button><button id="none">Clear</button>` : '') + '</div>' + unrestMarkup(unrest(c.player.crew, memory)) +
-    `<div id="roster">${rows.map(r => `<button data-mate="${r.id}" aria-pressed="${picked.includes(r.id)}" class="${r.health < 40 ? 'hurt' : ''}"><canvas width="84" height="84"></canvas><span><strong>${safe(r.label)}${tag(r.status)}</strong><small>${duty(c, r.id)}${r.note ? ` · ${r.note.split(':')[0]}` : ''}</small>` +
+    (picked.length ? `<button id="use" class="primary">Orders for ${picked.length}</button><button id="none">Clear</button>` : '') + '</div>' + unrestMarkup(unrest(c.player.crew, memory, c.minds)) +
+    `<div id="roster">${rows.map(r => `<button data-mate="${r.id}" aria-pressed="${picked.includes(r.id)}" class="${r.health < 40 ? 'hurt' : ''}"><canvas width="84" height="84"></canvas><span><strong>${safe(r.label)}${tag(r.status, r.defies)}</strong><small>${duty(c, r.id)}${r.note ? ` · ${r.note.split(':')[0]}` : ''}</small>` +
       `<span class="meter" role="img" aria-label="${Math.round(r.health)}% health"><i style="width:${Math.round(r.health)}%"></i></span></span></button>`).join('')}</div>` +
     (rows.length ? '' : '<p>Nobody matches.</p>');
 }

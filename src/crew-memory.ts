@@ -23,17 +23,19 @@ import { assignMarks, type MarkShape } from './identity';
 export type MemoryKind =
   | 'burned' | 'downed' | 'beaten' | 'harsh' | 'unpaid' | 'low-morale' | 'quelled' | 'slighted'
   | 'healed' | 'rescued' | 'victory' | 'raid' | 'heartened' | 'paid' | 'rested' | 'rallied' | 'side-by-side'
-  | 'held' | 'freed' | 'saw-held' | 'saw-freed' | 'old-shipmates';
+  | 'held' | 'freed' | 'saw-held' | 'saw-freed' | 'old-shipmates'
+  | 'stood-together' | 'heard' | 'turned-back' | 'came-to-blows' | 'lost-wheel' | 'lost-boat';
 export const MEMORY_KINDS: readonly MemoryKind[] = ['burned', 'downed', 'beaten', 'harsh', 'unpaid', 'low-morale', 'quelled', 'slighted', 'healed', 'rescued', 'victory', 'raid', 'heartened', 'paid', 'rested', 'rallied', 'side-by-side'];
-/** The voyage holds nobody, so its saves know nothing of these (#78). */
-export const FLEET_MEMORY_KINDS: readonly MemoryKind[] = [...MEMORY_KINDS, 'held', 'freed', 'saw-held', 'saw-freed', 'old-shipmates'];
+/** The voyage holds nobody and settles a mutiny on the chart, so its saves know nothing of these (#78, #79). */
+export const FLEET_MEMORY_KINDS: readonly MemoryKind[] = [...MEMORY_KINDS, 'held', 'freed', 'saw-held', 'saw-freed', 'old-shipmates', 'stood-together', 'heard', 'turned-back', 'came-to-blows', 'lost-wheel', 'lost-boat'];
 /** Loyalty change for each memory (0–100 scale). */
 export const LOYALTY_DELTA: Readonly<Record<MemoryKind, number>> = {
   burned: -8, downed: -10, beaten: -6, harsh: -5, unpaid: -6, 'low-morale': -4, quelled: -15, slighted: -6,
   healed: 4, rescued: 6, victory: 5, raid: 4, heartened: 4, paid: 12, rested: 8, rallied: 10, 'side-by-side': 3,
   held: -25, freed: 0, 'saw-held': -5, 'saw-freed': 3, 'old-shipmates': 0,
+  'stood-together': 0, heard: 6, 'turned-back': -10, 'came-to-blows': -4, 'lost-wheel': -6, 'lost-boat': -3,
 };
-export const NEGATIVE: ReadonlySet<MemoryKind> = new Set(['burned', 'downed', 'beaten', 'harsh', 'unpaid', 'low-morale', 'quelled', 'slighted', 'held', 'saw-held']);
+export const NEGATIVE: ReadonlySet<MemoryKind> = new Set(['burned', 'downed', 'beaten', 'harsh', 'unpaid', 'low-morale', 'quelled', 'slighted', 'held', 'saw-held', 'turned-back', 'came-to-blows', 'lost-wheel', 'lost-boat']);
 export const MEMORY_TEXT: Readonly<Record<MemoryKind, { icon: string; text: string }>> = {
   burned: { icon: '♨', text: 'left burning in a fire' },
   downed: { icon: '✖', text: 'cut down in battle' },
@@ -57,6 +59,12 @@ export const MEMORY_TEXT: Readonly<Record<MemoryKind, { icon: string; text: stri
   'saw-held': { icon: '⛓', text: 'saw somebody held aboard' },
   'saw-freed': { icon: '◯', text: 'saw somebody set free' },
   'old-shipmates': { icon: '∞', text: 'sailed together before' },
+  'stood-together': { icon: '∞', text: 'stood up to the captain together' },
+  heard: { icon: '◯', text: 'spoke up and was heard' },
+  'turned-back': { icon: '⛓', text: 'spoke up and was turned back' },
+  'came-to-blows': { icon: '⚔', text: 'came to blows aboard' },
+  'lost-wheel': { icon: '⚖', text: 'saw the captain lose the wheel' },
+  'lost-boat': { icon: '⚖', text: 'saw people take the boat to get away' },
 };
 export interface Memory { kind: MemoryKind; arrival: number; with?: string }
 export interface CrewRecord { id: string; loyalty: number; mark: MarkShape; memories: Memory[] }
@@ -184,11 +192,11 @@ export function tiesOf(run: Pick<RunState, 'player' | 'memory'>, id: string): Ti
   const bonds = new Map<string, MemoryKind>(), grudges = new Map<string, MemoryKind>();
   for (const m of r.memories) {
     if (!m.with || m.with === CAPTAIN || !name(m.with)) continue;
-    if (m.kind === 'side-by-side' || m.kind === 'old-shipmates') { if (!bonds.has(m.with)) bonds.set(m.with, m.kind); grudges.delete(m.with); }
-    if (m.kind === 'slighted') { grudges.set(m.with, m.kind); bonds.delete(m.with); }
+    if (m.kind === 'side-by-side' || m.kind === 'old-shipmates' || m.kind === 'stood-together') { if (!bonds.has(m.with)) bonds.set(m.with, m.kind); grudges.delete(m.with); }
+    if (m.kind === 'slighted' || m.kind === 'came-to-blows') { grudges.set(m.with, m.kind); bonds.delete(m.with); }
   }
   for (const [pid, how] of bonds) ties.push({ kind: 'bond', with: pid, name: name(pid)!, reason: MEMORY_TEXT[how].text, icon: '∞', label: `Bond: ${name(pid)}` });
-  for (const pid of grudges.keys()) ties.push({ kind: 'grudge', with: pid, name: name(pid)!, reason: 'rewarded for mutiny', icon: '⚔', label: `Grudge: ${name(pid)}` });
+  for (const [pid, how] of grudges) ties.push({ kind: 'grudge', with: pid, name: name(pid)!, reason: how === 'slighted' ? 'rewarded for mutiny' : MEMORY_TEXT[how].text, icon: '⚔', label: `Grudge: ${name(pid)}` });
   const recent = r.memories.slice(-6), negatives = recent.filter(m => NEGATIVE.has(m.kind) && m.kind !== 'slighted');
   if (negatives.length >= 3 || recent.some(m => m.kind === 'quelled')) {
     const worst = [...recent].reverse().find(m => m.kind === 'quelled') ?? negatives[negatives.length - 1];

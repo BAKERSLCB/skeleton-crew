@@ -15,10 +15,14 @@ import type { CrewMemory } from './crew-memory';
 import { taskOf } from './duty';
 import { pulling } from './helm';
 import { AVOID } from './movement';
+import { downTools, stewardOf, type Mind } from './revolt';
 import { kindAt, type SpaceKind } from './plans';
 
-/** `sailed`: taken out of a harbour still held. `mourned`: somebody else held here died. One leg leaves each of them once. */
-export const DEEDS = ['bought', 'taken', 'sailed', 'worked', 'warned', 'refused', 'hurt', 'mourned', 'freed', 'joined', 'left'] as const;
+/**
+ * `sailed`: taken out of a harbour still held. `mourned`: somebody else held here died. `rose`: went to take the ship from us
+ * with others, `turned`: was made to give it up, `fled`: got away in the boat (#79). One leg leaves each of them once.
+ */
+export const DEEDS = ['bought', 'taken', 'sailed', 'worked', 'warned', 'refused', 'hurt', 'mourned', 'rose', 'turned', 'freed', 'joined', 'left', 'fled'] as const;
 export type DeedKind = typeof DEEDS[number];
 export const WHYS = ['danger', 'hurt', 'worn', 'grief', 'held'] as const;
 /** What a refusal is about: `held` is about being held and nothing else. */
@@ -46,7 +50,7 @@ export const CAPTIVE = {
   /** What makes a second of work count for more. */
   danger: 2, strained: 1.5, hurt: 50, worn: .6,
 } as const;
-const WEIGHT: Partial<Record<DeedKind, number>> = { bought: 15, taken: 20, sailed: 10, worked: 5, refused: 5, hurt: 10, mourned: 10 };
+const WEIGHT: Partial<Record<DeedKind, number>> = { bought: 15, taken: 20, sailed: 10, worked: 5, refused: 5, hurt: 10, mourned: 10, turned: 10 };
 
 export const isHeld = (p: Pick<Pirate, 'captivity'>) => p.captivity?.state === 'held';
 /** Held, or freed and waiting for a harbour: not crew, so no orders, no arms and no watch to keep. */
@@ -57,14 +61,14 @@ export const paceOf = (p: Pick<Pirate, 'captivity'>) => p.captivity && isBound(p
 export const complies = (p: Pick<Pirate, 'captivity'>) => p.captivity?.state === 'held' && !p.captivity.refusing;
 
 // ---- the story ---------------------------------------------------------------------
-const START: readonly DeedKind[] = ['bought', 'taken'], WHILE_HELD: readonly DeedKind[] = ['sailed', 'worked', 'warned', 'refused', 'hurt', 'mourned', 'freed'];
+const START: readonly DeedKind[] = ['bought', 'taken'], WHILE_HELD: readonly DeedKind[] = ['sailed', 'worked', 'warned', 'refused', 'hurt', 'mourned', 'rose', 'turned', 'freed', 'fled'];
 /** Where a story has got to, or null if it could not have happened. `left` is for somebody who is no longer aboard. */
 export function stateOf(story: readonly Deed[]): CaptiveState | 'left' | null {
   let state: CaptiveState | 'left' | null = null;
   for (const [i, d] of story.entries()) {
     if (i && (d.leg < story[i - 1].leg || story.slice(0, i).some(e => e.kind === d.kind && e.leg === d.leg))) return null;
     if (!(i === 0 ? START : state === 'held' ? WHILE_HELD : state === 'freed' ? ['joined', 'left'] : []).includes(d.kind)) return null;
-    if (d.kind === 'freed' || d.kind === 'joined' || d.kind === 'left') state = d.kind; else state = 'held';
+    if (d.kind === 'freed' || d.kind === 'joined' || d.kind === 'left') state = d.kind; else state = d.kind === 'fled' ? 'left' : 'held';
   }
   return state;
 }
@@ -77,10 +81,12 @@ export function tell(p: Pirate, kind: DeedKind, more: Omit<Deed, 'kind'>): boole
   p.captivity = { ...past, state, story };
   return true;
 }
+/** Puts `names` together as somebody would say them. */
+export const naming = (names: readonly string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? 'nobody';
 const times = (n: number) => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
 const CAUSES: Partial<Record<DeedKind, (n: number) => string>> = {
   bought: () => 'was bought from a dealer and kept', taken: () => 'was taken off a beaten ship and kept', sailed: n => `was taken to sea ${times(n)} against their will`,
-  worked: n => `was put to work ${times(n)}`, refused: n => `refused ${times(n)} and is still held`, hurt: n => `was hurt here ${times(n)}`, mourned: () => 'saw somebody else who was held here die',
+  worked: n => `was put to work ${times(n)}`, refused: n => `refused ${times(n)} and is still held`, hurt: n => `was hurt here ${times(n)}`, mourned: () => 'saw somebody else who was held here die', turned: n => `was turned back ${times(n)} when they stood up to us`,
 };
 export interface Grievance { cause: DeedKind; count: number; weight: number; text: string }
 /** What somebody has against us, heaviest first. Being set free takes none of it back. */
@@ -111,11 +117,12 @@ export const BARRED: Partial<Record<SpaceKind, string>> = { helm: 'nobody held a
 export const REFUGE: ReadonlySet<SpaceKind> = new Set(['quarters', 'infirmary', 'cabin', 'galley', 'brig', 'cargo']);
 export const isGun = (kind: SpaceKind | undefined) => kind === 'cannons' || kind === 'deckgun';
 /** One of the free crew is on their feet in this room. */
-export const watched = (c: Combat, space: number) => c.player.crew.some(q => !isBound(q) && conscious(q) && q.shipId === 'player' && !q.transit && q.room === space && stationary(q));
+export const watched = (c: Combat, space: number) => c.player.crew.some(q => !isBound(q) && !downTools(c, q) && conscious(q) && q.shipId === 'player' && !q.transit && q.room === space && stationary(q));
 /** Whether somebody who is not crew may have this station: the oars, or a gun while one of the crew is there too. */
 export function mayStaff(c: Combat, p: Pirate, space: number): boolean {
-  if (!complies(p)) return false;
   const kind = kindAt(c.player, space);
+  if (kind === 'helm') return stewardOf(c) === p;
+  if (!complies(p)) return false;
   return kind === 'oars' || (isGun(kind) && watched(c, space));
 }
 const REASON: Record<Why, string> = {
@@ -186,12 +193,12 @@ export function freeAtSea(c: Combat, id: string): OrderResult {
 }
 
 // ---- unrest ------------------------------------------------------------------------
-/** How much a free hand minds that people are held aboard, and what is behind it. Nobody aboard thinks well of it. */
-export function minding(p: Pirate, crew: readonly Pirate[], memory?: CrewMemory): { deep: boolean; text: string } | null {
+/** How much a free hand minds that people are held aboard, and what is behind it. Nobody aboard thinks well of it. `near`: it is their own story, or a friend's. */
+export function minding(p: Pirate, crew: readonly Pirate[], memory?: CrewMemory): { deep: boolean; text: string; near?: true } | null {
   if (isBound(p) || !crew.some(isHeld)) return null;
   const met = memory?.crew.find(r => r.id === p.id)?.memories.filter(m => m.kind === 'old-shipmates') ?? [], mate = crew.find(q => isHeld(q) && met.some(m => m.with === q.id));
-  if (p.captivity) return { deep: true, text: 'knows what it is to be held' };
-  if (mate) return { deep: true, text: `sailed with ${mate.name} and wants them free` };
+  if (p.captivity) return { deep: true, near: true, text: 'knows what it is to be held' };
+  if (mate) return { deep: true, near: true, text: `sailed with ${mate.name} and wants them free` };
   if (p.trait === 'Mender') return { deep: true, text: 'has seen what it does to people' };
   if (p.trait === 'Witch-touched') return { deep: true, text: 'hears them at night' };
   return { deep: false, text: 'did not sign on for this' };
@@ -202,15 +209,15 @@ export interface Unrest { score: number; level: UnrestLevel; causes: UnrestCause
 export const UNREST = { share: .5, more: .25, stopped: 15, deep: 6, some: 2, rising: 30, high: 60 } as const;
 /**
  * How near those held are to doing something together, 0 to 100, with every cause named and heaviest first. It is 0 while
- * nobody is held. It warns; nothing here acts on it.
+ * nobody is held. It only warns: what comes of it is in `revolt.ts`. A battle has no crew memory and passes what it was told, `minds`.
  */
-export function unrest(crew: readonly Pirate[], memory?: CrewMemory): Unrest {
+export function unrest(crew: readonly Pirate[], memory?: CrewMemory, minds?: readonly Mind[]): Unrest {
   const held = crew.filter(isHeld).map(p => ({ p, sum: grievance(p.captivity!.story) })).sort((a, b) => b.sum - a.sum), causes: UnrestCause[] = [];
   held.forEach(({ p, sum }, i) => {
     const { refusing, story } = p.captivity!, [first] = grievancesOf(story);
     causes.push({ id: p.id, name: p.name, weight: Math.round(sum * (i ? UNREST.more : UNREST.share)) + (refusing ? UNREST.stopped : 0), text: refusing ? `has stopped work: ${REASON[refusing]}` : first.text });
   });
-  for (const p of crew) { const m = minding(p, crew, memory); if (m) causes.push({ id: p.id, name: p.name, weight: m.deep ? UNREST.deep : UNREST.some, text: m.text }); }
+  for (const p of crew) { const m = held.length && !isBound(p) && minds?.find(m => m.id === p.id) || minding(p, crew, memory); if (m) causes.push({ id: p.id, name: p.name, weight: m.deep ? UNREST.deep : UNREST.some, text: m.text }); }
   const score = Math.min(100, causes.reduce((sum, x) => sum + x.weight, 0));
   return { score, level: !held.length ? 'none' : score >= UNREST.high ? 'high' : score >= UNREST.rising ? 'rising' : 'low', causes: causes.sort((a, b) => b.weight - a.weight) };
 }

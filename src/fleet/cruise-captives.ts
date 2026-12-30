@@ -5,7 +5,7 @@
  *
  * What somebody held does at sea, and what they have against us, is in `../captives.ts`.
  */
-import { grievance, grievancesOf, isBound, isHeld, lot, minding, tell, type Deed, type DeedKind } from '../captives';
+import { grievance, grievancesOf, isBound, isHeld, lot, minding, naming, tell, type Deed, type DeedKind } from '../captives';
 import { clamp, type Combat, type Pirate } from '../combat';
 import { CAPTAIN, ensureRecords, remember } from '../crew-memory';
 import { HULL_PLANS } from '../plans';
@@ -23,8 +23,6 @@ export const HOLDING = {
   water: 20,
 } as const;
 
-/** Puts `names` together as somebody would say them. */
-export const naming = (names: readonly string[]) => names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? 'nobody';
 export const heldAboard = (cruise: Cruise): Pirate[] => cruise.player.crew.filter(isHeld);
 
 // ---- who is here -------------------------------------------------------------------
@@ -136,6 +134,7 @@ export function hold(cruise: Cruise, id: string): Done {
 /** How likely this person is to stay of their own accord, 0 to `HOLDING.stay`. Only how they were treated counts. */
 export const stayChance = (story: readonly Deed[]) => Math.max(0, HOLDING.stay - grievance(story) / 100);
 const LEAVES: Partial<Record<DeedKind, string>> = {
+  turned: '“We stood up and you put us down again. I am going.”',
   bought: '“You paid for me. You do not get to be thanked for it.”', taken: '“You beat her. That never made me yours. I am going.”', sailed: '“You took me out there again. I am going.”',
   worked: '“I did your work. Do it yourself now.”', refused: '“I told you no. You heard me and kept me. I am going.”', hurt: '“I bled for this ship and it was never mine. I am going.”', mourned: '“One of us did not get to walk off. I will.”',
 };

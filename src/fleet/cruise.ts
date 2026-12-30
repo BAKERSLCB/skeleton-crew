@@ -13,6 +13,7 @@ import { makeFleetShip, watchPosts } from '../fleet-battle';
 import { HULL_PLANS, spaceName, type HullId } from '../plans';
 import { PLAYTEST_CAPACITY } from '../roster';
 import { castOff } from './cruise-captives';
+import type { RevoltRecord } from './cruise-revolt';
 import { battleId, battleSeed, harbourAt, LEGS, waters, type Meeting, type Stranger } from './cruise-chart';
 import { ITEM_NAMES, launchFittings, usable, type Item, type Loadout, type Spares } from './cruise-fittings';
 
@@ -30,7 +31,8 @@ export type Ending = 'won' | 'away' | 'lost';
 /** How an offer or a battle was settled. */
 export const SETTLEMENTS = ['joined', 'declined', 'salvage', 'bought', 'rested', 'won', 'escaped', 'lost', 'freed', 'held'] as const;
 export type Settlement = typeof SETTLEMENTS[number];
-export interface Lost { id: string; name: string; leg: number; how: 'dead' | 'left behind';
+export interface Lost { id: string; name: string; leg: number; /** `gone`: one of the crew who left in the boat with others (#79). */
+  how: 'dead' | 'left behind' | 'gone';
   /** Whoever was ever held here keeps their story, whatever became of them (#78). */
   story?: Deed[] }
 /** Somebody we held who is free and gone. Their story ends with `left`. */
@@ -54,6 +56,8 @@ export interface Cruise {
   /** From the battle just won, until each is settled or we sail, when the rest go free (#78). */
   survivors: Survivor[];
   ashore: Ashore[];
+  /** Every time people stood up to the captain (#79), at most once a battle. */
+  revolts: RevoltRecord[];
   settled: Record<string, Settlement>;
   /** The battle whose result this cruise is waiting for. */
   battle: { id: string; seed: number } | null;
@@ -79,7 +83,7 @@ export function createCruise(seed: number, hull: HullId, start = 0): Cruise {
   if (!isSeed(seed) || !isSeed(start) || !Object.hasOwn(HULL_PLANS, hull)) throw new RangeError('Not a cruise');
   const cruise: Cruise = {
     seed, start, hull, leg: 1, phase: 'harbour', ending: null, gold: START_GOLD, player: makeFleetShip(hull, STARTERS), memory: { crew: [] },
-    loadout: launchFittings(hull), spares: { deckgun: 0, harpoon: 0, oars: 0 }, lost: [], survivors: [], ashore: [], settled: {}, battle: null, log: [],
+    loadout: launchFittings(hull), spares: { deckgun: 0, harpoon: 0, oars: 0 }, lost: [], survivors: [], ashore: [], revolts: [], settled: {}, battle: null, log: [],
   };
   ensureRecords(cruise);
   note(cruise, `The ${HULL_PLANS[hull].vessel!.name} lies at ${harbourAt(seed, 1).name} with four hands, ${START_GOLD} gold and the Black Fin somewhere ahead.`);
