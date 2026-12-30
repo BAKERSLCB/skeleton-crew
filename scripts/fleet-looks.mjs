@@ -25,12 +25,13 @@ try {
       const { bayAnchors, boardingRail, hullBounds, ladders } = await import('./src/explore/anchors.ts');
       const ship = fleet.find(v => v.id === hull);
       const { left, right, top, bottom } = hullBounds(ship);
-      const files = {}, still = new Set();
+      // Room under the swell for the oars and their water.
+      const DIP = 20, files = {}, still = new Set();
       function plate(name, enemy, look, stroke = 'still', marks = false) {
         const v = { ...ship, enemy };
         const canvas = document.createElement('canvas');
         canvas.width = right - left;
-        canvas.height = bottom - top;
+        canvas.height = bottom - top + DIP;
         const c = canvas.getContext('2d');
         c.lineJoin = c.lineCap = 'round';
         c.translate(enemy ? right : -left, -top);

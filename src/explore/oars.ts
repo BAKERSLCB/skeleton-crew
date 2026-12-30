@@ -11,7 +11,7 @@ export type Stroke = number | 'still';
 export const OAR = {
   x: [274, 391], stand: -116, y: H + 39, rake: -.506, swing: .27, inboard: 186, outboard: 74, floor: 174,
 } as const;
-const PORT = { half: 37, height: 17 };
+const PORT = { half: 37, height: 17 }, WATER = 72;
 
 /** Rotation of the loom and how far it is drawn in on the return. */
 function pose(stroke: Stroke) {
@@ -108,14 +108,14 @@ export function drawOars(c: Ctx, ship: Vessel, look: Look, stroke: Stroke | ((ba
         pop();
       };
       clipped(c, 0, OAR.floor + 4, oar);
-      clipped(c, OAR.y - PORT.height + 7, H, oar);
-      // Lip of the port in front of the loom.
+      // One cut end hides under the lip of the port, the other in the water.
+      clipped(c, OAR.y - PORT.height + 1, PORT.height + WATER + 7, oar);
       seg(x - PORT.half, OAR.y - PORT.height, x + PORT.half, OAR.y - PORT.height, black, 9);
       seg(x - PORT.half, OAR.y - PORT.height, x + PORT.half, OAR.y - PORT.height, gold, 4);
       const pull = beat === 'still' ? 0 : Math.max(0, Math.sin(beat * Math.PI * 2));
       // Water closes over the tip. The pull throws a curl ahead of the blade.
       const { blade } = oarPoints(beat)[OAR.x.indexOf(x)];
-      group(blade.x, OAR.y + 72);
+      group(blade.x, OAR.y + WATER);
       if (draw < 8) fill('M-44 6L-14 -5 9 0 38 -5 58 5 21 13 -17 11Z', navy);
       if (pull > .05) {
         group(24, 0, 0, pull);

@@ -90,6 +90,7 @@ export function ladders(ship: Vessel): Ladder[] {
   });
 }
 
-/** The box that holds the whole vessel, from pennants to swell. */
+/** The box of a hull layer, from pennants to swell. The oars and their water dip
+ * up to 5 units below it, since they are drawn each frame and never baked. */
 export const hullBounds = (ship: Vessel) =>
   ({ left: -EDGE, right: ship.cols * W + EDGE, top: -ship.rise, bottom: ship.decks * H + SKIRT });

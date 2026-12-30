@@ -69,7 +69,7 @@ Crownfall's split is uneven. Losing bay 3 strips three masts and the crowned sai
 - **Lost.** Bare yards, gaff, boom and stays with rags and frayed rope. The crest is gone. Masts, lookouts, shrouds and pennants stay.
 - **Patched.** The sail fills again. Patches sit over the same holes in mismatched cloth with long stitches.
 
-A sail with a crest has only its two outer rips and patches, so the anchor, crown and skull stay whole. The plates are in [rips.ts](../src/explore/rips.ts).
+A square sail with a crest has only its two outer rips and patches, so the anchor, crown and skull stay whole. The Kestrel's mainsail keeps all three, set aft and forward of the bird. The plates are in [rips.ts](../src/explore/rips.ts).
 
 ### Mounts and the boarding rail
 
@@ -80,7 +80,7 @@ A sail with a crest has only its two outer rips and patches, so the anchor, crow
 | Tempest | 1, 3, 4 |
 | Crownfall | 2, 4, 5, 6 |
 
-Either weapon can stand on any mount. An empty one shows a bolted iron ring with an open pivot. The lashed posts in the last column mark the boarding rail. With a look they stay at the bow whatever is fitted there.
+Either weapon can stand on any mount. An empty one shows a bolted iron ring with an open pivot. The lashed posts in the last column mark the boarding rail. With a look they stay at the bow whatever is fitted there. A bow gun stands behind them, with its barrel just above the posts.
 
 ### Oars
 
@@ -141,7 +141,7 @@ The [exporter](../scripts/fleet-looks.mjs) writes 50 PNGs and a manifest to `wor
 - an `anchors` plate with every contact point marked
 - for Crownfall, each rigging station lost on its own
 
-The manifest records the origin of each hull, SHA-256 hashes and the anchors as numbers. Two runs in the same browser give the same hashes.
+Each plate has 20 extra units under the swell, because the oars and their water dip up to 5 below `hullBounds`. The manifest records the origin of each hull, SHA-256 hashes and the anchors as numbers. Two runs in the same browser give the same hashes.
 
 ## Open
 

@@ -135,7 +135,8 @@ function socket(c: Ctx) {
 function deckFittings(c: Ctx, bay: Bay, ship: Vessel, look?: Look) {
   const { path, seg, dot, line } = brushes(c);
   const kind = look?.mounts[bay.id] ?? bay.kind;
-  if (look ? bay.col === ship.cols - 1 : kind === 'harpoon') railPosts(c);
+  const rail = look ? bay.col === ship.cols - 1 : kind === 'harpoon';
+  if (rail && kind !== 'deckgun') railPosts(c);
   switch (kind) {
     case 'empty': socket(c); break;
     case 'helm':
@@ -177,6 +178,8 @@ function deckFittings(c: Ctx, bay: Bay, ship: Vessel, look?: Look) {
       path('M207 165L224 101 315 104 358 159 360 175H205Z', rust, black, 7);
       seg(231, 137, 329, 137, gold, 6);
       for (const x of [239, 330]) wheel(c, x, 167, 32, 0, false);
+      // The posts stand outboard of the truck, so they stay readable.
+      if (rail) railPosts(c);
       break;
   }
 }

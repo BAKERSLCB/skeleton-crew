@@ -3,7 +3,8 @@ import { brushes, type Ctx } from '../study/ink';
 
 // Damage plates for the three cuts of sail, in each sail's own coordinates.
 // Rips and patches share a place, so a mend covers the hole that was there.
-// They stay clear of the crest in the middle of the cloth.
+// They stay clear of the crest in the middle of the cloth. On the gaff that is
+// the kestrel, whose wing and tail reach aft to x = -424.
 type Cut = 'square' | 'gaff' | 'jib';
 type Paint = string | CanvasGradient;
 interface Damage {
@@ -31,15 +32,15 @@ const cuts: Record<Cut, Damage> = {
     rips: [
       'M-116 -290L-46 -278 -70 -222 -34 -140 -92 -172 -78 -84 -126 -158 -108 -226 -138 -248Z',
       'M-560 -70L-546 -166 -572 -204 -518 -192 -490 -250 -486 -172 -452 -70Z',
-      'M-468 -346L-412 -326 -434 -286 -396 -292 -406 -256 -456 -288Z',
+      'M-538 -350L-482 -336 -502 -302 -464 -306 -474 -274 -524 -300Z',
     ],
-    flaps: ['M-70 -222L-34 -140 -76 -166Z', 'M-546 -166L-572 -204 -560 -130Z', 'M-434 -286L-396 -292 -412 -264Z'],
+    flaps: ['M-70 -222L-34 -140 -76 -166Z', 'M-546 -166L-572 -204 -560 -130Z', 'M-502 -302L-464 -306 -480 -280Z'],
     rags: 'M-569 -369L-586 -236 -558 -276 -544 -190 -520 -292 -480 -336 -450 -262 -430 -332 -300 -310 -280 -250 -260 -304 -146 -286 -130 -172 -108 -232 -88 -106 -70 -226 -44 -176 -18 -280Z',
     shadow: 'M-566 -367L-20 -280 -24 -256 -300 -300 -540 -336Z',
     stripes: 'M-538 -366L-494 -358 -520 -180H-566Z M-131 -300L-67 -290 -66 -90H-124Z',
     ropes: ['M-600 -378Q-522 -250 -580 -168Q-600 -140 -574 -116', 'M-14 -4Q-92 40 -150 -28'],
     frays: [[-150, -28]],
-    patches: [[-86, -184, 82, 132, .06], [-520, -166, 88, 92, -.16], [-430, -302, 62, 62, .2]],
+    patches: [[-86, -184, 82, 132, .06], [-520, -166, 88, 92, -.16], [-502, -310, 60, 60, .2]],
     seam: [[-214, -124], [-206, -96], [-222, -72]],
   },
   jib: {
