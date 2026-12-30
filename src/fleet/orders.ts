@@ -8,9 +8,9 @@
 import { cancelBoard, conscious, engaged, moveCrewById, occupants, queueBoard, queueRetreat, stationary, BOARDING, type ShipId } from '../boarding';
 import { isStation, postOf, stationPriority, type Combat, type Pirate, type Ship } from '../combat';
 import { DUTY } from '../duty';
-import type { Kind } from '../explore/ships';
+import { sailThrust } from '../helm';
 import { arrivalSeconds } from '../movement';
-import { hasSystem, kindAt, planOf, spaceName, validLocation } from '../plans';
+import { hasSystem, kindAt, planOf, spaceName, validLocation, type SpaceKind } from '../plans';
 import { labelOf, placeName } from './roster';
 
 export type Order =
@@ -33,10 +33,11 @@ export interface Preview { people: Outcome[];
 /**
  * How many can usefully work in one space. A guide for warnings, not a limit on standing there: the engine gives
  * each station one worker and the rest repair, fight fires, brace or wait. Only the helm is strict.
+ * Boarders gather at the rail, so it keeps room for them whatever is mounted there.
  */
-export const WORKERS: Partial<Record<Kind, number>> = { helm: 1, rigging: 2, cannons: 2, deckgun: 2, harpoon: 4 };
+export const WORKERS: Partial<Record<SpaceKind, number>> = { helm: 1, rigging: 2, cannons: 2, deckgun: 2, harpoon: 2, oars: DUTY.seats };
 export const DEFAULT_WORKERS = 4;
-export const workersAt = (ship: Ship, space: number) => WORKERS[kindAt(ship, space)!] ?? DEFAULT_WORKERS;
+export const workersAt = (ship: Ship, space: number) => space === planOf(ship).rail ? DEFAULT_WORKERS : WORKERS[kindAt(ship, space)!] ?? DEFAULT_WORKERS;
 
 /** People of the captain's who are in a space on their own ship to stay, or walking there. */
 const boundFor = (c: Combat, space: number) => c.player.crew.filter(p => conscious(p) && p.shipId === 'player' && !p.transit && p.destination === space);
@@ -186,6 +187,13 @@ function neglect(c: Combat, space: number): string[] {
   else if (r.water > DUTY.puddle && !hasSystem(c.player, 'pumps')) lines.push(`Leaves the water in ${name}`);
   return lines;
 }
+/** What an order to or from the oars comes to (#77): nobody left to steer what they make, or nothing left to move her. */
+function rowingWarnings(c: Combat, after: Combat, going: Set<string>): string[] {
+  const { banks, helm } = planOf(c.player), lines: string[] = [], bound = (of: Combat) => banks.filter(id => kindAt(c.player, id) === 'oars').flatMap(id => boundFor(of, id));
+  if (bound(after).some(p => going.has(p.id)) && !boundFor(after, helm!).length) lines.push('Rowing moves nothing until somebody steers');
+  if (bound(c).length && !bound(after).length && sailThrust(c, 'player') <= 0) lines.push('Leaves the ship with nothing to move her');
+  return lines;
+}
 /** Several people will end up at the one wheel: who gets it. */
 function crowdedHelm(c: Combat, going: Set<string>): string[] {
   const [first, ...rest] = helmsmen(c), helm = planOf(c.player).helm!;
@@ -203,6 +211,7 @@ export function previewOrder(c: Combat, ids: readonly string[], order: Order): P
     const there = boundFor(after, id), room = workersAt(c.player, id);
     if (there.length > room && there.some(p => going.has(p.id))) warnings.push(`${spaceName(c.player, id)}: ${room} can work here, ${there.length - room} will help or wait`);
   }
+  warnings.push(...rowingWarnings(c, after, going));
   if (order.kind === 'board') {
     if (going.size > 1) warnings.push(`The hook takes one at a time, with ${BOARDING.cooldown}s between them`);
     if (hands(c) && !hands(after)) warnings.push('Leaves nobody to work the ship');

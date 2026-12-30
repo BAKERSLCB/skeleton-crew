@@ -184,9 +184,9 @@ describe('who is at the wheel', () => {
     setHelm(c, 'evade');
     expect(dodge()).toBeCloseTo(.2);
     for (const id of planOf(c.player).stations.sails) c.player.rooms[id].health = 0;
-    expect(dodge()).toBeCloseTo(.03);
+    expect(dodge()).toBe(0);
     who(c, 'kit').health = 0;
-    expect(dodge()).toBeCloseTo(.015);
+    expect(dodge()).toBe(0);
     expect(systemOutput(c, c.player, 'sails').problems.map(p => p.kind)).toContain('unmanned');
   });
 });
@@ -210,7 +210,7 @@ describe('what drives her', () => {
     expect(c.helm).toMatchObject({ gap, trend: 0 });
   });
   it('tells sails that need retaking from sails that need mending', () => {
-    const c = calm(fight()), { stations } = planOf(c.player), [first, ...rest] = stations.sails;
+    const c = calm(fight('galleon')), { stations, rows } = planOf(c.player), [first, ...rest] = stations.sails.filter(id => rows[0].includes(id));
     sails(c, 'player', 3);
     for (const id of stations.sails) c.boarding.capture.player[id].captured = true;
     expect(helmStatus(c, 'player')!.problems).toEqual([{ kind: 'sails-captured', text: 'The sails are captured' }]);
@@ -504,7 +504,7 @@ describe('the Black Fin at her own helm', () => {
 describe('checkpoints and the voyage', () => {
   const saved = () => { const c = fight('galleon'); setHelm(c, 'close'); run(c, 6); return JSON.parse(snapshotBattle(c)!); };
   it.each<[string, (v: any) => void]>([
-    ['no helm', v => { delete v.helm; }], ['the version before the helm', v => { v.version = 1; }],
+    ['no helm', v => { delete v.helm; }], ['an older version', v => { v.version = 2; }],
     ['a gap beyond escape', v => { v.helm.gap = 4000; }], ['a gap inside the hull', v => { v.helm.gap = 0; }], ['an impossible speed', v => { v.helm.trend = 1e4; }],
     ['an unknown order', v => { v.helm.orders.player = 'ram'; }], ['a stranger at the wheel', v => { v.helm.wheel.player = 'enemy-0'; }],
     ['an order given to nobody', v => { v.helm.wheel.player = null; }], ['a battle already over', v => { v.helm.escaped = 'player'; }],

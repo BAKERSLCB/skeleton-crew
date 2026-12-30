@@ -5,6 +5,7 @@
 import { incomingBroadside, ROOM_NAMES, type Combat, type Pirate } from './combat';
 import { BOARDING } from './boarding';
 import { incomingShots } from './gunnery';
+import { harpoonLines, HARPOON } from './harpoon';
 import { arrivalSeconds, roomDistance } from './movement';
 import { kindAt, planOf, spaceName } from './plans';
 
@@ -17,6 +18,8 @@ export interface Threat {
   passing?: boolean;
   /** Fleet hulls (#85): this space's own name, since room numbers mean different things on each plan, and which gun is aiming. */
   place?: Place; gun?: number;
+  /** A `hook` that is a harpoon's line (#75), not a boarder's: it holds and winds us in, and `gun` is the enemy mount it runs to. `seconds` is how much longer it can last. */
+  harpoon?: { cut: number | null };
   /** Fleet hulls: where a boarder who has just come over the rail is going. */
   heading?: string;
 }
@@ -29,9 +32,11 @@ export const ROOM_SYSTEM = ['Cannons', 'Ward', 'Sails', 'Bilge pumps', null, 'He
 const NOTHING = { system: null, effect: 'no system here, but boarders keep fighting' };
 const KIND_EFFECT: Record<string, Omit<Place, 'name'>> = {
   cannons: { system: 'Gun', effect: 'these guns stop loading' }, deckgun: { system: 'Gun', effect: 'this gun stops loading' },
-  ward: { system: 'Ward', effect: 'ward stops recharging' }, sails: { system: 'Sails', effect: 'these sails stop dodging' },
-  rigging: { system: 'Sails', effect: 'these sails stop dodging' }, pumps: { system: 'Pumps', effect: 'these pumps stop draining' },
+  ward: { system: 'Ward', effect: 'ward stops recharging' }, sails: { system: 'Sails', effect: 'the winch is lost and the sails pull at half' },
+  rigging: { system: 'Sails', effect: 'this canvas stops pulling' }, pumps: { system: 'Pumps', effect: 'these pumps stop draining' },
+  harpoon: { system: 'Harpoon', effect: 'this harpoon stops loading and drops its line' },
   helm: { system: 'Helm', effect: 'your helm is out of your hands' },
+  oars: { system: 'Oars', effect: 'nobody can row there' },
   infirmary: { system: 'Healing', effect: 'your crew cannot heal there' },
 };
 /** A fleet space in words; undefined on the voyage ship, whose six rooms keep their own tables above. */
@@ -40,7 +45,7 @@ function placeOf(c: Combat, room: number): Place | undefined {
   const plan = planOf(c.player), name = spaceName(c.player, room);
   const { system, effect } = plan.sickBay === room ? KIND_EFFECT.infirmary : KIND_EFFECT[kindAt(c.player, room) ?? ''] ?? NOTHING;
   // Losing one of several leaves the others working, so the warning names the one.
-  const several = Object.values(plan.stations).some(all => all.includes(room) && all.length > 1);
+  const several = Object.values(plan.stations).some(all => all.includes(room) && all.length > 1) || (kindAt(c.player, room) === 'oars' && plan.spaces.filter(s => s.kind === 'oars').length > 1);
   return { name, system: several ? name : system, effect: several ? effect.replace(/^ward/, 'this ward') : effect };
 }
 const roomOf = (t: Threat) => t.place?.name ?? ROOM_NAMES[t.room];
@@ -61,6 +66,7 @@ export function playerThreats(c: Combat): Threat[] {
       else if (t.phase === 'crossing') threats.push({ kind: 'crossing', room, ...further, attacker: p.name, seconds: t.remaining });
     }
   }
+  for (const h of harpoonLines(c, 'enemy')) threats.push({ kind: 'hook', room: planOf(c.player).rail, attacker: 'Harpoon', seconds: HARPOON.hold - h.line!, gun: h.space, harpoon: { cut: h.cut === null ? null : HARPOON.cut - h.cut } });
   c.boarding.capture.player.forEach((capture, room) => {
     const boarders = c.enemy.crew.filter(p => onPlayerShip(p) && p.room === room);
     if (!boarders.length) return;
@@ -102,7 +108,9 @@ const countdown = (t: Threat) => `${Math.max(1, Math.ceil(t.seconds - 1e-6))}s`;
 export function threatText(t: Threat): string {
   const room = roomOf(t);
   switch (t.kind) {
-    case 'hook': return `⚠ Enemy hook on your ${room} · boarder lands in ${t.seconds.toFixed(1)}s${onward(t)}. Send crew to ${room}.`;
+    case 'hook':
+      if (t.harpoon) return `⚠ An enemy harpoon holds us at your ${room}. ${t.harpoon.cut === null ? 'Cut the line from the helm, or break its mount' : `Cutting the line: ${Math.max(1, Math.ceil(t.harpoon.cut - 1e-6))}s`}.`;
+      return `⚠ Enemy hook on your ${room} · boarder lands in ${t.seconds.toFixed(1)}s${onward(t)}. Send crew to ${room}.`;
     case 'crossing': return `⚠ ${t.attacker} crossing to your ${room} · lands in ${t.seconds.toFixed(1)}s${onward(t)}. Send crew to ${room}.`;
     case 'boarder': return t.passing ? `⚠ ${t.attacker} is passing through your ${room}.` : t.seconds > 0 ? `⚠ ${t.attacker} is aboard and reaches your ${room} in ${t.seconds.toFixed(1)}s. Send crew to ${room}.` : `⚠ ${t.attacker} is fighting in your ${room}. Keep crew there or it will be captured.`;
     case 'capturing': return `⚠ ${t.attacker} capturing your ${room} · ${t.seconds.toFixed(1)}s left. Send crew to ${room} now.`;
@@ -115,7 +123,7 @@ export function threatText(t: Threat): string {
 /** Short label drawn on the canvas: inside a boarded room, or on the tab beside an aimed one. */
 export function threatBadge(t: Threat): string {
   switch (t.kind) {
-    case 'hook': return `⚠ HOOK ${t.seconds.toFixed(0)}s`;
+    case 'hook': return t.harpoon ? '⚠ HARPOON' : `⚠ HOOK ${t.seconds.toFixed(0)}s`;
     case 'crossing': return `⚠ BOARDER ${t.seconds.toFixed(0)}s`;
     case 'boarder': return '⚠ BOARDER';
     case 'capturing': return `⚠ CAPTURING ${t.seconds.toFixed(1)}s`;
