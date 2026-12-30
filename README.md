@@ -31,6 +31,10 @@ A typical battle lasts **3–5 active minutes**, excluding tactical pauses. The 
 
 **The last shipwright:** at the final approach one job is for sale for 30 gold: up to 40 hull mended, or 20 more hull for good. It costs no jump and no fog, and you can sail on without it.
 
+**Spoils:** the first Black Fin you sink leaves you one thing to keep for the whole voyage. Her cutlasses make your boarders hit 50% harder aboard an enemy ship. Her drowned hands slowly put out fires and stop leaks in your empty rooms. **Crew** on the chart shows what you kept.
+
+**The end:** every voyage ends by saying what decided it, who was still standing when the last battle ended, and one pirate worth remembering. The title screen keeps your last five under **Past voyages**, on this device only, and can clear them without touching a voyage under way.
+
 **Special answers:** every encounter has two ordinary choices, and at least one is always free. Who and what you have aboard can open a third, outlined in brass with the reason: “✚ Nell can help”, “⚒ Shipwright’s Knot aboard” or “∞ Rook and Nell, bonded”. It trades differently rather than better, often in the health of the pirate who helps, which they carry into the next battle. A pirate too hurt to pay that price cannot offer. Lose the pirate and you lose the answer. Each choice shows what it will really do, and the ship’s log names who or what helped.
 
 ## Black Fin phone playtest

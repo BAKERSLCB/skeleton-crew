@@ -13,6 +13,8 @@
  * before they existed still loads, with every pirate at default loyalty and
  * no mutiny pending. A checkpoint that carries them must carry valid ones.
  * Custom crew posts (#45), promises (#23) and the last refit (#26) work the same way: absent means none.
+ * The tale of the voyage (#33) is optional too: absent means nothing was written down so far.
+ * So do the spoils of the first Black Fin (#24): absent means a voyage that is never offered any.
  */
 import { firstEditionChart, generateChart, nodeAt, START, type Chart } from './chart';
 import { nodeName } from './identity';
@@ -29,6 +31,8 @@ import { isDeck } from './locations';
 import { validLocation } from './plans';
 import { pirateMark, MARK_SHAPES, type MarkShape } from './identity';
 import { hullText } from './text';
+import { isSpoil, type Spoils } from './spoils';
+import { readTale, type Tale } from './recap';
 
 export const SAVE_KEY = 'skeleton-crew.voyage';
 /** Opt-in store only. No implicit migration or fallback to the public voyage. */
@@ -52,6 +56,8 @@ export interface SaveData {
   mutiny?: MutinyState;
   /** Written only while a story's promise is open (#23), and once the last shipwright has done a job (#26). */
   owed?: Owed[]; refit?: RefitId;
+  spoils?: Spoils;
+  tale?: Tale;
 }
 export interface StorageLike { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
 export type LoadResult =
@@ -81,6 +87,8 @@ export function snapshotRun(run: RunState): SaveData | null {
     memory: { crew: completeRecords(run).map(r => ({ id: r.id, loyalty: r.loyalty, mark: r.mark, memories: r.memories.map(m => ({ kind: m.kind, arrival: m.arrival, ...(m.with ? { with: m.with } : {}) })) })) },
     mutiny: { pending: run.mutiny.pending ? { ...run.mutiny.pending, mutineers: [...run.mutiny.pending.mutineers] } : null, lastArrival: run.mutiny.lastArrival, quietUntil: run.mutiny.quietUntil, count: run.mutiny.count },
     ...(run.owed?.length ? { owed: run.owed.map(o => ({ ...o })) } : {}), ...(run.refit ? { refit: run.refit } : {}),
+    ...(run.spoils ? { spoils: { ...run.spoils } } : {}),
+    tale: structuredClone(run.tale),
   };
 }
 
@@ -162,15 +170,27 @@ export function validateSave(value: unknown): SaveData | string {
   const owed = v.owed === undefined ? undefined : readOwed(v.owed, chart, cleared, current.depth);
   if (owed === null) return 'bad promise';
   if (v.refit !== undefined && !(chart.edition && current.depth >= REFIT.depth && typeof v.refit === 'string' && Object.hasOwn(REFITS, v.refit))) return 'bad refit';
+  const battles = cleared.filter(id => nodeAt(chart, id)!.kind === 'battle');
+  const spoils = v.spoils === undefined ? undefined : validateSpoils(v.spoils, battles, screen === 'map' ? `${v.seed}:${v.arrival}:${v.currentNode}` : '');
+  if (typeof spoils === 'string') return spoils;
+  const tale = v.tale === undefined ? undefined : readTale(v.tale, battles, ids, kept => readOwed(kept, chart, cleared, current.depth, true));
+  if (tale === null) return 'bad tale';
   return {
     version: SAVE_VERSION, seed: v.seed, chart, currentNode: v.currentNode, clearedNodeIds: [...cleared], arrival: v.arrival, screen, visit,
     gold: v.gold, fogFront: v.fogFront, fogContacts: v.fogContacts, journal: [...v.journal] as string[],
     ship: { ...(mode.expanded ? { expanded: true } : {}), hull: ship.hull, maxHull: ship.maxHull, power: { ...(ship.power as Record<System, number>) }, crew: (ship.crew as SavedPirate[]).map(p => ({ id: p.id, name: p.name, trait: p.trait, health: p.health, morale: p.morale, room: p.room, ...savedPost(p) })) },
     equipment: { weapon: v.equipment.weapon as WeaponId, charms: [...v.equipment.charms] as CharmId[] },
     tutorial: { aim: v.tutorial.aim, hook: v.tutorial.hook },
-    ...(memory ? { memory } : {}), ...(mutiny ? { mutiny } : {}),
+    ...(memory ? { memory } : {}), ...(mutiny ? { mutiny } : {}), ...(spoils ? { spoils } : {}), ...(tale ? { tale } : {}),
     ...(owed ? { owed } : {}), ...(v.refit ? { refit: v.refit as RefitId } : {}),
   };
+}
+/** `battles` won so far, and the visit just settled on the chart. An offer stands only where the first was won. */
+function validateSpoils(value: unknown, battles: string[], visit: string): Spoils | string {
+  if (!isObject(value)) return 'bad spoils';
+  const { pending, taken } = value;
+  if (pending === null && (taken === null || (isSpoil(taken) && battles.length))) return { pending, taken };
+  return taken === null && pending === visit && battles.length === 1 && visit.endsWith(`:${battles[0]}`) ? { pending: visit, taken } : 'bad spoils';
 }
 const PIRATE_ID = /^[\w:.-]+$/;
 function validateMemory(value: unknown, pirates: SavedPirate[], arrival: number, expanded: boolean): CrewMemory | string {
@@ -222,6 +242,8 @@ export function hydrateRun(data: SaveData): RunState {
   // Older checkpoints carry no memories: every pirate starts at default loyalty, nothing pending.
   run.memory = data.memory ? { crew: data.memory.crew.map(r => ({ ...r, memories: r.memories.map(m => ({ ...m })) })) } : { crew: [] };
   run.mutiny = data.mutiny ? { ...data.mutiny, pending: data.mutiny.pending ? { ...data.mutiny.pending, mutineers: [...data.mutiny.pending.mutineers] } : null } : createMutinyState();
+  if (data.spoils) run.spoils = { ...data.spoils }; else delete run.spoils;
+  if (data.tale) run.tale = structuredClone(data.tale);
   ensureRecords(run);
   if (data.visit) {
     run.activeVisit = { id: data.visit.id, nodeId: data.visit.nodeId };
@@ -314,7 +336,7 @@ export function describeSave(data: SaveData): { where: string; detail: string; b
   const node = nodeAt(data.chart, data.currentNode)!;
   const crew = data.ship.crew.length;
   return {
-    where: `${data.mutiny?.pending ? 'Facing a mutiny' : SCREEN_LABEL[data.screen]} · ${nodeName(node)}`,
+    where: `${data.spoils?.pending ? 'Dividing the spoils' : data.mutiny?.pending ? 'Facing a mutiny' : SCREEN_LABEL[data.screen]} · ${nodeName(node)}`,
     detail: `Depth ${node.depth} of 6 · Hull ${hullText(data.ship.hull, data.ship.maxHull)}/${data.ship.maxHull} · ${data.gold} gold · ${crew} crew`,
     battle: data.screen === 'battle',
   };

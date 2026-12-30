@@ -8,9 +8,9 @@ import { hullText } from './text';
 
 export type RefitId = 'mend' | 'planks';
 export const REFIT = { price: 30, mend: 40, planks: 20, depth: 5 } as const;
-export const REFITS: Readonly<Record<RefitId, { title: string; done: string }>> = {
-  mend: { title: 'Mend the hull', done: 'mended the hull' },
-  planks: { title: 'Double the planking', done: 'doubled the planking' },
+export const REFITS: Readonly<Record<RefitId, { title: string; done: string; /** For the end of the voyage. */ gain: string }>> = {
+  mend: { title: 'Mend the hull', done: 'mended the hull', gain: 'Hull mended by the last shipwright' },
+  planks: { title: 'Double the planking', done: 'doubled the planking', gain: 'Planking doubled by the last shipwright' },
 };
 export type RefitQuote = { ok: false; reason: string } | { ok: true; hull: number; maxHull: number; price: number; left: number; effect: string };
 

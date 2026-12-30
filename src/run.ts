@@ -8,11 +8,12 @@ import { nodeName } from './identity';
 import { promise, settleOwed } from './owed';
 import { ROUGH } from './story-deck';
 import { hullText } from './text';
+import { createTale, noteBattle, type Ending } from './recap';
 export const FOG = { initialFront: -2, damage: 30, fatalContacts: 2, /** Depths between ship and fog after a first contact. */ escape: 1 } as const;
 export const REWARDS = { battle: 35, boss: 65, morale: 8 } as const;
 export { encounters } from './encounters';
 function baseRun(seed: number, player = makeShip()): RunState {
-  return { seed, player, gold: 25, equipment: { weapon: 'roundshot', charms: [] }, chart: generateChart(seed), currentNode: START, activeVisit: null, clearedNodeIds: [START], journal: [], terminalOutcome: null, terminalReason: '', fogFront: FOG.initialFront, fogContacts: 0, screen: 'map', arrival: 0, pendingTransition: false, tutorial: { aim: false, hook: false }, memory: createCrewMemory(), mutiny: createMutinyState() };
+  return { seed, player, gold: 25, equipment: { weapon: 'roundshot', charms: [] }, chart: generateChart(seed), currentNode: START, activeVisit: null, clearedNodeIds: [START], journal: [], terminalOutcome: null, terminalReason: '', fogFront: FOG.initialFront, fogContacts: 0, screen: 'map', arrival: 0, pendingTransition: false, tutorial: { aim: false, hook: false }, memory: createCrewMemory(), mutiny: createMutinyState(), spoils: { pending: null, taken: null }, tale: createTale() };
 }
 export function createRun(seed: number): RunState {
   const run = baseRun(seed); ensureRecords(run); return run;
@@ -27,13 +28,14 @@ export function visitSeed(seed: number, visitId: string): number {
   for (const char of visitId) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
   return hash >>> 0;
 }
-export function endRun(run: RunState, outcome: 'win' | 'lose', reason: string) {
-  run.terminalOutcome = outcome; run.terminalReason = reason; run.screen = 'end'; run.pendingTransition = false;
+export function endRun(run: RunState, outcome: 'win' | 'lose', reason: string, ending: Ending = outcome === 'win' ? 'victory' : 'sunk') {
+  run.ending = ending; run.terminalOutcome = outcome; run.terminalReason = reason; run.screen = 'end'; run.pendingTransition = false;
 }
 export type JumpPreview = { ok: false; reason: string } | { ok: true; nodeId: string; jumpCost: 1 | 2; nextFront: number; separation: number; damage: number; contacts: number; fatal: boolean;
   /** Gold from the wreckage along a treacherous passage, and the hull its rough water costs. */
   salvage: number; rough: number };
 export function previewJump(run: RunState, nodeId: string): JumpPreview {
+  if (run.spoils?.pending && !run.terminalOutcome) return { ok: false, reason: 'Choose your spoils first.' };
   if (run.mutiny?.pending && !run.terminalOutcome) return { ok: false, reason: 'Answer the crew first: a mutiny is brewing.' };
   if (run.screen !== 'map' || run.terminalOutcome || run.activeVisit || run.pendingTransition || !run.clearedNodeIds.includes(run.currentNode)) return { ok: false, reason: 'Resolve the current visit first.' };
   const edge = run.chart.edges.find(e => e.from === run.currentNode && e.to === nodeId);
@@ -45,7 +47,7 @@ export function previewJump(run: RunState, nodeId: string): JumpPreview {
   const fatal = contacts >= FOG.fatalContacts || run.player.hull - damage <= 0;
   // A ship that survives its first contact slips clear, so a normal passage is always open to it (#20).
   const nextFront = damage && !fatal ? node.depth - FOG.escape : reached;
-  const salvage = fatal ? 0 : edge.salvage ?? 0;
+  const salvage = fatal || edge.jumpCost === 1 ? 0 : edge.salvage ?? 0;
   // The rough water comes after the fog and always leaves a ship that got this far one hull to float on.
   const rough = salvage && Math.max(0, Math.min(ROUGH, run.player.hull - damage - 1));
   return { ok: true, nodeId, jumpCost: edge.jumpCost, nextFront, separation: node.depth - nextFront, damage, contacts, fatal, salvage, rough };
@@ -69,11 +71,11 @@ export function commitJump(run: RunState, nodeId: string) {
   const visitId = `${run.seed}:${++run.arrival}:${nodeId}`, kind = nodeAt(run.chart, nodeId)!.kind;
   run.activeVisit = { id: visitId, nodeId, ...(kind === 'battle' || kind === 'boss' ? { battleSeed: visitSeed(run.seed, visitId) } : {}) };
   run.currentNode = nodeId; run.fogFront = preview.nextFront; run.fogContacts = preview.contacts;
-  run.player.hull = Math.max(0, run.player.hull - preview.damage - preview.rough); run.gold += preview.salvage;
+  run.player.hull = Math.max(0, run.player.hull - preview.damage - preview.rough); run.gold += preview.salvage; run.tale.rough += preview.rough;
   run.journal.push(`Sailed to ${nodeName(nodeAt(run.chart, nodeId)!)}. Fog +${preview.jumpCost}${preview.damage && !preview.fatal ? '' : `, front ${preview.nextFront}`}.${preview.damage ? ` Ghost armada contact: −${preview.damage} hull.${preview.fatal ? '' : ` Slipped clear: front ${preview.nextFront}.`}` : ''}${preview.salvage ? ` Wreckage in rough water: +${preview.salvage} gold${preview.rough ? `, −${hullText(preview.rough, ROUGH)} hull` : ''}.` : ''}`);
-  if (preview.damage && !preview.fatal) recordFogContact(run);
+  if (preview.damage && !preview.fatal) { recordFogContact(run); run.tale.fogAt = nodeId; }
   if (!preview.fatal) settleOwed(run);
-  if (preview.fatal) endRun(run, 'lose', preview.contacts >= FOG.fatalContacts ? 'Overtaken by the ghost armada' : 'The ghost armada sank the Wayward');
+  if (preview.fatal) endRun(run, 'lose', preview.contacts >= FOG.fatalContacts ? 'Overtaken by the ghost armada' : 'The ghost armada sank the Wayward', preview.contacts >= FOG.fatalContacts ? 'caught' : 'fog');
   else { const kind = nodeAt(run.chart, nodeId)!.kind; run.screen = kind === 'boss' || kind === 'battle' ? 'battle' : kind === 'port' ? 'port' : 'encounter'; }
   run.pendingTransition = false;
   return preview;
@@ -101,6 +103,8 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     if (run.screen !== 'battle' || !['battle', 'boss'].includes(node.kind) || combat.player !== run.player || !combat.result || combat.ghost !== (node.kind === 'boss')) return false;
     // A voyage battle ends in a win or a loss. Getting away (#73) must never pay out as a win.
     if (combat.result === 'escaped') return false;
+    // The recap needs the battle as it ended: the rescue and the recovery below hide a close call.
+    noteBattle(run, combat, outcome.ledger);
     if (combat.result === 'lose' || run.player.hull <= 0) { endRun(run, 'lose', `The Wayward sank to ${nodeName(node)}`); run.journal.push(run.terminalReason); return true; }
     // B's rescue/cleanup must happen before the canonical award and recovery.
     run.pendingTransition = true;
@@ -114,7 +118,7 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
   run.pendingTransition = false;
   recordLowMorale(run);
   run.clearedNodeIds.push(node.id); run.activeVisit = null; run.screen = 'map';
-  if (run.player.hull <= 0) endRun(run, 'lose', sunkBy);
+  if (run.player.hull <= 0) endRun(run, 'lose', sunkBy, 'choice');
   else if (node.kind === 'boss') endRun(run, 'win', 'The Pale Sovereign is gone. Dawn belongs to your crew.');
   return true;
 }

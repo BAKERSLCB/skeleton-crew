@@ -23,7 +23,7 @@ export interface Choice extends Deal {
   /** Health each helping pirate pays. They must have more than this to offer their help. */
   toll?: number;
   /** What comes of it two stops on. It never costs gold or hull, so it can always be settled and never sinks a ship. */
-  later?: Deal & { /** For the chart, before arriving. */ by: string; log: string };
+  later?: Deal & { /** For the chart, before arriving. */ by: string; log: string; /** For the end of the voyage, if it did the crew good. */ gain?: string };
   /** How the voyage ends if this choice sinks the ship. Every choice that costs hull has one. */
   fatal?: string;
 }
@@ -50,7 +50,7 @@ export const encounters: Record<EncounterId, Encounter> = {
     { title: 'Mend the keel with the {who}', gold: 0, hull: 28, morale: -8, requires: { kind: 'item', item: 'shipwrights-knot' }, log: 'Hung the Wayward off the reef with the {who} and mended her keel all night. The crew has had warmer work.' },
   ] },
   lamplighter: { place: 'The Lamplighter', short: 'Lamplighter', depths: [1, 3], title: 'A light on loan', text: 'An old woman rows between floating lamps, lighting them for nobody. “Lend me coin for oil, captain. I pay back double, and then some.”', choices: [
-    { title: 'Lend her the coin', gold: -15, hull: 0, morale: 0, later: { by: 'Lamplighter repays', gold: 40, hull: 0, morale: 0, log: 'A lamp drifted alongside with the lamplighter’s purse tied to it. She keeps her word.' }, log: 'Lent the lamplighter coin for oil. She bit every piece and smiled.' },
+    { title: 'Lend her the coin', gold: -15, hull: 0, morale: 0, later: { by: 'Lamplighter repays', gold: 40, hull: 0, morale: 0, log: 'A lamp drifted alongside with the lamplighter’s purse tied to it. She keeps her word.', gain: 'The lamplighter repaid her debt' }, log: 'Lent the lamplighter coin for oil. She bit every piece and smiled.' },
     { title: 'Row with her till dawn', gold: 0, hull: 0, morale: 10, log: 'Rowed with the lamplighter till dawn. The crew watched the lights and forgot the fog.' },
     { title: 'Have {who} light the lamps', gold: 30, hull: 0, morale: 0, toll: 20, requires: { kind: 'trait', trait: 'Witch-touched' }, log: '{who} lit every lamp to the horizon with bare hands. The lamplighter paid for each one.' },
   ] },
@@ -60,7 +60,7 @@ export const encounters: Record<EncounterId, Encounter> = {
     { title: 'Study it through the {who}', gold: 25, hull: 0, morale: -6, requires: { kind: 'item', item: 'witchglass' }, log: 'Saw through the {who} where the idol was hollow. We took what was inside and left it weeping.' },
   ] },
   'dead-mans-table': { place: 'Dead Man’s Table', short: 'Dead Man', depths: [1, 3, 4], title: 'The dead captain deals', text: 'A dead captain sits at a card table on a sandbar. He keeps a chair free. “One hand, captain. I always pay my debts.”', choices: [
-    { title: 'Lose with good grace', gold: -15, hull: 0, morale: 0, later: { by: 'Dead captain repays', gold: 0, hull: 35, morale: 0, log: 'The dead captain’s divers came up under our keel with hammers and tar. He pays his debts.' }, log: 'Lost to the dead captain and thanked him for the game. He tipped his hat.' },
+    { title: 'Lose with good grace', gold: -15, hull: 0, morale: 0, later: { by: 'Dead captain repays', gold: 0, hull: 35, morale: 0, log: 'The dead captain’s divers came up under our keel with hammers and tar. He pays his debts.', gain: 'The dead captain repaid his debt' }, log: 'Lost to the dead captain and thanked him for the game. He tipped his hat.' },
     { title: 'Cheat him and run', gold: 28, hull: -16, morale: 0, log: 'Cheated the dead captain at his own table. He put a ball through our stern.', fatal: 'The dead captain’s last shot sank the Wayward' },
     { title: 'Have {who} shoot out the lamp', gold: 14, hull: 0, morale: 6, toll: 20, requires: { kind: 'trait', trait: 'Gunner' }, log: '{who} shot out the lamp and won the scramble in the dark: a fistful of coins and a cracked rib.' },
   ] },
