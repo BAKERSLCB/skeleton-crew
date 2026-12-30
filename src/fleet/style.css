@@ -1,0 +1,36 @@
+@import '../horizon/style.css';
+.unseen { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+#alerts { position:absolute; top:5px; left:6px; right:58px; display:flex; gap:6px; pointer-events:none }
+#alerts button {
+  pointer-events:auto; max-width:min(50%,250px); min-width:0; padding:0 10px; justify-content:flex-start; text-align:left; line-height:1.15;
+  background:#5a1c1cf2; color:#ffe4d8; box-shadow:inset 0 0 0 1px #ff7a60; font-size:13px;
+}
+#alerts small { color:#ffb9a6; font-weight:650 }
+#alerts span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#alerts:not(:empty) ~ #notice { top:54px }
+#orders,#guns { grid-column:3 }
+#orders button,#guns button { flex:1 }
+#board { color:var(--mint) }
+#guns { overflow-x:auto; justify-content:flex-start }
+#guns button { flex:1 0 auto; padding-inline:8px }
+#guns #cancel { color:var(--red) }
+footer.picked { grid-template-columns:auto minmax(0,1fr) auto }
+footer.picked #crew { display:none }
+footer.aiming { grid-template-columns:auto minmax(0,.8fr) minmax(0,1fr) }
+#power { color:var(--gold) }
+#powers { display:grid; gap:4px }
+#powers div { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; gap:8px; align-items:center }
+#powers b { display:flex; gap:4px }
+#powers b i { width:15px; height:22px; border-radius:3px; background:var(--edge) }
+#powers b i.on { background:var(--gold) }
+#powers button { background:var(--panel); font-size:21px }
+#powers small.bad { color:var(--red) }
+#tools { display:flex; gap:7px; margin-bottom:9px; flex-wrap:wrap }
+#tools button { background:var(--panel); color:var(--mint); padding-inline:12px }
+#roster .meter { display:block; height:4px; margin-top:4px; border-radius:2px; background:var(--edge); overflow:hidden }
+#roster .meter i { display:block; height:100%; background:var(--mint) }
+#roster .hurt .meter i { background:var(--red) }
+#roster { grid-template-columns:repeat(auto-fill,minmax(164px,1fr)) }
+#roster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#roster button > span { min-width:0; flex:1 }
+@container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px } }
