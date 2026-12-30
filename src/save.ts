@@ -22,7 +22,8 @@ import { createPortStock, isPortStock, type ItemId } from './port';
 import { createRun, visitSeed } from './run';
 import { CAPTAIN, completeRecords, createMutinyState, ensureRecords, MEMORY_KINDS, memoryLimit, type CrewMemory, type MemoryKind, type MutinyState } from './crew-memory';
 import { crewCapacity, VOYAGE_CAPACITY } from './roster';
-import { isDeck, validLocation } from './locations';
+import { isDeck } from './locations';
+import { validLocation } from './plans';
 import { pirateMark, MARK_SHAPES, type MarkShape } from './identity';
 
 export const SAVE_KEY = 'skeleton-crew.voyage';

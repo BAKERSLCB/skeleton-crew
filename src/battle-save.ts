@@ -1,0 +1,154 @@
+/**
+ * A fleet battle saved where it stands (#85): both ships, everyone on their way somewhere, each gun's charge and
+ * aim, shots in the air and the position of the random sequence. It lives under its own key and never touches a
+ * voyage. The voyage still restarts a battle from its opening (#21, #49).
+ *
+ * A checkpoint is untrusted text. Everything is checked against the hull's own plan before a battle is built.
+ */
+import { allCrew, BOARDING, type BoardingState, type Capture, type Hook, type ShipId, type Transit } from './boarding';
+import { legalPower, seeded, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Room, type Ship } from './combat';
+import { beginCues } from './cues';
+import type { Gun, Shot } from './gunnery';
+import { hasSystem, HULL_PLANS, isHullId, planDistance, planOf, type HullPlan } from './plans';
+import { PLAYTEST_CAPACITY } from './roster';
+
+export const BATTLE_KEY = 'skeleton-crew.fleet-battle';
+export const BATTLE_VERSION = 1;
+export const BATTLE_LIMIT = 200_000;
+type Saved = Omit<Combat, 'rng'> & { version: number; rng: number };
+
+export function snapshotBattle(c: Combat): string | null {
+  const at = c.rng.state?.();
+  if (!c.player.hullClass || !c.enemy.hullClass || c.result || at === undefined) return null;
+  const { rng: _, ...rest } = c;
+  return JSON.stringify({ ...rest, paused: true, effects: [], version: BATTLE_VERSION, rng: at } satisfies Saved);
+}
+
+class Bad extends Error {}
+function need(ok: unknown, why: string): asserts ok { if (!ok) throw new Bad(why); }
+type Raw = Record<string, unknown>;
+const object = (v: unknown, why: string): Raw => { need(v && typeof v === 'object' && !Array.isArray(v), why); return v as Raw; };
+const list = (v: unknown, max: number, why: string): unknown[] => { need(Array.isArray(v) && v.length <= max, why); return v; };
+const num = (v: unknown, min: number, max: number, why: string): number => { need(typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max, why); return v; };
+const int = (v: unknown, min: number, max: number, why: string): number => { need(Number.isInteger(v), why); return num(v, min, max, why); };
+const text = (v: unknown, max: number, why: string): string => { need(typeof v === 'string' && v.length > 0 && v.length <= max, why); return v; };
+const one = <T extends string>(v: unknown, from: readonly T[], why: string): T => { need(from.includes(v as T), why); return v as T; };
+const SIDES = ['player', 'enemy'] as const;
+const space = (plan: HullPlan, v: unknown, why: string) => int(v, 0, plan.spaces.length - 1, why);
+
+function readRoom(v: unknown): Room {
+  const r = object(v, 'bad room');
+  return { health: num(r.health, 0, 100, 'bad room'), fire: num(r.fire, 0, 1, 'bad room'), water: num(r.water, 0, 1, 'bad room'), breach: num(r.breach, 0, 1, 'bad room') };
+}
+function readTransit(v: unknown, faction: ShipId, plans: Record<ShipId, HullPlan>): Transit | null {
+  if (v === null) return null;
+  const t = object(v, 'bad crossing'), retreat = t.retreat === true;
+  const originShip = one(t.originShip, SIDES, 'bad crossing'), destinationShip = one(t.destinationShip, SIDES, 'bad crossing');
+  need(originShip !== destinationShip && (destinationShip === faction) === retreat, 'bad crossing');
+  return {
+    originShip, destinationShip, retreat, phase: one(t.phase, ['queued', 'staging', 'attachment', 'crossing'] as const, 'bad crossing'),
+    originRoom: space(plans[originShip], t.originRoom, 'bad crossing'), destinationRoom: space(plans[destinationShip], t.destinationRoom, 'bad crossing'),
+    remaining: num(t.remaining, 0, Math.max(BOARDING.attach, BOARDING.cross), 'bad crossing'),
+  };
+}
+function readRoute(plan: HullPlan, from: number, v: unknown): number[] {
+  const route = list(v, plan.spaces.length, 'bad route').map(id => space(plan, id, 'bad route'));
+  route.forEach((id, i) => need(planDistance(plan, i ? route[i - 1] : from, id) === 1, 'bad route'));
+  return route;
+}
+function readPirate(v: unknown, faction: ShipId, plans: Record<ShipId, HullPlan>): Pirate {
+  const p = object(v, 'bad pirate'), shipId = one(p.shipId, SIDES, 'bad pirate'), plan = plans[shipId];
+  const room = space(plan, p.room, 'bad pirate'), destination = space(plan, p.destination, 'bad pirate');
+  const pirate: Pirate = {
+    id: text(p.id, 64, 'bad pirate'), name: text(p.name, 24, 'bad pirate'), faction: one(p.faction, SIDES, 'bad pirate'), shipId,
+    trait: one(p.trait, ['Gunner', 'Mender', 'Witch-touched', 'None'] as const, 'bad pirate'), transit: readTransit(p.transit, faction, plans),
+    room, destination, travel: num(p.travel, 0, 60, 'bad pirate'), morale: num(p.morale, 0, 100, 'bad pirate'), health: num(p.health, 0, 100, 'bad pirate'),
+    post: space(plans[faction], p.post, 'bad pirate'),
+  };
+  need(pirate.faction === faction && /^[\w:.-]+$/.test(pirate.id) && pirate.id.startsWith('enemy-') === (faction === 'enemy'), 'bad pirate');
+  if (p.route !== undefined) {
+    pirate.route = readRoute(plan, room, p.route);
+    need(pirate.route.length === 0 ? room === destination : pirate.route.at(-1) === destination, 'bad route');
+  }
+  if (p.backtrack !== undefined) pirate.backtrack = readRoute(plan, room, p.backtrack);
+  need(pirate.travel > 0 || room === destination, 'bad route');
+  if (p.job !== undefined) {
+    const job = object(p.job, 'bad job');
+    pirate.job = { kind: one(job.kind, ['repel', 'fire', 'breach', 'repair', 'post', 'rest'] as const, 'bad job'), room: space(plans.enemy, job.room, 'bad job') };
+  }
+  return pirate;
+}
+function readShip(v: unknown, side: ShipId, plans: Record<ShipId, HullPlan>): Ship {
+  const s = object(v, 'bad ship'), plan = plans[side], maxHull = num(s.maxHull, 1, 1000, 'bad hull');
+  need(isHullId(s.hullClass) && legalPower(s.power), 'bad ship');
+  const power = Object.fromEntries(SYSTEMS.map(k => [k, (s.power as Record<string, number>)[k]])) as Ship['power'];
+  const ship: Ship = {
+    expanded: true, hullClass: s.hullClass, hull: num(s.hull, Number.MIN_VALUE, maxHull, 'bad hull'), maxHull, ward: num(s.ward, 0, 100, 'bad ward'),
+    charge: num(s.charge, 0, 1, 'bad ship'), hitAgo: num(s.hitAgo, 0, 1e6, 'bad ship'), power,
+    rooms: list(s.rooms, plan.rooms, 'bad rooms').map(readRoom), crew: list(s.crew, PLAYTEST_CAPACITY, 'bad crew').map(p => readPirate(p, side, plans)),
+  };
+  need(ship.rooms.length === plan.rooms, 'bad rooms');
+  need(SYSTEMS.every(k => power[k] === 0 || hasSystem(ship, k)), 'power without a station');
+  const other = plans[side === 'player' ? 'enemy' : 'player'];
+  ship.guns = list(s.guns, plan.spaces.length, 'bad guns').map((v): Gun => {
+    const g = object(v, 'bad guns');
+    return { space: space(plan, g.space, 'bad guns'), charge: num(g.charge, 0, 1, 'bad guns'), aim: g.aim === null ? null : space(other, g.aim, 'bad guns') };
+  });
+  need(ship.guns.map(g => g.space).join() === plan.stations.cannons.join(), 'bad guns');
+  return ship;
+}
+function readBoarding(v: unknown, plans: Record<ShipId, HullPlan>, crew: Pirate[]): BoardingState {
+  const b = object(v, 'bad boarding'), hooks = object(b.hooks, 'bad boarding'), capture = object(b.capture, 'bad boarding');
+  const owned = (id: unknown, side: ShipId) => { need(crew.some(p => p.id === id && p.faction === side && p.transit), 'bad hook'); return id as string; };
+  const hook = (side: ShipId): Hook => {
+    const h = object(hooks[side], 'bad hook');
+    const queue = list(h.queue, PLAYTEST_CAPACITY, 'bad hook').map(id => owned(id, side)), active = h.active === null ? null : owned(h.active, side);
+    need(new Set([...queue, active]).size === queue.length + 1, 'bad hook');
+    return { active, queue, cooldown: num(h.cooldown, 0, BOARDING.cooldown, 'bad hook') };
+  };
+  const rooms = (side: ShipId) => {
+    const all = list(capture[side], plans[side].rooms, 'bad capture').map((v): Capture => { const x = object(v, 'bad capture'); return { progress: num(x.progress, 0, BOARDING.capture, 'bad capture'), captured: x.captured === true }; });
+    need(all.length === plans[side].rooms, 'bad capture');
+    return all;
+  };
+  return { hooks: { player: hook('player'), enemy: hook('enemy') }, capture: { player: rooms('player'), enemy: rooms('enemy') },
+    aiClock: num(b.aiClock, 0, BOARDING.aiInterval, 'bad boarding'), aiEnabled: b.aiEnabled !== false, finalized: false };
+}
+function readModifiers(v: unknown): CombatModifiers {
+  const m = object(v, 'bad equipment'), w = object(m.weapon, 'bad equipment');
+  return { weapon: { damage: num(w.damage, 0, 100, 'bad equipment'), reload: num(w.reload, 1, 120, 'bad equipment'), roomMultiplier: num(w.roomMultiplier, 0, 20, 'bad equipment') },
+    damageControlMultiplier: num(m.damageControlMultiplier, 0, 10, 'bad equipment'), wardCapacity: num(m.wardCapacity, 0, 100, 'bad equipment') };
+}
+
+export type BattleLoad = { status: 'empty' } | { status: 'ok'; combat: Combat } | { status: 'invalid'; reason: string };
+export function restoreBattle(raw: string | null): BattleLoad {
+  if (!raw) return { status: 'empty' };
+  try {
+    need(raw.length <= BATTLE_LIMIT, 'save too large');
+    const v = object(JSON.parse(raw), 'not a battle');
+    need(v.version === BATTLE_VERSION, 'incompatible version');
+    const hulls = SIDES.map(side => { const id = object(v[side], 'bad ship').hullClass; need(isHullId(id), 'unknown hull'); return id; });
+    const plans = { player: HULL_PLANS[hulls[0]], enemy: HULL_PLANS[hulls[1]] };
+    const player = readShip(v.player, 'player', plans), enemy = readShip(v.enemy, 'enemy', plans);
+    const crew = [...player.crew, ...enemy.crew];
+    need(player.crew.length && new Set(crew.map(p => p.id)).size === crew.length, 'duplicate pirate');
+    const combat: Combat = {
+      boarding: readBoarding(v.boarding, plans, crew), modifiers: readModifiers(v.modifiers), player, enemy, paused: true, result: null, effects: [], incoming: null,
+      elapsed: num(v.elapsed, 0, 1e6, 'bad clock'), spreadClock: num(v.spreadClock, 0, 4, 'bad clock'), ghost: v.ghost === true,
+      target: space(planOf(enemy), v.target, 'bad target'), events: list(v.events, 64, 'bad log').map(e => text(e, 400, 'bad log')),
+      rng: seeded(int(v.rng, -0x80000000, 0x7fffffff, 'bad seed')),
+      shots: list(v.shots, 64, 'bad shots').map((v): Shot => {
+        const s = object(v, 'bad shots'), side = one(s.side, SIDES, 'bad shots'), flight = num(s.flight, .01, 30, 'bad shots');
+        return { side, gun: space(plans[side], s.gun, 'bad shots'), room: space(plans[side === 'player' ? 'enemy' : 'player'], s.room, 'bad shots'),
+          damage: num(s.damage, 0, 100, 'bad shots'), roomMultiplier: num(s.roomMultiplier, 0, 20, 'bad shots'), left: num(s.left, 0, flight, 'bad shots'), flight };
+      }),
+    };
+    const { hooks } = combat.boarding;
+    need(allCrew(combat).every(p => !p.transit || hooks[p.faction].active === p.id || hooks[p.faction].queue.includes(p.id)), 'bad hook');
+    // A fresh cue log starts from this state, so nothing already seen or heard repeats.
+    beginCues(combat);
+    return { status: 'ok', combat };
+  } catch (error) {
+    return { status: 'invalid', reason: error instanceof Bad ? error.message : 'not valid JSON' };
+  }
+}

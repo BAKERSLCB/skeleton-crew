@@ -36,6 +36,8 @@ function causeWord(system: System, kind: SystemProblem): string {
     case 'flooded': return 'FLOODED';
     case 'specialist-away': return `NO ${EXPERT_WORD[system]}`;
     case 'specialist-down': return `${EXPERT_WORD[system]} DOWN`;
+    case 'unmanned': return 'NO CREW';
+    case 'absent': return 'NONE';
   }
 }
 export function systemReadout(c: Combat, system: System): Readout {
@@ -87,6 +89,8 @@ function problemText(c: Combat, system: System, kind: SystemProblem): string {
     case 'flooded': return `room ${Math.round(room.water * 100)}% flooded`;
     case 'specialist-away': return `${awayExpert(c, system).name} not at this post`;
     case 'specialist-down': return `${expertsFor(c, system)[0].name} is down`;
+    case 'unmanned': return 'nobody at the guns';
+    case 'absent': return 'not fitted on this hull';
   }
 }
 /** An action the captain can take now, or what is already being done about it; null if neither exists. */
@@ -105,7 +109,8 @@ function problemFix(c: Combat, system: System, kind: SystemProblem): string | nu
       if (p.room === index && stationary(p)) return `${p.name} is fighting there`;
       return `send ${p.name} there for ${gain}`;
     }
-    case 'specialist-down': return null;
+    case 'unmanned': return 'send someone there';
+    case 'specialist-down': case 'absent': return null;
   }
 }
 

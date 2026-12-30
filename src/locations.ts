@@ -1,6 +1,4 @@
-import type { Ship } from './combat';
-
-/** Only these six enclosed rooms take cannon hits, flood, or change hands. */
+/** The voyage's six enclosed rooms: only these take cannon hits, flood, or change hands there. */
 export const ROOM_NAMES = ['Cannons', 'Ward-witch', 'Sails', 'Bilge pumps', 'Cargo hold', 'Quarters'];
 export const HELM = 6, RIGGING = 7, RAIL = 8;
 /**
@@ -16,10 +14,8 @@ export const DECK_STATIONS = [
 export const LOCATION_NAMES = [...ROOM_NAMES, ...DECK_STATIONS.map(s => s.name)];
 export const isInterior = (id: number) => Number.isInteger(id) && id >= 0 && id < ROOM_NAMES.length;
 export const isDeck = (id: number) => id === HELM || id === RIGGING || id === RAIL;
-export const validLocation = (ship: Pick<Ship, 'expanded'>, id: number) =>
-  isInterior(id) || (ship.expanded === true && isDeck(id));
 
-/** Logical coordinates shared by pathfinding and projection, always counted
- * from the bow. The open deck sits one level above the gun deck. */
+/** Logical coordinates for drawing the six-room ships, always counted
+ * from the bow. The open deck sits one level above the gun deck. Routes use `plans.ts`. */
 export const column = (id: number) => isDeck(id) ? DECK_STATIONS[id - HELM].below : id % 3;
 export const deck = (id: number) => isDeck(id) ? -1 : Math.floor(id / 3);

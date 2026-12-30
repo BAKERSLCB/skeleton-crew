@@ -4,7 +4,9 @@
  */
 import { incomingBroadside, ROOM_NAMES, type Combat, type Pirate } from './combat';
 import { BOARDING } from './boarding';
+import { incomingShots } from './gunnery';
 import { roomDistance } from './movement';
+import { kindAt, planOf, spaceName } from './plans';
 
 export type ThreatKind = 'hook' | 'crossing' | 'boarder' | 'capturing' | 'captured' | 'aimed';
 export interface Threat {
@@ -13,11 +15,31 @@ export interface Threat {
   held?: 'captured' | 'unpowered'; bracer?: string; runner?: string;
   /** Boarders only: walking through on their way out, so they start no capture here. */
   passing?: boolean;
+  /** Fleet hulls (#85): this space's own name, since room numbers mean different things on each plan, and which gun is aiming. */
+  place?: Place; gun?: number;
 }
+interface Place { name: string; system: string | null; effect: string }
 const SEVERITY: Record<ThreatKind, number> = { captured: 0, capturing: 1, boarder: 2, crossing: 3, hook: 4, aimed: 5 };
 /** What stops working when a room is captured, and in plain words. Quarters is the sick bay (#50); Cargo hold has nothing to lose. */
 export const ROOM_SYSTEM_EFFECT = ['cannons stop charging', 'ward stops recharging', 'sails stop dodging', 'pumps stop draining', 'no system here, but boarders keep fighting', 'your crew cannot heal there'] as const;
 export const ROOM_SYSTEM = ['Cannons', 'Ward', 'Sails', 'Bilge pumps', null, 'Healing'] as const;
+
+const NOTHING = { system: null, effect: 'no system here, but boarders keep fighting' };
+const KIND_EFFECT: Record<string, Omit<Place, 'name'>> = {
+  cannons: { system: 'Gun', effect: 'these guns stop loading' }, deckgun: { system: 'Gun', effect: 'this gun stops loading' },
+  ward: { system: 'Ward', effect: 'ward stops recharging' }, sails: { system: 'Sails', effect: 'these sails stop dodging' },
+  rigging: { system: 'Sails', effect: 'these sails stop dodging' }, pumps: { system: 'Pumps', effect: 'these pumps stop draining' },
+  helm: { system: 'Helm', effect: 'your helm is out of your hands' }, harpoon: { system: 'Rail', effect: 'nobody of yours can board from here' },
+  infirmary: { system: 'Healing', effect: 'your crew cannot heal there' },
+};
+/** A fleet space in words; undefined on the voyage ship, whose six rooms keep their own tables above. */
+function placeOf(c: Combat, room: number): Place | undefined {
+  if (!c.player.hullClass) return undefined;
+  const sickBay = planOf(c.player).sickBay === room ? KIND_EFFECT.infirmary : undefined;
+  return { name: spaceName(c.player, room), ...(sickBay ?? KIND_EFFECT[kindAt(c.player, room) ?? ''] ?? NOTHING) };
+}
+const roomOf = (t: Threat) => t.place?.name ?? ROOM_NAMES[t.room];
+const effectOf = (t: Threat) => t.place?.effect ?? ROOM_SYSTEM_EFFECT[t.room];
 
 /** Threats against the player's ship, most severe first, then by room. */
 export function playerThreats(c: Combat): Threat[] {
@@ -38,13 +60,18 @@ export function playerThreats(c: Combat): Threat[] {
     else if (capture.progress > 0) threats.push({ kind: 'capturing', room, attacker, seconds: Math.max(0, BOARDING.capture - capture.progress) });
     else threats.push({ kind: 'boarder', room, attacker, seconds: 0, ...(staying ? {} : { passing: true }) });
   });
-  const shot = incomingBroadside(c);
-  const runner = shot && c.player.crew.find(p => p.health > 0 && p.shipId === 'player' && !p.transit && p.travel > 0 && p.destination === shot.room);
-  if (shot) threats.push({
-    kind: 'aimed', room: shot.room, attacker: 'Broadside', seconds: shot.seconds,
-    ...(shot.held ? { held: c.boarding.capture.enemy[0].captured ? 'captured' as const : 'unpowered' as const } : {}),
-    ...(shot.bracer ? { bracer: shot.bracer.name } : runner ? { runner: runner.name } : {}),
-  });
+  const soonest = incomingBroadside(c);
+  for (const shot of c.shots ? incomingShots(c) : soonest ? [soonest] : []) {
+    const gun = shot.gun;
+    const runner = c.player.crew.find(p => p.health > 0 && p.shipId === 'player' && !p.transit && p.travel > 0 && p.destination === shot.room);
+    threats.push({
+      kind: 'aimed', room: shot.room, attacker: 'Broadside', seconds: shot.seconds,
+      ...(shot.held ? { held: c.boarding.capture.enemy[gun ?? 0].captured ? 'captured' as const : 'unpowered' as const } : {}),
+      ...(shot.bracer ? { bracer: shot.bracer.name } : runner ? { runner: runner.name } : {}),
+      ...(gun === undefined ? {} : { gun }),
+    });
+  }
+  if (c.player.hullClass) for (const t of threats) t.place = placeOf(c, t.room);
   return threats.sort((a, b) => SEVERITY[a.kind] - SEVERITY[b.kind] || a.room - b.room);
 }
 const onPlayerShip = (p: Pirate) => p.health > 0 && p.shipId === 'player' && p.transit?.phase !== 'crossing';
@@ -59,15 +86,15 @@ export function isNewAlert(previousKey: string, threats: Threat[]): boolean {
 /** Whole seconds keep the live region from re-announcing ten times a second. */
 const countdown = (t: Threat) => `${Math.max(1, Math.ceil(t.seconds - 1e-6))}s`;
 export function threatText(t: Threat): string {
-  const room = ROOM_NAMES[t.room];
+  const room = roomOf(t);
   switch (t.kind) {
     case 'hook': return `⚠ Enemy hook on your ${room} · boarder lands in ${t.seconds.toFixed(1)}s. Send crew to ${room}.`;
     case 'crossing': return `⚠ ${t.attacker} crossing to your ${room} · lands in ${t.seconds.toFixed(1)}s. Send crew to ${room}.`;
     case 'boarder': return t.passing ? `⚠ ${t.attacker} is passing through your ${room}.` : `⚠ ${t.attacker} is fighting in your ${room}. Keep crew there or it will be captured.`;
     case 'capturing': return `⚠ ${t.attacker} capturing your ${room} · ${t.seconds.toFixed(1)}s left. Send crew to ${room} now.`;
-    case 'captured': return `⚠ ${room} captured: ${ROOM_SYSTEM_EFFECT[t.room]}. Send crew to defeat ${t.attacker}; control returns when no boarder remains.`;
+    case 'captured': return `⚠ ${room} captured: ${effectOf(t)}. Send crew to defeat ${t.attacker}; control returns when no boarder remains.`;
     case 'aimed':
-      if (t.held) return `Broadside at your ${room} on hold: enemy Cannons are ${t.held}.`;
+      if (t.held) return `Broadside at your ${room} on hold: ${t.gun === undefined ? 'enemy Cannons are' : 'that gun is'} ${t.held === 'unpowered' && t.gun !== undefined ? 'not being worked' : t.held}.`;
       return `⚠ Broadside at your ${room} in ${countdown(t)}. ${t.bracer ? `${t.bracer} is bracing: half the fire and breach risk.` : t.runner ? `${t.runner} is on the way to brace.` : 'Send crew there to brace, or power Sails to dodge.'}`;
   }
 }
@@ -78,7 +105,7 @@ export function threatBadge(t: Threat): string {
     case 'crossing': return `⚠ BOARDER ${t.seconds.toFixed(0)}s`;
     case 'boarder': return '⚠ BOARDER';
     case 'capturing': return `⚠ CAPTURING ${t.seconds.toFixed(1)}s`;
-    case 'captured': return ROOM_SYSTEM[t.room] ? `CAPTURED · ${ROOM_SYSTEM[t.room]!.toUpperCase()} OFF` : 'CAPTURED';
+    case 'captured': { const system = t.place ? t.place.system : ROOM_SYSTEM[t.room]; return system ? `CAPTURED · ${system.toUpperCase()} OFF` : 'CAPTURED'; }
     case 'aimed': return t.held ? 'AIM HELD' : `${t.bracer ? 'BRACED' : 'AIMED'} ${countdown(t)}`;
   }
 }
@@ -90,13 +117,13 @@ export function firstVisibleHook(c: Combat): Threat | null {
 /** Nearest conscious home pirate who could answer a threat in `room` (stable ID tie-break). */
 export function suggestedDefender(c: Combat, room: number): Pirate | null {
   return c.player.crew.filter(p => p.health > 0 && p.shipId === 'player' && !p.transit)
-    .sort((a, b) => roomDistance(a.room, room) - roomDistance(b.room, room) || (a.id < b.id ? -1 : 1))[0] ?? null;
+    .sort((a, b) => roomDistance(a.room, room, planOf(c.player)) - roomDistance(b.room, room, planOf(c.player)) || (a.id < b.id ? -1 : 1))[0] ?? null;
 }
 export function hookTipText(c: Combat, t: Threat): { title: string; body: string; example: string } {
-  const room = ROOM_NAMES[t.room], defender = suggestedDefender(c, t.room);
+  const room = roomOf(t), defender = suggestedDefender(c, t.room);
   return {
     title: `Boarders! A hook is on your ${room}.`,
-    body: `A lone boarder captures a room in ${BOARDING.capture}s and its system stops (${ROOM_SYSTEM_EFFECT[t.room]}). Crew in the room fight back.`,
+    body: `A lone boarder captures a room in ${BOARDING.capture}s and its system stops (${effectOf(t)}). Crew in the room fight back.`,
     example: defender ? (defender.room === t.room && !defender.travel ? `${defender.name} is already in ${room}: keep them there.` : `Try: select ${defender.name}, then tap your ${room}.`) : `Select a pirate, then tap your ${room}.`,
   };
 }

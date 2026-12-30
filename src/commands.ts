@@ -13,7 +13,8 @@ import { cancelBoard, engaged, occupants, stationary, type CommandMode, type Shi
 import { routeRoomOrder, type FeatureAdapters } from './contracts';
 import { jobText, openPosts } from './enemy-crew';
 import { arrivalSeconds, tripOf } from './movement';
-import { isDeck, LOCATION_NAMES, validLocation } from './locations';
+import { isDeck, LOCATION_NAMES } from './locations';
+import { validLocation } from './plans';
 import { healingText, sickBayAdvice, sickBayInfo, systemInfo } from './readouts';
 import { isNewAlert, playerThreats, threatKey, threatText } from './threats';
 
