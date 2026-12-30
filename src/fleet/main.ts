@@ -260,7 +260,7 @@ function controls(threats: Threat[]) {
   }
   const aiming = mode === 'aim';
   footer.classList.toggle('picked', !!chosen.length && !aiming); footer.classList.toggle('aiming', aiming);
-  el('selection').hidden = el('orders').hidden = !chosen.length || aiming;
+  el('selection').hidden = el('commands').hidden = !chosen.length || aiming;
   el('actions').hidden = !!chosen.length || aiming; el('guns').hidden = !aiming;
   if (chosen.length) {
     const [p] = chosen;

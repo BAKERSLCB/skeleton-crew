@@ -8,8 +8,8 @@
 #alerts small { color:#ffb9a6; font-weight:650 }
 #alerts span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 #alerts:not(:empty) ~ #notice { top:54px }
-#orders,#guns { grid-column:3 }
-#orders button,#guns button { flex:1 }
+#commands,#guns { grid-column:3 }
+#commands button,#guns button { flex:1 }
 #board { color:var(--mint) }
 #guns { overflow-x:auto; justify-content:flex-start }
 #guns button { flex:1 0 auto; padding-inline:8px }
@@ -17,6 +17,7 @@
 footer.picked { grid-template-columns:auto minmax(0,1fr) auto }
 footer.picked #crew { display:none }
 footer.aiming { grid-template-columns:auto minmax(0,.8fr) minmax(0,1fr) }
+footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; line-height:1.1; min-width:0 }
 #power { color:var(--gold) }
 #powers { display:grid; gap:4px }
 #powers div { display:grid; grid-template-columns:minmax(0,1fr) auto auto auto; gap:8px; align-items:center }
