@@ -47,6 +47,13 @@ jobs:
         run: |
           mkdir -p "$CAPTURES"
           node scripts/fleet-browser.mjs http://127.0.0.1:4972/fleet.html --engines "$BROWSERS"
+      - name: Sail a fleet voyage
+        if: success() || failure()
+        env:
+          CAPTURES: work/browser-failures/cruise
+        run: |
+          mkdir -p "$CAPTURES"
+          node scripts/cruise-browser.mjs http://127.0.0.1:4972/fleet.html --engines "$BROWSERS"
       - name: Keep the evidence
         if: failure()
         uses: actions/upload-artifact@v4

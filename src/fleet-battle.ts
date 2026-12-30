@@ -5,6 +5,7 @@
  */
 import { BOARDING, createBoarding } from './boarding';
 import { DEFAULT_COMBAT_MODIFIERS, musterPlayer, seeded, soundRooms, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Rng, type Ship, type System } from './combat';
+import { createLedger } from './crew-memory';
 import { beginCues } from './cues';
 import { mountGuns } from './gunnery';
 import { mountHarpoons } from './harpoon';
@@ -89,7 +90,9 @@ export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; m
   /** The rowing banks fitted on the captain's ship and on the Black Fin (#77); every bank on the plan when left out. */
   oars?: OarFit; enemyOars?: OarFit;
   /** The captain owns chain shot. */
-  chain?: boolean }
+  chain?: boolean;
+  /** For a battle whose result somebody is waiting for (#71). It also keeps a ledger for crew memories. */
+  battleId?: string }
 function refit(player: Ship, mounts?: Loadout, oars?: OarFit) {
   checkFit(player.hullClass!, mounts, oars);
   if (mounts) player.mounts = { ...mounts };
@@ -99,7 +102,7 @@ function refit(player: Ship, mounts?: Loadout, oars?: OarFit) {
     p.post = posts.find(id => !player.crew.some(q => q.post === id));
   }
 }
-export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS, mounts, enemyMounts, oars, enemyOars, chain }: FleetOptions = {}): Combat {
+export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS, mounts, enemyMounts, oars, enemyOars, chain, battleId }: FleetOptions = {}): Combat {
   if (!player.hullClass) throw new Error('Not a fleet hull');
   const enemy = makeBlackFin(hull, enemyCrew, enemyMounts, enemyOars);
   if (mounts || oars) refit(player, mounts, oars);
@@ -112,6 +115,7 @@ export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player
     paused: true, elapsed: 0, target: planOf(enemy).stations.cannons[0], ghost: false, result: null,
     events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, shots: [], helm: createHelm(),
   };
+  if (battleId) { c.battleId = battleId; c.ledger = createLedger(c); }
   beginCues(c);
   return c;
 }

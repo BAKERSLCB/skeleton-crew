@@ -167,7 +167,7 @@ A cut costs the 12 seconds, and so does losing a line that had caught. A hook st
 
 ## Checkpoints
 
-`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds the boarding lines and parties, deck mounts, harpoons with their lines and shots, patched canvas, the ammunition, the fitted oars and how tired everyone is. Older versions are refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused.
+`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds the boarding lines and parties, deck mounts, harpoons with their lines and shots, patched canvas, the ammunition, the fitted oars and how tired everyone is. Older versions are refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused. A battle in a [fleet cruise](FLEET-CRUISE.md) also carries its id and what each pirate has been through; one without them still loads.
 
 ## Not decided here
 

@@ -11,6 +11,7 @@ import { batteryRate, incomingShots, stepGuns, type Gun, type Shot } from './gun
 import { stepHarpoons, type Harpoon } from './harpoon';
 import { DODGE, dodgeUnderHelm, escape, helmsman, stepHelm, type HelmState } from './helm';
 import { HELM, isDeck, ROOM_NAMES } from './locations';
+import { observeBattle, type BattleLedger } from './crew-memory';
 import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId, type Loadout, type OarFit } from './plans';
 import { sailCondition, sailLosses } from './sails';
 export { ROOM_NAMES } from './locations';
@@ -60,7 +61,9 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   /** Fleet battles only: cannonballs crossing the water. */
   shots?: Shot[];
   /** Fleet battles only: the water between the ships and both helms (#73). */
-  helm?: HelmState }
+  helm?: HelmState;
+  /** A linked cruise only (#71): which battle this is, so its result counts once, and what each pirate has been through in it. */
+  battleId?: string; ledger?: BattleLedger }
 export interface Effect { fromEnemy: boolean; room: number; kind: 'hit' | 'ward' | 'dodge'; life: number }
 /** The enemy commits to a room for the last `warning` seconds of a full-rate reload (#43). */
 export const BROADSIDE = { warning: 4, reload: 19, bossReload: 16.5, hazardChance: .3, braceMultiplier: .5 } as const;
@@ -395,6 +398,7 @@ export function step(c: Combat, dt: number) {
   c.effects = c.effects.filter(e => (e.life -= dt) > 0);
   // Losing takes precedence for simultaneous sinking; defeat freezes the final snapshot.
   settle(c);
+  if (c.ledger) observeBattle(c.ledger, c, dt);
   c.events = c.events.slice(-24);
   sweepCues(c);
 }

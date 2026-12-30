@@ -10,6 +10,7 @@ import { AMMO } from './ammo';
 import { BOARDING, type BoardingState, type Capture, type Hook, type ShipId, type Transit } from './boarding';
 import { CANVAS } from './canvas';
 import { legalPower, seeded, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Room, type Ship } from './combat';
+import { packLedger, readLedger, type SavedLedger } from './battle-ledger';
 import { beginCues } from './cues';
 import type { Gun, Shot } from './gunnery';
 import { HARPOON, harpoonLines, type Harpoon } from './harpoon';
@@ -23,13 +24,13 @@ import { PLAYTEST_CAPACITY } from './roster';
 export const BATTLE_KEY = 'skeleton-crew.fleet-battle';
 export const BATTLE_VERSION = 3;
 export const BATTLE_LIMIT = 200_000;
-type Saved = Omit<Combat, 'rng'> & { version: number; rng: number };
+type Saved = Omit<Combat, 'rng' | 'ledger'> & { version: number; rng: number; ledger?: SavedLedger };
 
 export function snapshotBattle(c: Combat): string | null {
   const at = c.rng.state?.();
   if (!c.player.hullClass || !c.enemy.hullClass || c.result || at === undefined) return null;
-  const { rng: _, ...rest } = c;
-  return JSON.stringify({ ...rest, paused: true, effects: [], events: c.events.slice(-24), version: BATTLE_VERSION, rng: at } satisfies Saved);
+  const { rng: _, ledger, ...rest } = c;
+  return JSON.stringify({ ...rest, ...(ledger ? { ledger: packLedger(ledger) } : {}), paused: true, effects: [], events: c.events.slice(-24), version: BATTLE_VERSION, rng: at } satisfies Saved);
 }
 
 class Bad extends Error {}
@@ -237,6 +238,13 @@ export function restoreBattle(raw: string | null): BattleLoad {
     checkLines(combat);
     // The gap can still open while the iron flies, by a few ship lengths at most.
     need(SIDES.every(side => !harpoonLines(combat, side).length) || combat.helm!.gap <= HARPOON.range + 100, 'a line across open water');
+    // A battle in a cruise says which one it is, and carries its ledger with it (#71).
+    need((v.battleId === undefined) === (v.ledger === undefined), 'bad battle id');
+    if (v.battleId !== undefined) {
+      const ledger = readLedger(v.ledger, player.crew.map(p => p.id), player.maxHull);
+      need(typeof v.battleId === 'string' && /^[\w:.-]{1,64}$/.test(v.battleId) && ledger, 'bad battle id');
+      combat.battleId = v.battleId; combat.ledger = ledger;
+    }
     // A fresh cue log starts from this state, so nothing already seen or heard repeats.
     beginCues(combat);
     return { status: 'ok', combat };
