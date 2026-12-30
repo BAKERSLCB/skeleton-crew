@@ -285,6 +285,8 @@ function walkText(c: Combat, p: Pirate): string {
   const rooms = c[p.shipId].rooms, via = tripOf(rooms, p).route.slice(0, -1).map(room);
   return `${via.length ? ` via ${listNames(via)}` : ''} · ${arrivalSeconds(rooms, p).toFixed(1)}s`;
 }
+/** The next action. Taps on a running battlefield only pause, so then the line says that first. */
+const nextTap = (c: Combat, target: string, purpose: string) => c.paused ? ` → tap ${target} ${purpose}` : ` · tap the battlefield to pause, then ${target} ${purpose}`;
 /** The selected pirate's real location, active order and next action. */
 export function pirateStatus(c: Combat, p: Pirate, mode: CommandMode): string {
   const t = p.transit;
@@ -299,18 +301,18 @@ export function pirateStatus(c: Combat, p: Pirate, mode: CommandMode): string {
     const cooldown = c.boarding.hooks.player.cooldown;
     return t.retreat ? `${p.name}: retreat queued, waiting for the hook.` : `${p.name}: boarding enemy ${room(t.destinationRoom)} queued${cooldown > 0 ? ` · hook ready in ${Math.ceil(cooldown)}s` : ''}. Cancel in Crew orders.`;
   }
-  if (!home(p)) return p.travel > 0 ? `${p.name} aboard the enemy, moving to enemy ${room(p.destination)}${walkText(c, p)}.` : `${p.name} aboard the enemy in ${room(p.room)} → tap an enemy room to move, or Retreat in Crew orders.`;
-  if (mode === 'board') return `Board with ${p.name}: tap an enemy room. ${openPostText(c) || `Cannon target stays enemy ${room(c.target)}.`}`;
+  if (!home(p)) return p.travel > 0 ? `${p.name} aboard the enemy, moving to enemy ${room(p.destination)}${walkText(c, p)}.` : `${p.name} aboard the enemy in ${room(p.room)}${nextTap(c, 'an enemy room', 'to move')}, or Retreat in Crew orders.`;
+  if (mode === 'board') return `Board with ${p.name}: ${c.paused ? 'tap' : 'pause, then tap'} an enemy room. ${openPostText(c) || `Cannon target stays enemy ${room(c.target)}.`}`;
   if (p.travel > 0) return `${p.name} moving to ${room(p.destination)}${walkText(c, p)}.`;
   const healing = healingText(c, p), advice = sickBayAdvice(c, p);
-  if (healing) return `${p.name} in ${room(p.room)}, ${healing} → tap a room to move them.`;
+  if (healing) return `${p.name} in ${room(p.room)}, ${healing}${nextTap(c, 'a room', 'to move them')}.`;
   if (advice) return advice.text;
-  return `${p.name} in ${room(p.room)} → tap one of your rooms to move them, or open Crew orders.`;
+  return `${p.name} in ${room(p.room)}${nextTap(c, 'one of your rooms', 'to move them')}${c.paused ? ', or open Crew orders' : ''}.`;
 }
 
 export function guidance(c: Combat, ui: CommandUI): string {
   if (c.result) return c.result === 'escaped' ? escapeText(c) : c.result === 'win' ? 'Victory! The enemy is sinking.' : 'The Wayward is sinking.';
-  if (ui.mode === 'aim') return `Aim: tap an enemy room. Cannons fire there on every charge (now enemy ${room(c.target)}).`;
+  if (ui.mode === 'aim') return `Aim: ${c.paused ? 'tap' : 'pause, then tap'} an enemy room. Cannons fire there on every charge (now enemy ${room(c.target)}).`;
   // The initial pause always states the objective and the repeating target.
   if (c.paused && c.elapsed === 0) return `Sink the ${c.ghost ? 'Pale Sovereign' : 'Black Fin'}: cannons repeat at enemy ${room(c.target)}. Aim with ✹ Cannons, then Resume ▶.`;
   return c.paused ? `Paused · target enemy ${room(c.target)}. Select a pirate, or Resume ▶.` : `Firing at enemy ${room(c.target)} · tap the battlefield to pause.`;

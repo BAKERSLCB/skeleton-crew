@@ -16,6 +16,7 @@ import { CueReader, type Cue } from './cues';
 import type { Combat } from './combat';
 import type { ShipId } from './boarding';
 
+export const CLASH_TEXT = '⚔ CLASH';
 export type PopupTone = 'damage' | 'ward' | 'danger' | 'good' | 'info';
 export interface Popup { seq: number; ship: ShipId; room: number; text: string; tone: PopupTone; born: number; life: number }
 export type BurstKind = 'muzzle' | 'splinter' | 'shimmer' | 'shatter' | 'spark' | 'grapple' | 'capture';
@@ -49,7 +50,7 @@ export class VfxState {
         case 'harpoon-miss': popup('HARPOON MISSED', 'info'); break;
         case 'line-parted': popup('LINE PARTED', 'info'); break;
         case 'land': popup(`${cue.who ?? 'Boarder'} BOARDS`, cue.faction === 'enemy' ? 'danger' : 'info'); break;
-        case 'clash': popup('⚔ CLASH', 'info'); burst('spark'); break;
+        case 'clash': popup(CLASH_TEXT, 'info'); burst('spark'); break;
         case 'down': popup(`✖ ${cue.who ?? 'Pirate'} DOWN`, cue.faction === 'player' ? 'danger' : 'good'); break;
         case 'captured': popup('⚑ CAPTURED', cue.ship === 'player' ? 'danger' : 'good'); burst('capture'); break;
         case 'recaptured': popup('⚑ RETAKEN', cue.ship === 'player' ? 'good' : 'info'); break;

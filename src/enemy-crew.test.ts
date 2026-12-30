@@ -231,7 +231,7 @@ describe('what the captain sees (#47)', () => {
     expect(roomInfo(c, 'enemy', CANNONS)).toBe('Enemy Cannons: 100% condition · Keel has left: putting out a fire in Ward-witch.');
     expect(c.events).toContain('Enemy Keel leaves Cannons: putting out a fire in Ward-witch.');
     rooms[WARD].fire = 0; c.paused = false; ticks(c, 50); expect(keel.room).toBe(CANNONS); expect(openPosts(c)).toEqual([]);
-    expect(commandPrompt(c, ui).primary.text).toBe('Board with Vesper: tap an enemy room. Cannon target stays enemy Cannons.');
+    expect(commandPrompt(c, ui).primary.text).toBe('Board with Vesper: pause, then tap an enemy room. Cannon target stays enemy Cannons.');
   });
   it('does not call a post unguarded while somebody else stands in it', () => { const { c, brine } = left(); brine.health = 100; put(brine, CANNONS); expect(openPosts(c)).toEqual([]); });
 

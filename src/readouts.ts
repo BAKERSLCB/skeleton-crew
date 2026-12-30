@@ -9,6 +9,7 @@ import { UPKEEP } from './enemy-crew';
 import { roomDistance } from './movement';
 import { LOCATION_NAMES } from './locations';
 import { oarReport, type OarProblemKind } from './oars';
+import { planOf } from './plans';
 
 export interface Readout {
   /** The effective value, such as "12.8s" or "4.5%"; "OFF" when the system does nothing. */
@@ -45,7 +46,8 @@ function causeWord(system: System, kind: SystemProblem): string {
 export function systemReadout(c: Combat, system: System): Readout {
   const output = systemOutput(c, c.player, system), worst = output.problems[0];
   const value = output.amount <= 0 ? 'OFF' : output.wait > 0 ? `in ${Math.ceil(output.wait)}s` : effective(system, output.amount);
-  return { value, unit: output.amount <= 0 ? '' : output.wait > 0 ? 'to recharge' : UNITS[system], cause: worst ? { kind: worst.kind, word: causeWord(system, worst.kind) } : null, output };
+  const word = worst && (worst.kind === 'specialist-away' && expertFighting(c, system) ? 'FIGHTING' : causeWord(system, worst.kind));
+  return { value, unit: output.amount <= 0 ? '' : output.wait > 0 ? 'to recharge' : UNITS[system], cause: worst && word ? { kind: worst.kind, word } : null, output };
 }
 
 const OAR_WORD: Record<OarProblemKind, string> = { unfitted: 'NONE', captured: 'CAPTURED', fighting: 'FIGHT', broken: 'BROKEN', busy: 'BUSY', empty: 'NO CREW', short: 'HALF CREW', damaged: 'DAMAGED', flooded: 'FLOODED', tired: 'TIRED' };
@@ -92,6 +94,11 @@ function awayExpert(c: Combat, system: System): Pirate {
   const able = expertsFor(c, system).filter(p => p.health > 0), index = SYSTEM_ROOM[system];
   return able.find(p => atHome(p) && (p.travel > 0 ? p.destination : p.room) === index) ?? able.find(atHome) ?? able[0];
 }
+/** The specialist is standing at their post, but a boarder there keeps them from working it. */
+function expertFighting(c: Combat, system: System): boolean {
+  const p = awayExpert(c, system);
+  return atHome(p) && planOf(c.player).stations[system].includes(p.room) && stationary(p) && engaged(c, p);
+}
 function problemText(c: Combat, system: System, kind: SystemProblem): string {
   const room = c.player.rooms[SYSTEM_ROOM[system]], boarder = boarderIn(c, SYSTEM_ROOM[system]);
   switch (kind) {
@@ -100,7 +107,7 @@ function problemText(c: Combat, system: System, kind: SystemProblem): string {
     case 'damaged': return `room damaged to ${Math.round(room.health)}%`;
     case 'patched': return 'canvas patched as far as it goes before harbour';
     case 'flooded': return `room ${Math.round(room.water * 100)}% flooded`;
-    case 'specialist-away': return `${awayExpert(c, system).name} not at this post`;
+    case 'specialist-away': return `${awayExpert(c, system).name} ${expertFighting(c, system) ? 'is fighting here' : 'not at this post'}`;
     case 'specialist-down': return `${expertsFor(c, system)[0].name} is down`;
     case 'unmanned': return system === 'sails' ? 'nobody at the helm' : 'nobody at the guns';
     case 'absent': return 'not fitted on this hull';
@@ -119,7 +126,7 @@ function problemFix(c: Combat, system: System, kind: SystemProblem): string | nu
       if (p.shipId === 'enemy') return recall(p);
       if (p.transit?.phase === 'crossing') return null;
       if (p.travel > 0 && p.destination === index) return `${p.name} is on the way`;
-      if (p.room === index && stationary(p)) return `${p.name} is fighting there`;
+      if (expertFighting(c, system)) return null; // The problem already says so, and they are where they should be.
       return `send ${p.name} there for ${gain}`;
     }
     case 'unmanned': return system === 'sails' ? 'send someone to the helm' : 'send someone there';
@@ -183,5 +190,5 @@ export function sickBayAdvice(c: Combat, p: Pirate): { text: string; able: boole
   const stop = sickBayStop(c), room = LOCATION_NAMES[p.room], hurt = `${p.name} is badly hurt (${Math.ceil(p.health)} health)`;
   if (stop) return { able: false, text: `${hurt} in ${room}, but Quarters cannot heal them while it is ${STOPPED[stop]}.` };
   const alone = engaged(c, p) && !c.player.crew.some(q => q !== p && q.health > 0 && q.shipId === 'player' && q.room === p.room && stationary(q));
-  return { able: true, text: `${hurt} → tap Quarters to heal them, ${perSecond(SICK_BAY.rate * moraleRate(p))}.${alone ? ` That leaves ${room} undefended.` : ''}` };
+  return { able: true, text: `${hurt} → ${c.paused ? 'tap' : 'pause, then tap'} Quarters to heal them, ${perSecond(SICK_BAY.rate * moraleRate(p))}.${alone ? ` That leaves ${room} undefended.` : ''}` };
 }

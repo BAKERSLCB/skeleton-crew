@@ -106,6 +106,18 @@ describe('causes and fixes (#44)', () => {
     expect(Math.max(...words.map(w => w.length))).toBeLessThanOrEqual(11);
   });
 
+  it('says a specialist who is at their post is fighting, not missing', () => {
+    const c = battle('cannons'); post(c, 'rook', 0); Object.assign(c.enemy.crew[0], { shipId: 'player', room: 0, destination: 0 });
+    expect(systemReadout(c, 'cannons')).toMatchObject({ value: '16s', cause: { kind: 'specialist-away', word: 'FIGHTING' } });
+    expect(systemLabel(c, 'cannons')).toMatch(/^Cannons: 16s reload, Rook is fighting here\./);
+    expect(systemInfo(c, 'cannons')).toMatch(/^Cannons: 16s reload · Rook is fighting here\. Tap an enemy room/);
+    // Fighting somewhere else, or walking off, still leaves the guns without a gunner.
+    post(c, 'rook', 4); expect(systemReadout(c, 'cannons').cause?.word).toBe('NO GUNNER');
+    Object.assign(c.enemy.crew[0], { room: 4, destination: 4 }); expect(systemReadout(c, 'cannons').cause?.word).toBe('NO GUNNER');
+    const w = battle('ward'); post(w, 'vesper', 1); Object.assign(w.enemy.crew[0], { shipId: 'player', room: 1, destination: 1 });
+    expect(systemReadout(w, 'ward').cause?.word).toBe('FIGHTING');
+  });
+
   it('names the largest problem first and suggests its fix', () => {
     const c = battle('cannons'); Object.assign(c.player.rooms[0], { health: 90, water: .8 }); c.player.power.pumps = 1;
     expect(systemOutput(c, c.player, 'cannons').problems.map(p => p.kind)).toEqual(['flooded', 'specialist-away', 'damaged']);

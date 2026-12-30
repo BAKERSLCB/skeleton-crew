@@ -81,6 +81,18 @@ describe('one command path for battlefield taps (#17)', () => {
     expect(c.target).toBe(1);
   });
 
+  it('never tells the captain to give an order with a tap that would only pause', () => {
+    const c = quiet(), ui = createCommandUI(); c.enemy.crew = []; c.paused = false;
+    const nell = c.player.crew.find(p => p.id === 'nell')!; ui.selectedId = 'nell'; ui.mode = 'move';
+    expect(prompt(c, ui)).toMatch(/^Nell in Bilge pumps · tap the battlefield to pause, then one of your rooms to move them\./);
+    nell.health = 20; expect(prompt(c, ui)).toMatch(/→ pause, then tap Quarters to heal them/);
+    nell.room = nell.destination = 5; expect(prompt(c, ui)).toMatch(/healing .* · tap the battlefield to pause, then a room to move them\./);
+    nell.health = 100; ui.mode = 'board'; expect(prompt(c, ui)).toMatch(/^Board with Nell: pause, then tap an enemy room/);
+    nell.shipId = 'enemy'; ui.mode = 'move'; expect(prompt(c, ui)).toMatch(/^Nell aboard the enemy in Quarters · tap the battlefield to pause, then an enemy room to move, or Retreat/);
+    ui.selectedId = null; ui.mode = 'aim'; expect(prompt(c, ui)).toMatch(/^Aim: pause, then tap an enemy room/);
+    c.paused = true; expect(prompt(c, ui)).toMatch(/^Aim: tap an enemy room/);
+  });
+
   it('cancelling a queued board and incapacitation clear stale prompts', () => {
     const c = quiet(), ui = createCommandUI();
     selectCrew(c, ui, 'vesper'); chooseBoard(c, ui); tapRoom(c, ui, 'enemy', 5, features);
