@@ -15,6 +15,7 @@
  * Custom crew posts (#45) work the same way: absent means the default station.
  */
 import { generateChart, nodeAt, START, type Chart } from './chart';
+import { nodeName } from './identity';
 import { legalPower, makeShip, postOf, SYSTEMS, type Pirate, type System, type Trait } from './combat';
 import type { RunState, Screen, TutorialState } from './contracts';
 import { CHARMS, WEAPONS, type CharmId, type WeaponId } from './equipment';
@@ -297,7 +298,7 @@ export function describeSave(data: SaveData): { where: string; detail: string; b
   const node = nodeAt(data.chart, data.currentNode)!;
   const crew = data.ship.crew.length;
   return {
-    where: `${data.mutiny?.pending ? 'Facing a mutiny' : SCREEN_LABEL[data.screen]} · ${node.name}`,
+    where: `${data.mutiny?.pending ? 'Facing a mutiny' : SCREEN_LABEL[data.screen]} · ${nodeName(node)}`,
     detail: `Depth ${node.depth} of 6 · Hull ${Math.ceil(data.ship.hull)}/${data.ship.maxHull} · ${data.gold} gold · ${crew} crew`,
     battle: data.screen === 'battle',
   };

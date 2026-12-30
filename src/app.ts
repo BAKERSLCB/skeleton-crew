@@ -24,7 +24,7 @@ import { createAudio, type AudioController, type Sfx } from './audio';
 import { CueReader, type Cue } from './cues';
 import { VfxState } from './vfx';
 import type { JobKind } from './enemy-crew';
-import { emblemSvg, enemyIdentity, jobSvg, markSvg, pirateMark, SHIPS, type MarkShape, type ShipIdentityId } from './identity';
+import { emblemSvg, enemyIdentity, jobSvg, markSvg, pirateMark, shipInText, SHIPS, type MarkShape, type ShipIdentityId } from './identity';
 import { checkMutiny, createLedger, crewMarks, crewRisk, loyaltyOf, MEMORY_TEXT, mutinyOptions, observeBattle, pirateRisk, recordOf, resolveMutiny, riskLevel, riskWarning, tiesOf, type BattleLedger, type MutinyChoiceId } from './crew-memory';
 
 export type AppScreen = 'start' | 'map' | 'battle' | 'port' | 'end';
@@ -352,13 +352,14 @@ export function createApp(env: AppEnv): AppHandle {
   // ---- battle --------------------------------------------------------------
   function startBattle() {
     if (!run) return;
-    disposeView(); screen = 'battle'; ui = createCommandUI(); coach = null;
+    disposeView(); screen = 'battle'; coach = null;
     const boss = nodeAt(run.chart, run.currentNode)!.kind === 'boss';
     battle = features.createBattle!(run, boss); accumulated = 0; lastLayout = '';
     // Fresh effect and sound positions for a fresh battle: a restored or restarted fight replays nothing.
     vfx = new VfxState(); soundCues.skip(battle); battleInstance++; ledger = createLedger(battle);
     const node = nodeAt(run.chart, run.currentNode)!;
     identities = { player: 'wayward', enemy: enemyIdentity(node.kind, node.depth) ?? (boss ? 'pale-sovereign' : 'black-fin') };
+    ui = createCommandUI(shipInText(identities.enemy));
     marks = crewMarks(run);
     const player = run.player, enemyShip = SHIPS[identities.enemy];
     app.innerHTML = header() + `<main class="battle-screen">
@@ -413,7 +414,7 @@ export function createApp(env: AppEnv): AppHandle {
     if (!battle || !run) return;
     const el = $('#coach')!;
     if (kind === 'aim') {
-      $('#coach-title')!.textContent = `Sink the ${battle.ghost ? 'Pale Sovereign' : 'Black Fin'}.`;
+      $('#coach-title')!.textContent = `Sink ${shipInText(identities.enemy)}.`;
       $('#coach-body')!.textContent = `Your cannons fire again every time they charge, always at the target room (now: enemy ${ROOM_NAMES[battle.target]}).`;
       $('#coach-example')!.textContent = 'To aim: tap ✹ Cannons below, then an enemy room. Press Resume ▶ when ready.';
       el.dataset.dock = 'crew';

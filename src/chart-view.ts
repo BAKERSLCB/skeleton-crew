@@ -2,7 +2,7 @@ import './chart.css';
 import { nodeAt, passages, type ChartNode } from './chart';
 import { previewJump } from './run';
 import type { MountedView, RunState } from './contracts';
-import { emblemSvg, enemyIdentity, SHIPS } from './identity';
+import { emblemSvg, enemyIdentity, nodeName, SHIPS } from './identity';
 import { riskWarning } from './crew-memory';
 /** Battle and boss nodes show the enemy ship's emblem (shape, not colour) beside the name. */
 function nodeIcon(n: ChartNode) {
@@ -23,7 +23,7 @@ export function mountChart(root: HTMLElement, read: () => RunState, commands: { 
     <div class="chart-scroll" tabindex="0" aria-label="Three lane sea chart"><div class="chart-map">
     <div class="fog-bank" style="width:${Math.max(0, Math.min(1050, 150 * run.fogFront + 140))}px" aria-hidden="true"></div>
     <svg width="1070" height="168" aria-hidden="true">${run.chart.edges.map(e => { const a=nodeAt(run.chart,e.from)!,b=nodeAt(run.chart,e.to)!;return `<path class="${e.jumpCost === 2 ? 'treacherous' : ''}" d="M${x(a)+55},${y(a)+22} L${x(b)+55},${y(b)+22}"/>`; }).join('')}</svg>
-    ${run.chart.nodes.map(n => `<button class="sea-node ${n.depth <= run.fogFront ? 'covered' : 'safe'} ${n.id === run.currentNode ? 'position' : ''} ${choices.some(e=>e.to===n.id) ? 'reachable' : ''}" data-node="${n.id}" style="left:${x(n)}px;top:${y(n)}px" aria-label="${n.name}, ${n.kind}${enemyIdentity(n.kind, n.depth) ? ` (${SHIPS[enemyIdentity(n.kind, n.depth)!].epithet})` : ''}, depth ${n.depth}, ${n.depth <= run.fogFront ? 'covered by fog' : 'safe'}${n.id === run.currentNode ? ', current position' : ''}">${nodeIcon(n)} ${n.shortName}<small>${n.id === run.currentNode ? '● YOU' : run.clearedNodeIds.includes(n.id) ? '✓ CLEARED' : n.depth <= run.fogFront ? '▧ COVERED' : 'SAFE'}</small></button>`).join('')}</div></div>
+    ${run.chart.nodes.map(n => `<button class="sea-node ${n.depth <= run.fogFront ? 'covered' : 'safe'} ${n.id === run.currentNode ? 'position' : ''} ${choices.some(e=>e.to===n.id) ? 'reachable' : ''}" data-node="${n.id}" style="left:${x(n)}px;top:${y(n)}px" aria-label="${nodeName(n)}, ${n.kind}${enemyIdentity(n.kind, n.depth) ? ` (${SHIPS[enemyIdentity(n.kind, n.depth)!].epithet})` : ''}, depth ${n.depth}, ${n.depth <= run.fogFront ? 'covered by fog' : 'safe'}${n.id === run.currentNode ? ', current position' : ''}">${nodeIcon(n)} ${nodeName(n, true)}<small>${n.id === run.currentNode ? '● YOU' : run.clearedNodeIds.includes(n.id) ? '✓ CLEARED' : n.depth <= run.fogFront ? '▧ COVERED' : 'SAFE'}</small></button>`).join('')}</div></div>
     <div class="chart-details"><div data-detail aria-live="polite"></div><button data-sail class="primary">Sail →</button></div>`;
   const scroll = root.querySelector<HTMLElement>('.chart-scroll')!;
   const detail = root.querySelector<HTMLElement>('[data-detail]')!, sail = root.querySelector<HTMLButtonElement>('[data-sail]')!;
@@ -31,7 +31,7 @@ export function mountChart(root: HTMLElement, read: () => RunState, commands: { 
     selected = id; const n=nodeAt(read().chart,id)!, p=previewJump(read(),id);
     root.querySelectorAll<HTMLButtonElement>('[data-node]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.node === id)));
     const enemy = enemyIdentity(n.kind, n.depth), ship = enemy ? SHIPS[enemy] : null;
-    detail.innerHTML = `<strong>${n.name}</strong> · ${n.kind}${ship ? ` <span class="enemy-preview">${emblemSvg(ship.emblem, 16)} ${ship.epithet}</span>` : ''}<br>${p.ok ? `${p.jumpCost === 2 ? '⚠ Treacherous' : 'Normal'} passage · Fog +${p.jumpCost} → front ${p.nextFront} · ${p.damage ? '−30 hull' : 'No hull damage'}${p.fatal ? ' · FATAL: ghost armada defeat' : ''}` : p.reason}`;
+    detail.innerHTML = `<strong>${nodeName(n)}</strong> · ${n.kind}${ship ? ` <span class="enemy-preview">${emblemSvg(ship.emblem, 16)} ${ship.epithet}</span>` : ''}<br>${p.ok ? `${p.jumpCost === 2 ? '⚠ Treacherous' : 'Normal'} passage · Fog +${p.jumpCost} → front ${p.nextFront} · ${p.damage ? '−30 hull' : 'No hull damage'}${p.fatal ? ' · FATAL: ghost armada defeat' : ''}` : p.reason}`;
     sail.disabled = !p.ok; sail.textContent = p.ok && p.damage ? 'Dangerous Sail · confirm →' : 'Sail →';
   }
   const listen = (element: Element, callback: () => void) => element.addEventListener('click',callback,{signal:controller.signal});

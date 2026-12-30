@@ -6,9 +6,9 @@
 .chart-r2 .chart-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px}
 .chart-r2 .chart-scroll{overflow-x:auto;overflow-y:hidden;height:168px;min-height:168px;overscroll-behavior-x:contain;border:1px solid #54766a;background:#102c32}
 .chart-r2 .chart-map{position:relative;width:1070px;height:168px}
-.chart-r2 svg{position:absolute;inset:0;pointer-events:none}
-.chart-r2 path{stroke:#7fa899;stroke-width:2;fill:none}
-.chart-r2 path.treacherous{stroke:#dfae79;stroke-dasharray:5 5}
+.chart-r2 .chart-map>svg{position:absolute;inset:0;pointer-events:none}
+.chart-r2 .chart-map>svg path{stroke:#7fa899;stroke-width:2;fill:none}
+.chart-r2 .chart-map>svg path.treacherous{stroke:#dfae79;stroke-dasharray:5 5}
 .chart-r2 .fog-bank{height:100%;position:absolute;background:repeating-linear-gradient(135deg,#b5bbc322 0 5px,#b5bbc344 5px 8px);border-right:3px dashed #c8d2cf;pointer-events:none}
 .chart-r2 .sea-node{position:absolute;width:110px;height:44px;background:#163f40;border:1px solid #739f8b;color:#e4ead4;font-size:13px;line-height:16px;z-index:1;padding:3px}
 .chart-r2 .sea-node small{display:block;font:10px var(--mono)}
