@@ -44,15 +44,19 @@ function release(c: Combat, p: Pirate) {
 }
 /**
  * Their line parts (#73). A hook lets go and its owner waits at the rail for another go; someone on the rope turns
- * back. A line that was `cut` must be made ready again before the next boarding.
+ * back. A line that was cut must be made ready again before the next boarding, and a ship that cuts her own hook has
+ * called that boarder off: they go back to their post.
  */
-export function loseLine(c: Combat, p: Pirate, cut = false) {
+export function loseLine(c: Combat, p: Pirate, cutBy?: ShipId) {
   const t = p.transit!, hook = c.boarding.hooks[p.faction];
-  if (cut && !t.retreat) hook.cooldown = BOARDING.cooldown;
+  if (cutBy && !t.retreat) hook.cooldown = BOARDING.cooldown;
   if (t.phase === 'crossing') {
     p.transit = { originShip: t.destinationShip, originRoom: plan(c, t.destinationShip).rail, destinationShip: p.shipId, destinationRoom: t.retreat ? plan(c, p.shipId).rail : postOf(p),
       phase: 'crossing', remaining: BOARDING.cross - t.remaining, retreat: !t.retreat, turned: true };
     c.events.push(`${p.name} loses the line and turns back.`);
+  } else if (cutBy === p.faction) {
+    release(c, p); go(c, p, postOf(p));
+    c.events.push(`${p.name} lets the hook go and heads back to their post.`);
   } else {
     t.phase = 'queued'; t.remaining = 0; hook.active = null; hook.queue.unshift(p.id);
     c.events.push(`${p.name}'s hook lets go.`);
@@ -130,6 +134,11 @@ export function stepBoarding(c: Combat, dt: number) {
   for (const faction of ['player', 'enemy'] as const) {
     const hook = c.boarding.hooks[faction]; hook.cooldown = Math.max(0, hook.cooldown - dt);
     if (hook.cooldown < 1e-8) hook.cooldown = 0;
+    // Out of range a boarder is only waiting, so anyone who wants to come home goes ahead of them (#73).
+    const waiting = hook.active && !inBoardingRange(c) ? find(c, hook.active) : undefined;
+    if (waiting?.transit?.phase === 'staging' && !waiting.transit.retreat && hook.queue.some(id => find(c, id)?.transit?.retreat)) {
+      waiting.transit.phase = 'queued'; hook.active = null; hook.queue.unshift(waiting.id);
+    }
     // Take the next request only on a tick that starts with a free slot.
     if (!hook.active) {
       hook.queue = hook.queue.filter(id => { const p = find(c, id); return !!p?.transit && conscious(p); });

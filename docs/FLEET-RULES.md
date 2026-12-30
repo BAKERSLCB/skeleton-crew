@@ -42,11 +42,11 @@ A space has a condition when the ship holds a room for it (`ship.rooms[id]`). Ev
 
 - Thrust is 48 units a second × sails power ÷ 3 × the average condition of her sails and rigging. A captured or ruined station counts as none. No power or no canvas means no thrust, whoever is at the wheel. Oars ([#77](https://github.com/ch-leon/skeleton-crew/issues/77)) will add to the same sum.
 - An order acts only while somebody is really working the helm. Otherwise the ship drifts: no thrust, no resistance and half her usual dodge.
-- The order waits for the pirate it was given to. If anyone else takes the wheel it goes back to Maintain.
-- A hook can be thrown and a pirate can cross only within 600. Beyond that a hook lets go and its owner waits at the rail, someone on the rope turns back, and someone retreating waits at the enemy rail.
-- A hook that is biting or a pirate on the rope holds the ships together: the gap can close but not open. A ship with someone at the wheel can cut it. That costs the boarders their 12 second hook cooldown. Nobody cuts a line that is bringing their own crew home.
-- Reaching 3000 under a staffed Disengage ends the battle as `escaped`. Nobody wins and nothing is paid. Anyone still on the wrong ship is listed in `helm.leftBehind` for [#78](https://github.com/ch-leon/skeleton-crew/issues/78). Sinking on the same tick counts first.
-- The Black Fin follows the same rules. She holds her range, closes to 600 when she has a raider to send (1200 when she has not), and below 30% hull stops raiding, calls her people home and runs. If her helmsman falls, someone else takes the wheel.
+- The order waits for the pirate it was given to. If anyone else takes the wheel it goes back to Maintain, at once, even while paused.
+- A hook can be thrown and a pirate can cross only within 600. Beyond that a hook lets go and its owner waits at the rail, someone on the rope turns back, and someone retreating waits at the enemy rail. A boarder waiting for range gives up the hook to anyone who wants to come home.
+- A hook that is biting or a pirate on the rope holds the ships together: the gap can close but not open. A ship with someone at the wheel can cut it. That costs the boarders their 12 second hook cooldown. A ship that cuts her own biting hook has called that boarder off, and they go back to their post; if the other ship cuts it, they wait at the rail to throw again. Nobody cuts a line that is bringing their own crew home.
+- Reaching 3000 under a staffed Disengage ends the battle as `escaped`. If both are running, the one with more thrust got away. Nobody wins and nothing is paid. Anyone still on the wrong ship is listed in `helm.leftBehind` for [#78](https://github.com/ch-leon/skeleton-crew/issues/78). Sinking on the same tick counts first.
+- The Black Fin follows the same rules. She holds her range, closes to 600 when she has a raider to send (1200 when she has not), and below 30% hull stops raiding, calls her people home and runs. She cuts every line that brings a boarder over, but lets our people leave: their crossing holds her until they land. If her helmsman falls, someone else takes the wheel.
 
 ## Crew
 
