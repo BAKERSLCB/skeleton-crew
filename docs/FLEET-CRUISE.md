@@ -74,13 +74,13 @@ Cruises won out of 3, seeds 1 to 3, every battle fought on the real engine. Ever
 | Stays at four | 2 | 0 | 0 | 0 |
 
 - The first hire was affordable at the first harbour on all 200 seeds. A trained one was on 107 of them.
-- That hire competes with a second hand or, a leg later, with timber or half a deck gun.
+- That hire competes with a second hand or, a leg later, with timber, chain shot or saving for a deck gun.
 - A free crew is enough. Paying hands fill the Kestrel by leg 3 and the Wayward by leg 4 or 5, and put about 12 aboard the larger two by leg 4.
 
 ### Limits
 
 - Three seeds is a check that a cruise can be finished, not a win rate.
-- The simple captain never boards, never leaves a fight and never places power. In these runs hardly anybody was hurt, so nothing here tests deaths, escapes or hiring to replace the lost.
+- The simple captain never boards, never leaves a fight and never places power. In 143 of these battles one person went down, nobody was lost and neither ship got away. So the table says nothing about deaths, escapes or hiring to replace the lost. The tests cover those rules.
 - Hiring first and repairing first came out almost the same, because money for both was usually there.
 - The Kestrel can still be won with four.
 - Deck guns, harpoons, benches and chain shot are bought, stored and handed to the engine, but it does not use them yet (#74, #75, #77). The extra gun in "guns first" did nothing in these battles.
