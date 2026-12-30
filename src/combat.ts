@@ -3,7 +3,7 @@ export { queueBoard, queueRetreat, moveCrewById, stepBoarding, finalizeBoarding,
 import { beginCues, emitCue, sweepCues } from './cues';
 import type { Job } from './enemy-crew';
 import { AVOID, stand, walkTo } from './movement';
-import { taskOf } from './duty';
+import { taskOf, type Task } from './duty';
 import { batteryRate, incomingShots, stepGuns, type Gun, type Shot } from './gunnery';
 import { HELM, isDeck, ROOM_NAMES } from './locations';
 import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId } from './plans';
@@ -179,6 +179,8 @@ export interface SystemOutput {
   /** What holds it back, largest first. A specialist who is down comes last: nothing in battle fixes that. */
   problems: SystemModifier[];
 }
+/** On a fleet hull a specialist with any of these to do is not tending the machinery. */
+const HANDS_FULL = new Set<Task | null>(['fire', 'breach', 'bail', 'repair']);
 /** Losses that would read as "100% condition" or "0% flooded" are not worth naming. */
 const NOTICEABLE = .005;
 /**
@@ -194,7 +196,8 @@ export function systemOutput(c: Combat, ship: Ship, system: System, dt = 1, figh
   const isCaptured = (index: number) => c.boarding.capture[id][index].captured;
   const captured = stations.every(isCaptured), condition = mean(index => isCaptured(index) ? 0 : efficiency(ship, index));
   const experts = expert ? ship.crew.filter(p => p.trait === expert.trait) : [];
-  const specialist = experts.find(p => p.shipId === id && stations.includes(p.room) && p.health > 0 && stationary(p) && !(fighting ? fighting.has(p) : engaged(c, p))) ?? null;
+  const busy = (p: Pirate) => !!ship.hullClass && HANDS_FULL.has(taskOf(c, p, fighting));
+  const specialist = experts.find(p => p.shipId === id && stations.includes(p.room) && p.health > 0 && stationary(p) && !(fighting ? fighting.has(p) : engaged(c, p)) && !busy(p)) ?? null;
   const boost = expert && specialist ? expert.boost : 1;
   const amount = system === 'cannons' && ship.guns ? batteryRate(c, ship, dt, fighting) : system === 'cannons' ? dt / (id === 'enemy' ? enemyReload(c) : c.modifiers.weapon.reload) * power / 2 * condition * boost
     : system === 'ward' ? .18 * power * condition * boost * dt
@@ -307,7 +310,7 @@ function crewWork(c: Combat, dt: number, fightingCrew: Set<Pirate>) {
       else if (r.breach > 0) r.breach = Math.max(0, r.breach - .12 * repair);
       else r.health = Math.min(100, r.health + 3 * repair);
     }
-    const healthRate = r.fire > .05 ? -r.fire * 2.5 : r.water > .7 ? -.3 : fighting ? 0 : healingRate(c, p, fightingCrew) || REST_RATE;
+    const healthRate = r.fire > .05 ? -r.fire * 2.5 : r.water > .7 ? -.3 : fighting ? 0 : (task && task !== 'heal' ? 0 : healingRate(c, p, fightingCrew)) || REST_RATE;
     p.health = clamp(p.health + healthRate * dt, 0, 100);
     p.morale = clamp(p.morale - (r.fire > .1 || r.water > .6 ? .25 : 0) * dt, 0, 100);
     if (p.health <= 0) fall(c, p);
