@@ -79,18 +79,22 @@ function part(c: Combat, side: ShipId, h: Harpoon, ours: string, theirs: string)
   say(c, side, ours, theirs);
   emitCue(c, { kind: 'line-parted', ship: side, room: h.space, gun: h.space });
 }
-/** The line this ship is cutting, if any. */
-export const cuttingLine = (c: Combat, side: ShipId) => harpoonLines(c, other(side)).find(h => h.cut !== null);
+const halfCut = (c: Combat, side: ShipId) => harpoonLines(c, other(side)).find(h => h.cut !== null);
+/** The line this ship is cutting, if any. The work is lost once whoever began it has left the wheel, even before the clock runs. */
+export function cuttingLine(c: Combat, side: ShipId): Harpoon | undefined {
+  const line = halfCut(c, side);
+  return line && helmsman(c, side)?.id === c.helm!.wheel[side] ? line : undefined;
+}
 /** Starts on the oldest line holding this ship. `cutLine` in `helm.ts` is the order. */
 export function startCut(c: Combat, side: ShipId): boolean {
   const [line] = harpoonLines(c, other(side));
-  if (!line || cuttingLine(c, side)) return false;
+  if (!line || halfCut(c, side)) return false;
   line.cut = 0;
   return true;
 }
 /** Whoever was cutting has left the wheel or has something more urgent to do. The next try starts again. */
 export function stopCut(c: Combat, side: ShipId) {
-  const line = cuttingLine(c, side);
+  const line = halfCut(c, side);
   if (!line) return;
   line.cut = null;
   say(c, side, 'Cutting the line stops. It has to be started again.', 'The enemy stops cutting our line.');
@@ -182,7 +186,7 @@ export function harpoonStatus(c: Combat, side: ShipId, bay: number): HarpoonStat
   }
   if (state === 'loading') add('loading', ready === null ? `${name} is not loaded` : `${name} is loaded in ${whole(ready)}`);
   if (!inRange && (state === 'loading' || state === 'ready')) add('range', `Too far: the harpoon reaches ${HARPOON.range}, the gap is ${Math.round(gap)}`);
-  const line = h.line === null ? null : { held: h.line, left: HARPOON.hold - h.line, winding: !!worker, cut: h.cut === null ? null : HARPOON.cut - h.cut };
+  const line = h.line === null ? null : { held: h.line, left: HARPOON.hold - h.line, winding: !!worker, cut: cuttingLine(c, other(side)) === h ? HARPOON.cut - h.cut! : null };
   const doing = line ? `Holding ${ours ? 'the enemy' : 'us'} for up to ${whole(line.left)}${worker ? `, ${worker.name} is winding in` : ''}${line.cut === null ? '' : `, ${ours ? 'they' : 'we'} cut it in ${whole(line.cut)}`}`
     : h.shot ? 'The harpoon is in the air' : !problems.length ? `${name} is ready` : null;
   return {

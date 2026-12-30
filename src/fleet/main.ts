@@ -18,12 +18,12 @@ import { fleet } from '../horizon/fleet';
 import { art } from '../horizon/icons';
 import { gestures } from '../horizon/input';
 import { bounds, sides } from '../horizon/scene';
-import { cutLine, disengageWarning, escapeText, HELM_ORDERS, helmStatus, setHelm, type HelmOrder } from '../helm';
+import { disengageWarning, escapeText, HELM_ORDERS, helmStatus, setHelm, type HelmOrder } from '../helm';
 import { hasSystem, kindAt, planOf, spaceName, type HullId } from '../plans';
 import { LOADS, setAmmo } from '../ammo';
 import { fireHarpoon, harpoonLines, harpoonStatus, releaseHarpoon, type HarpoonStatus } from '../harpoon';
 import { oarReport } from '../oars';
-import { awayAtEnd, boardingProblem } from '../parties';
+import { boardingProblem } from '../parties';
 import { sailTargets } from '../sails';
 import { systemReadout } from '../readouts';
 import { playerThreats, type Threat } from '../threats';
@@ -37,6 +37,7 @@ import { between, Cast, type Pose } from './people';
 import { lookOf, portrait } from './figures';
 import { Sea, SHIP, SINKING } from './scene';
 import { soundFor } from '../sound';
+import { ashore, cutLabel, names, orderCut } from './words';
 
 const el = (id: string) => document.getElementById(id)!;
 const button = (id: string) => el(id) as HTMLButtonElement;
@@ -66,7 +67,6 @@ function caption(id: string, icon: string, text: string) { const b = button(id);
 const mates = () => picked.map(id => c.player.crew.find(p => p.id === id)!).filter(Boolean);
 /** Those who can take an order now. */
 const able = () => mates().filter(p => p.health > 0 && p.transit?.phase !== 'crossing');
-const names = (list: Pirate[]) => list.length > 2 ? `${list.length} crew` : list.map(p => p.name).join(' and ');
 
 el('mark').innerHTML = art.turn; el('anchor').innerHTML = art.anchor; el('flag').innerHTML = art.flag;
 el('wide').innerHTML = art.sea + '<span>Sea<small id="range"></small></span>'; el('help').innerHTML = art.help; el('crew').innerHTML = art.crew + 'Crew';
@@ -359,11 +359,6 @@ function alerts(threats: Threat[]) {
   if (say !== spoken) { spoken = say; put(el('spoken'), say); }
 }
 
-/** Who of ours was over there when it ended. An escape already names them. */
-function ashore(): string {
-  const ours = awayAtEnd(c).filter(p => p.faction === 'player'), said = ours.map(p => p.name), all = said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}` : said[0];
-  return !said.length || c.result === 'escaped' ? '' : c.result === 'win' ? `${all} ${said.length > 1 ? 'come' : 'comes'} back aboard` : `${all} went down with her`;
-}
 function controls(threats: Threat[]) {
   const over = !!c.result, chosen = mates();
   for (const side of sides) {
@@ -427,15 +422,15 @@ function controls(threats: Threat[]) {
       el('helm').dataset.key = key;
       el('helm').innerHTML = '<button id="back">Back</button>' +
         HELM_ORDERS.map(o => `<button data-helm="${o}" aria-pressed="${!!helm.operator && helm.order === o}" ${helm.operator ? '' : 'disabled'}>${HELM[o][0]}<span>${HELM[o][1]}</span></button>`).join('') +
-        `<button id="${line}" ${helm.canCut || line === 'let-go' ? '' : 'disabled'}>${art.hook}<span>${line === 'cut' ? 'Cut line' : 'Let go'}</span></button>`;
+        `<button id="${line}" ${helm.canCut || line === 'let-go' ? '' : 'disabled'}>${art.hook}<span>${line === 'cut' ? cutLabel(helm) : 'Let go'}</span></button>`;
       // The row is made again when a hook lands or the order changes. A keyboard stays where it was.
       if (at) refocus(el('helm'), at);
     }
-    if (line === 'cut') put(el('cut').querySelector('span')!, helm.cutting === null ? 'Cut line' : `Cutting ${Math.max(1, Math.ceil(helm.cutting - 1e-6))}s`);
+    if (line === 'cut') put(el('cut').querySelector('span')!, cutLabel(helm));
   }
   el('result').hidden = !over; el('onward').hidden = !touring; put(el('onward'), cruise?.phase === 'over' ? 'Captain’s log' : 'Into harbour'); el('again').hidden = el('swap').hidden = touring;
   if (over) put(el('result').querySelector('h2')!, c.result === 'win' ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost');
-  if (over) { const fate = ashore(); put(el('ashore'), fate); el('ashore').hidden = !fate; }
+  if (over) { const fate = ashore(c); put(el('ashore'), fate); el('ashore').hidden = !fate; }
   for (const b of document.querySelectorAll<HTMLButtonElement>('#pause,#crew,#decks button,#actions button')) b.disabled = over;
   alerts(over ? [] : threats);
   const tip = over ? '' : message || (aiming ? `Tap an enemy room for ${gun === null ? 'all guns' : spaceName(c.player, gun)}` : steering ? helm.text : mode === 'board' ? [`Tap where ${names(chosen)} should board`, boardingProblem(c, 'player')].filter(Boolean).join(' · ') : c.paused && camera.whole && !threats.some(live) ? 'Paused' : '');
@@ -506,7 +501,7 @@ document.addEventListener('click', e => {
     case 'cancel': mode = 'inspect'; info('Target unchanged'); break;
     case 'back': mode = 'inspect'; info(); break;
     case 'wheel': mode = 'helm'; info(); break;
-    case 'cut': { const told = cutLine(c, 'player'); info(told.ok ? helmStatus(c, 'player')!.cutting === null ? 'Line cut' : 'Cutting the harpoon line · Stay at the wheel' : told.reason); break; }
+    case 'cut': info(orderCut(c), 3600); break;
     case 'let-go': harpoon(harpoonLines(c, 'player')[0]?.space); break;
     case 'load': { const next = c.player.ammo === 'round' ? 'chain' : 'round'; setAmmo(c, 'player', next); info(next === 'chain' ? 'Chain shot next · Tears sails, half as hard on the hull' : 'Round shot next · Breaks hull and rooms', 3600); break; }
     case 'pause': c.paused = !c.paused; last = 0; info(); if (c.paused) store.save(); break;

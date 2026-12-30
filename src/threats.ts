@@ -5,7 +5,7 @@
 import { incomingBroadside, ROOM_NAMES, type Combat, type Pirate } from './combat';
 import { BOARDING } from './boarding';
 import { incomingShots } from './gunnery';
-import { harpoonLines, HARPOON } from './harpoon';
+import { cuttingLine, harpoonLines, HARPOON } from './harpoon';
 import { arrivalSeconds, roomDistance, STEP_SECONDS } from './movement';
 import { kindAt, planOf, spaceName } from './plans';
 
@@ -97,7 +97,7 @@ function aboard(c: Combat): Threat[] {
 }
 /** Iron holding us by the rail (#75). */
 const harpooned = (c: Combat): Threat[] => harpoonLines(c, 'enemy').map(h =>
-  ({ kind: 'hook', room: planOf(c.player).rail, attacker: 'Harpoon', seconds: HARPOON.hold - h.line!, gun: h.space, harpoon: { cut: h.cut === null ? null : HARPOON.cut - h.cut } }));
+  ({ kind: 'hook', room: planOf(c.player).rail, attacker: 'Harpoon', seconds: HARPOON.hold - h.line!, gun: h.space, harpoon: { cut: cuttingLine(c, 'player') === h ? HARPOON.cut - h.cut! : null } }));
 /** The voyage's boarders, one warning each. */
 function voyageRaiders(c: Combat): Threat[] {
   const threats: Threat[] = [];
