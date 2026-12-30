@@ -4,18 +4,24 @@ import './polish.css';
 import './phone.css';
 import { artLoaded, portraitUrl } from './battle-art';
 import ferrymanUrl from './assets/hollow-sea/ferryman.webp';
-import { allocate, createCombat, healingRate, ROOM_NAMES, seeded, step, SYSTEMS, type Combat, type Pirate, type System } from './combat';
+import { allocate, healingRate, ROOM_NAMES, step, SYSTEMS, type Combat, type Pirate, type System } from './combat';
 import { drawBattle, type Box } from './render';
 import { mountChart } from './chart-view';
 import { nodeAt } from './chart';
-import { completeVisit, createRun, commitJump, initializePort, visitSeed } from './run';
+import { completeVisit, createRun, commitJump, initializePort } from './run';
 import { encounterAnswers, encounters } from './encounters';
 import type { MountedView, FeatureAdapters, RunState } from './contracts';
 import { queueBoard, queueRetreat, moveCrewById, stepBoarding, finalizeBoarding } from './boarding';
 import { mountBoarding } from './boarding-view';
 import { createPortStock, quotePurchase, purchase } from './port';
 import { mountPort } from './port-view';
-import { deriveModifiers } from './equipment';
+import { refit, shipwrightHtml, type RefitId } from './shipwright';
+import { offerSpoils, openBattle, spoilOf, takeSpoils } from './spoils';
+import { mountSpoils } from './spoils-view';
+import { recapOf } from './recap';
+import { endScreen, pastVoyages } from './end-view';
+import { openVoyage, VoyageHistory } from './history';
+import { ignoreLeftovers } from './leftover';
 import { allHands, awayFromPost, chooseBoard, chooseCancel, chooseRetreat, commandPrompt, createCommandUI, makePost, roomLabel, selectCrew, selectSystem, syncCommands, tapRoom, type CommandUI, type Outcome } from './commands';
 import { firstVisibleHook, hookTipText } from './threats';
 import { systemLabel, systemReadout } from './readouts';
@@ -74,6 +80,7 @@ export function createApp(env: AppEnv): AppHandle {
   const requestFrame = env.requestFrame ?? (cb => win.requestAnimationFrame(cb));
   const cancelFrame = env.cancelFrame ?? (id => win.cancelAnimationFrame(id));
   const store = new VoyageStore(env.storage ?? (() => win.localStorage));
+  const history = new VoyageHistory(env.storage ?? (() => win.localStorage));
   const listeners = new AbortController();
   const on = (target: EventTarget, type: string, handler: (event: Event) => void) => target.addEventListener(type, handler, { signal: listeners.signal });
 
@@ -98,16 +105,17 @@ export function createApp(env: AppEnv): AppHandle {
     boarding: { queueBoard, queueRetreat, moveCrewById, stepBoarding, finalizeBoarding, mount: () => ({ dispose() {} }) },
     port: { createPortStock, quotePurchase, purchase, mount: mountPort },
     // A stable per-visit seed: a reloaded battle rebuilds the same opening (#21).
-    createBattle: (state, boss) => createCombat(state.player, boss, seeded(state.activeVisit?.battleSeed ?? visitSeed(state.seed, state.activeVisit?.id ?? '')), deriveModifiers(state.equipment)),
+    createBattle: openBattle,
   };
 
   const $ = <T extends HTMLElement = HTMLElement>(selector: string) => app.querySelector<T>(selector);
   function disposeView() { boardingView?.dispose(); boardingView = null; view?.dispose(); view = null; }
 
   // ---- persistence -------------------------------------------------------
-  /** One logical transition → one checkpoint. Terminal outcomes retire the save. */
+  /** One logical transition → one checkpoint. A finished voyage joins the past ones before its save is retired. */
   function checkpoint() {
     if (!run) return;
+    history.record(recapOf(run));
     showSaved(store.checkpoint(run) || !!run.terminalOutcome);
   }
   function showSaved(ok: boolean) {
@@ -151,7 +159,7 @@ export function createApp(env: AppEnv): AppHandle {
   function renderStart(notice = '') {
     disposeView(); closeModalSilently(); screen = 'start'; battle = null; run = null; coach = null;
     doc.body.classList.remove('in-battle');
-    const loaded = store.load();
+    const loaded = openVoyage(store, history), past = history.list();
     const save = loaded.status === 'ok' ? describeSave(loaded.data) : null;
     const warning = loaded.status === 'invalid' ? `Your saved voyage couldn’t be read (${loaded.reason}). Start a new voyage; the damaged save will be replaced.`
       : loaded.status === 'unavailable' ? 'Saving is unavailable in this browser, so progress won’t survive a reload. You can still play.' : '';
@@ -159,7 +167,7 @@ export function createApp(env: AppEnv): AppHandle {
       ${save ? `<button class="primary start-continue" id="continue"><span class="start-button-text"><strong>Continue voyage →</strong><small id="save-where"></small><small id="save-detail"></small></span></button>` : ''}
       <button class="${save ? 'secondary' : 'primary'}" id="new-voyage"><strong>New voyage</strong></button>
       ${save ? '<button class="text-button" id="abandon">Abandon saved voyage</button>' : ''}
-      ${muteButton('start-mute', 'secondary start-mute', true)}
+      <div class="start-extras">${muteButton('start-mute', 'secondary start-mute', true)}${past.length ? '<button class="secondary" id="past-voyages">Past voyages</button>' : ''}</div>
       <p class="start-warning" id="start-warning" role="status"></p></section></main>`;
     // Restored text is always rendered as text.
     if (save) { $('#save-where')!.textContent = save.where; $('#save-detail')!.textContent = save.detail + (save.battle ? ' · restarts paused' : ''); }
@@ -170,14 +178,24 @@ export function createApp(env: AppEnv): AppHandle {
     });
     $('#continue')?.addEventListener('click', () => continueVoyage(loaded));
     $('#abandon')?.addEventListener('click', event => confirmDialog(event.currentTarget as HTMLElement, 'Abandon this voyage?', `The saved voyage (${save!.where}) will be deleted.`, 'Keep voyage', 'Abandon voyage', () => { store.clear(); renderStart('Saved voyage abandoned.'); }));
+    $('#past-voyages')?.addEventListener('click', event => showPast(event.currentTarget as HTMLElement));
     bindMute();
     ($('#continue') ?? $('#new-voyage'))!.focus({ preventScroll: true });
+  }
+  function showPast(opener: HTMLElement) {
+    if (modal) return;
+    overlay(pastVoyages(history.list()), opener, 'past');
+    $('#close')!.addEventListener('click', closeModal);
+    $('#clear-history')!.addEventListener('click', () => {
+      closeModalSilently();
+      confirmDialog(opener, 'Clear past voyages?', 'The list will be deleted from this device. A voyage under way is not touched.', 'Keep them', 'Clear them', () => renderStart(history.clear() ? 'Past voyages cleared.' : 'They couldn’t be cleared in this browser.'));
+    });
   }
   function startNew() {
     closeModalSilently();
     // Drop the previous voyage first, so a failed write can never leave the old save to Continue.
     store.clear();
-    run = createRun(newSeed()); ui = createCommandUI(); restoredBattle = false;
+    run = createRun(newSeed()); run.tale.begun = Date.now(); ui = createCommandUI(); restoredBattle = false;
     checkpoint();
     renderMap();
   }
@@ -189,7 +207,7 @@ export function createApp(env: AppEnv): AppHandle {
     else {
       // This chart gave its warning before the reload. Behind an unanswered encounter it has not yet: it sounds after the answer.
       if (run.screen === 'map') audio.markHeard(warningKeys(run));
-      renderMap(false); if (run.screen === 'encounter') showEncounter(); else if (run.mutiny.pending) showMutiny();
+      renderMap(false); if (run.screen === 'encounter') showEncounter(); else showPending();
     }
   }
   function confirmDialog(opener: HTMLElement, title: string, body: string, keep: string, proceed: string, action: () => void) {
@@ -207,10 +225,11 @@ export function createApp(env: AppEnv): AppHandle {
     if (!run) return;
     disposeView(); screen = 'map'; battle = null; modal = false;
     app.innerHTML = header() + '<main id="chart-root"></main>';
-    bindHeader();
+    // Sail can open under the last tap of a battle, a story or the port.
+    bindHeader(); ignoreLeftovers($('#chart-root')!);
     // The risk warning sounds once per arrival; a pending mutiny sounds with its own dialog.
     if (sound && !run.mutiny.pending) for (const key of warningKeys(run)) audio.play('mutiny', key);
-    view = mountChart($('#chart-root')!, () => run!, { journal: () => showJournal($('[data-log]') ?? undefined), crew: () => showCrew($<HTMLElement>('[data-crew-roster]') ?? undefined), sail: id => {
+    view = mountChart($('#chart-root')!, () => run!, { journal: () => showJournal($('[data-log]') ?? undefined), crew: () => showCrew($<HTMLElement>('[data-crew-roster]') ?? undefined), shipwright: showShipwright, sail: id => {
       if (!run || modal || isPortrait()) { renderMap(); return; }
       const result = commitJump(run, id); if (!result.ok) return;
       disposeView();
@@ -228,6 +247,8 @@ export function createApp(env: AppEnv): AppHandle {
     disposeView(); screen = 'port'; battle = null;
     app.innerHTML = header() + '<main id="port-root"></main>'; bindHeader();
     const visitId = run.activeVisit!.id;
+    // Leave lies where Sail was: a double tap would pass the only shop.
+    ignoreLeftovers($('#port-root')!);
     const leave = () => { if (run && !modal && completeVisit(run, visitId, { kind: 'port' })) settleOnChart(); };
     if (initializePort(run, features) && features.port) {
       view = features.port.mount($('#port-root')!, () => run!, {
@@ -244,6 +265,17 @@ export function createApp(env: AppEnv): AppHandle {
         }, leave,
       });
     }
+  }
+  /** The one job at the final approach (#26). It is no visit: closing it, or a reload, leaves the chart as it was. */
+  function showShipwright() {
+    if (!run || modal) return;
+    overlay(shipwrightHtml(run), $('[data-shipwright]'), 'encounter');
+    app.querySelectorAll<HTMLButtonElement>('[data-refit]').forEach(b => b.addEventListener('click', () => {
+      if (!run || !refit(run, b.dataset.refit as RefitId).ok) return;
+      checkpoint(); audio.play('coins', `refit:${run.seed}`); audio.play('heal', `refit:${run.seed}`);
+      closeModalSilently(); renderMap(false); $('[data-sail]')?.focus({ preventScroll: true });
+    }));
+    $('#close')!.addEventListener('click', closeModal);
   }
   let modalOpener: HTMLElement | null = null;
   function overlay(content: string, opener?: HTMLElement | null, className = '') {
@@ -277,22 +309,33 @@ export function createApp(env: AppEnv): AppHandle {
     if (encounterId === 'widows-passage') {
       overlay(`<div class="passage-art"><img src="${ferrymanUrl}" alt="A hooded ferryman raises a lantern from his boat."></div><div class="passage-story">${content}</div>`, undefined, 'encounter widows-passage');
     } else overlay(content, undefined, 'encounter');
+    ignoreLeftovers($('#modal')!); // On a low phone an answer can lie where Sail was.
     app.querySelectorAll<HTMLButtonElement>('[data-choice]').forEach(b => b.addEventListener('click', () => {
       if (!run || !completeVisit(run, visitId, { kind: 'encounter', choice: Number(b.dataset.choice) })) return;
       closeModalSilently(); settleOnChart();
     }));
   }
   /**
-   * After a settled visit: raise any mutiny first, so one checkpoint holds the
-   * visit and the pending event, then show the chart (and the event).
+   * After a settled visit: open the first win's spoils and raise any mutiny first, so one
+   * checkpoint holds the visit and what waits for an answer, then show the chart (and that).
    */
   function settleOnChart() {
     if (!run) return;
-    const event = run.terminalOutcome ? null : checkMutiny(run);
+    if (!run.terminalOutcome) { offerSpoils(run); checkMutiny(run); }
     checkpoint();
     if (run.terminalOutcome) { finish(run.terminalOutcome === 'win'); return; }
-    renderMap();
-    if (event) showMutiny();
+    renderMap(); showPending();
+  }
+  /** Whatever the Wayward cannot sail without answering, one at a time. */
+  function showPending() { if (run?.spoils?.pending) showSpoils(run.spoils.pending); else if (run?.mutiny.pending) showMutiny(); }
+  function showSpoils(offer: string) {
+    if (!run || modal) return;
+    overlay('', null, 'spoils');
+    mountSpoils($('#modal .modal')!, id => {
+      if (!run || !takeSpoils(run, offer, id)) return;
+      checkpoint(); audio.play('coins', `spoils:${offer}`);
+      closeModalSilently(); renderMap(); showPending();
+    });
   }
   const markOf = (id: string, name: string) => pirateMark(name, (run ? crewMarks(run) : marks).get(id) ?? 'circle');
   function showMutiny() {
@@ -301,6 +344,7 @@ export function createApp(env: AppEnv): AppHandle {
     for (const key of warningKeys(run)) audio.play('mutiny', key);
     const rebels = run.player.crew.filter(p => e.mutineers.includes(p.id));
     overlay(`<p class="eyebrow mutiny-eyebrow">⚠ ${e.kind === 'refusal' ? 'CREW REFUSAL' : 'MUTINY'}</p><h2 id="dialog-title"></h2><p class="story" id="mutiny-story"></p><ul class="mutiny-crew" aria-label="Mutineers">${rebels.map(p => `<li>${markSvg(markOf(p.id, p.name), 20)}<span class="mutiny-name"></span><small>☺ ${Math.round(p.morale)} · ⚑ ${Math.round(loyaltyOf(run!, p.id))} loyalty</small></li>`).join('')}</ul><div class="choices">${mutinyOptions(run).map(o => `<button class="choice" data-mutiny="${o.id}" ${o.available ? '' : 'disabled'}><strong>${esc(o.title)}</strong><small>${esc(o.effect)}${o.available ? '' : ` · ${esc(o.reason)}`}</small></button>`).join('')}</div>`, null, 'mutiny-modal');
+    ignoreLeftovers($('#modal')!);
     $('#dialog-title')!.textContent = e.kind === 'refusal' ? `${leader?.name ?? 'A pirate'} refuses to sail.` : `${leader?.name ?? 'The crew'} leads a mutiny.`;
     $('#mutiny-story')!.textContent = e.kind === 'refusal'
       ? `“Not another league until we see coin or sleep, captain.” The crew watches to see what you do. The Wayward can’t sail until you answer.`
@@ -321,8 +365,8 @@ export function createApp(env: AppEnv): AppHandle {
   }
   function showCrew(opener?: HTMLElement) {
     if (!run || modal) return;
-    const risk = crewRisk(run);
-    overlay(`<p class="eyebrow">THE WAYWARD · CREW</p><h2 id="dialog-title">Crew & loyalty</h2><p class="crew-risk-summary" data-level="${risk.level}">${risk.level === 'steady' ? '✓ The crew is steady.' : risk.level === 'uneasy' ? '! Some of the crew are uneasy.' : '⚠ Mutiny risk: someone is near revolt.'}</p><ul class="crew-inspector">${run.player.crew.map(p => {
+    const risk = crewRisk(run), spoil = spoilOf(run);
+    overlay(`<p class="eyebrow">THE WAYWARD · CREW</p><h2 id="dialog-title">Crew & loyalty</h2><p class="crew-risk-summary" data-level="${risk.level}">${risk.level === 'steady' ? '✓ The crew is steady.' : risk.level === 'uneasy' ? '! Some of the crew are uneasy.' : '⚠ Mutiny risk: someone is near revolt.'}</p>${spoil ? `<p class="crew-spoils"><b>${spoil.name}.</b> ${spoil.effect}</p>` : ''}<ul class="crew-inspector">${run.player.crew.map(p => {
       recordOf(run!, p.id);
       const level = riskLevel(pirateRisk(run!, p)), ties = tiesOf(run!, p.id), memories = recordOf(run!, p.id)?.memories.slice(-4).reverse() ?? [];
       return `<li class="crew-entry" data-risk="${level}"><div class="crew-entry-head">${markSvg(markOf(p.id, p.name), 26)}<span><b class="crew-entry-name"></b><small>${esc(p.trait)} · ${markOf(p.id, p.name).label}</small></span><span class="risk-tag" data-level="${level}">${level === 'steady' ? '✓ Steady' : level === 'uneasy' ? '! Uneasy' : '⚠ Mutinous'}</span></div><div class="crew-entry-stats"><span>♥ ${Math.ceil(p.health)}</span><span>☺ ${Math.round(p.morale)} morale</span><span>⚑ ${Math.round(loyaltyOf(run!, p.id))} loyalty <i class="loyalty-track"><i style="width:${Math.round(loyaltyOf(run!, p.id))}%"></i></i></span></div><div class="ties">${ties.length ? ties.map(t => `<span class="tie" data-kind="${t.kind}">${t.icon} ${esc(t.label)} <small>(${esc(t.reason)})</small></span>`).join('') : '<span class="tie none">No bonds or grudges yet</span>'}</div><ol class="memories">${memories.map(m => `<li>${MEMORY_TEXT[m.kind].icon} ${esc(MEMORY_TEXT[m.kind].text)}</li>`).join('') || '<li>No memories yet this voyage.</li>'}</ol></li>`;
@@ -339,7 +383,7 @@ export function createApp(env: AppEnv): AppHandle {
   function showHelp(opener?: HTMLElement) {
     if (modal) return;
     pause();
-    overlay(`<p class="eyebrow">A CAPTAIN’S FIELD GUIDE</p><h2 id="dialog-title">Command the chaos.</h2><div class="help-grid"><div><b>01 / Goal</b><p>Sail east and sink the Pale Sovereign at depth 6. Fog advances only when you sail. The first time it catches you costs 30 hull, then you slip one depth clear. A second contact ends the voyage.</p></div><div><b>02 / Pause & orders</b><p>Battles open paused. Tap the battlefield while running to pause; taps never give orders while running. Select a pirate, then one of your rooms. They walk room by room, so fires and boarders on the way hurt them. All hands appears when someone is off their post and sends everyone free back. Resume ▶ to act. Space also pauses.</p></div><div><b>03 / Aim</b><p>Tap ✹ Cannons, then an enemy room. Cannons fire there every time they charge. Only an aim order changes the target.</p></div><div><b>04 / Boarders</b><p>A lone boarder captures a room in 3s and stops its system. Send crew to the threatened room; control returns when no boarder remains. Crew orders lets your pirates board and retreat.</p></div><div><b>05 / Broadsides</b><p>The gauge over the enemy Cannons shows their charge. For the last 4s the target room is marked AIMED. A pirate standing there braces it, halving the fire and breach risk. Power Sails before it lands to dodge.</p></div><div><b>06 / Power</b><p>Six power total. Use − then +. The rail shows what each system really does and the main thing slowing it; tap it for the fix.</p></div><div><b>07 / Chart key</b><p>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Fog · ┄ Treacherous +2 fog. A pirate, charm or bond aboard can open a third answer in an encounter.</p></div><div><b>08 / Enemy crew</b><p>They leave their posts for trouble aboard, so your aim can empty a room before a raid. Their symbols: ${(Object.keys(JOB_LEGEND) as JobKind[]).map(kind => `<span class="job-key">${jobSvg(kind)} ${JOB_LEGEND[kind]}</span>`).join(' · ')}.</p></div><div><b>09 / Quarters</b><p>Your sick bay. Hurt crew standing there heal 3 health a second, less with morale below 35. Fighting, fire, deep water or capture stops it. The fallen stay down. Enemy crew do not heal in theirs.</p></div></div><p class="story help-traits">Rook reloads faster at Cannons, Nell repairs faster, Vesper boosts the Ward-witch. Each battle starts with them at those posts, recruits in Quarters; Crew orders → Make this their post gives anyone another room. Every pirate wears one mark (▲ ● ◆ ■ ★ with an initial) on their card and on the ship. Pirates remember fires, wounds, wins and hard choices: low loyalty and low morale breed mutiny, shown on the chart. Open Crew there to see bonds (∞) and grudges (⚔).</p><div class="dialog-actions"><button id="close" class="primary">Aye, captain →</button>${run ? `<button class="secondary" id="to-title">Save &amp; return to title</button>` : ''}</div>${screen === 'battle' ? '<p class="modal-foot">Returning to the title keeps this battle’s opening: Continue restarts it paused.</p>' : ''}`, opener);
+    overlay(`<p class="eyebrow">A CAPTAIN’S FIELD GUIDE</p><h2 id="dialog-title">Command the chaos.</h2><div class="help-grid"><div><b>01 / Goal</b><p>Sail east and sink the Pale Sovereign at depth 6. Fog advances only when you sail. The first time it catches you costs 30 hull, then you slip one depth clear. A second contact ends the voyage.</p></div><div><b>02 / Pause & orders</b><p>Battles open paused. Tap the battlefield while running to pause; taps never give orders while running. Select a pirate, then one of your rooms. They walk room by room, so fires and boarders on the way hurt them. All hands appears when someone is off their post and sends everyone free back. Resume ▶ to act. Space also pauses.</p></div><div><b>03 / Aim</b><p>Tap ✹ Cannons, then an enemy room. Cannons fire there every time they charge. Only an aim order changes the target.</p></div><div><b>04 / Boarders</b><p>A lone boarder captures a room in 3s and stops its system. Send crew to the threatened room; control returns when no boarder remains. Crew orders lets your pirates board and retreat.</p></div><div><b>05 / Broadsides</b><p>The gauge over the enemy Cannons shows their charge. For the last 4s the target room is marked AIMED. A pirate standing there braces it, halving the fire and breach risk. Power Sails before it lands to dodge.</p></div><div><b>06 / Power</b><p>Six power total. Use − then +. The rail shows what each system really does and the main thing slowing it; tap it for the fix.</p></div><div><b>07 / Chart key</b><p>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Fog · ┄ Treacherous +2 fog, with a wreck (◈) to pick over on the way. A pirate, charm or bond aboard can open a third answer in an encounter. A last shipwright waits at depth 5.</p></div><div><b>08 / Enemy crew</b><p>They leave their posts for trouble aboard, so your aim can empty a room before a raid. Their symbols: ${(Object.keys(JOB_LEGEND) as JobKind[]).map(kind => `<span class="job-key">${jobSvg(kind)} ${JOB_LEGEND[kind]}</span>`).join(' · ')}.</p></div><div><b>09 / Quarters</b><p>Your sick bay. Hurt crew standing there heal 3 health a second, less with morale below 35. Fighting, fire, deep water or capture stops it. The fallen stay down. Enemy crew do not heal in theirs.</p></div></div><p class="story help-traits">Rook reloads faster at Cannons, Nell repairs faster, Vesper boosts the Ward-witch. Each battle starts with them at those posts, recruits in Quarters; Crew orders → Make this their post gives anyone another room. Every pirate wears one mark (▲ ● ◆ ■ ★ with an initial) on their card and on the ship. Pirates remember fires, wounds, wins and hard choices: low loyalty and low morale breed mutiny, shown on the chart. Open Crew there to see bonds (∞) and grudges (⚔).</p><div class="dialog-actions"><button id="close" class="primary">Aye, captain →</button>${run ? `<button class="secondary" id="to-title">Save &amp; return to title</button>` : ''}</div>${screen === 'battle' ? '<p class="modal-foot">Returning to the title keeps this battle’s opening: Continue restarts it paused.</p>' : ''}`, opener);
     $('#close')!.addEventListener('click', closeModal);
     $('#to-title')?.addEventListener('click', () => { closeModalSilently(); renderStart(); });
   }
@@ -593,9 +637,8 @@ export function createApp(env: AppEnv): AppHandle {
     disposeView(); screen = 'end'; battle = null; modal = false; coach = null;
     store.clear(); audio.setLoop('fire', false);
     if (!victory) audio.play('defeat', `defeat:${run.seed}:${run.arrival}`);
-    const player = run.player;
-    app.innerHTML = header() + `<main class="end-screen"><p class="eyebrow">VOYAGE 01 · ${victory ? 'THE CURSE BREAKS' : 'LOST TO THE HOLLOW SEA'}</p><div class="end-skull">☠</div><h1>${victory ? 'The living<br><em>have the last word.</em>' : 'The sea keeps<br><em>her secrets.</em>'}</h1><p class="intro-copy">${esc(run.terminalReason)}</p><div class="end-stats"><span><b>${run.gold}</b> GOLD</span><span><b>${hullText(player.hull, player.maxHull)}</b> HULL</span><span><b>${player.crew.filter(p => p.health > 0).length}/${player.crew.length}</b> CREW</span></div><h3>THE SHIP’S LOG</h3><ol class="log">${run.journal.map(l => `<li>${esc(l)}</li>`).join('')}</ol><div class="dialog-actions"><button id="restart" class="primary">Sail another day ↻</button><button id="end-title" class="secondary">Title screen</button></div></main>`;
-    bindHeader();
+    app.innerHTML = header() + endScreen(recapOf(run)!, run.journal);
+    bindHeader(); ignoreLeftovers($('.end-screen')!);
     $('#restart')!.addEventListener('click', startNew);
     $('#end-title')!.addEventListener('click', () => renderStart());
   }
@@ -606,7 +649,7 @@ export function createApp(env: AppEnv): AppHandle {
     if (app.inert) return;
     // The encounter decision must be answered; closing it would strand the voyage on an unresolved visit.
     // A pending mutiny must be answered too.
-    if (modal && e.key === 'Escape') { e.preventDefault(); if (!(run?.screen === 'encounter' && screen !== 'battle') && !(run?.mutiny.pending && screen === 'map')) closeModal(); return; }
+    if (modal && e.key === 'Escape') { e.preventDefault(); if (!(run?.screen === 'encounter' && screen !== 'battle') && !((run?.mutiny.pending || run?.spoils?.pending) && screen === 'map')) closeModal(); return; }
     if (modal && e.key === 'Tab') {
       const focusable = [...app.querySelectorAll<HTMLButtonElement>('#modal button:not(:disabled)')];
       if (!focusable.length) return;

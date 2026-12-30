@@ -137,7 +137,8 @@ describe('expanded crew (#70)', () => {
 
   it('uses earned gold to hire a fifth and sixth pirate, carries orders, equipment and history through another win', () => {
     let run = reachPort();
-    expect(run.gold).toBe(85);
+    // 25 to start, −15 lent and +40 repaid by the lamplighter, 35 from the Black Fin, 15 of wreckage on the way to port.
+    expect(run.gold).toBe(100);
     for (const item of ['recruit-gunner', 'recruit-mender']) {
       const stock = run.activeVisit!.stock;
       expect(quotePurchase(run, stock, item)).toMatchObject({ ok: true, effect: expect.stringContaining('/24') });
@@ -146,7 +147,7 @@ describe('expanded crew (#70)', () => {
       run = roundTrip(run);
       expect(purchase(run, run.activeVisit!.stock, item)).toEqual({ ok: false, reason: 'Sold out' });
     }
-    expect(run.gold).toBe(5);
+    expect(run.gold).toBe(20);
     expect(run.player.crew).toHaveLength(6);
     const stock = run.activeVisit!.stock;
     if (!isPortStock(stock)) throw new Error('Port stock missing');

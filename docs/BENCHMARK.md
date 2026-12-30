@@ -326,3 +326,28 @@ lowest: mean of the lowest health any pirate reached in the fight. healed: mean 
   leaves a hurt pirate in Quarters: Rook heals, then beats Keel instead of falling aboard the enemy.
 - The rate is `SICK_BAY` in `src/combat.ts`. The benchmark now takes about six minutes, twice as long as before;
   `--no-sickbay` skips the new part.
+
+## The eight stories and the last shipwright (#23, #26)
+
+**No change at all** on seeds 1–12: every row is identical. The voyages now meet all eight stories, but places, passages and dice are as before, no policy buys anything at the final approach, and on seeds 1–100 morale at a fight never falls below 41, so nobody works slowly. What the stories and routes are worth is measured by `scripts/voyage-paths.ts` instead; see [the specification](SPEC.md).
+
+## Spoils of the first Black Fin (#24)
+
+Single fights against the Pale Sovereign, seeds 1–100, a fresh ship, nothing from Lantern Cay except the Knot where named. "Stations" is `original-stations`. In "raid" Nell also boards the enemy Cannons once, retreats below 30 health and goes back to the pumps. All 1,000 fights are won. `src/spoils.test.ts` plays the first four seeds of the rows that matter.
+
+| Orders | Kept | Seconds | Hull lost | Worst | Enemies down | Room-seconds on fire |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Stations | nothing | 302.9 | 61.8 | 107.4 | 1.00 | 348.8 |
+| Stations | cutlasses | 302.9 | 61.8 | 107.4 | 1.00 | 348.8 |
+| Stations | drowned hands | 300.7 | 45.0 | 66.7 | 1.00 | 33.2 |
+| Stations | Knot | 302.7 | 61.7 | 107.4 | 1.00 | 345.8 |
+| Stations | drowned hands and Knot | 300.5 | 45.1 | 66.7 | 1.00 | 32.6 |
+| Raid | nothing | 302.9 | 61.8 | 107.4 | 1.00 | 348.8 |
+| Raid | cutlasses | 298.5 | 9.6 | 40.2 | 2.00 | 134.8 |
+| Raid | drowned hands | 300.7 | 45.0 | 66.7 | 1.00 | 33.2 |
+| Raid | Knot | 302.7 | 61.7 | 107.4 | 1.00 | 345.8 |
+| Raid | drowned hands and Knot | 300.5 | 45.1 | 66.7 | 1.00 | 32.6 |
+
+The raid rows without cutlasses equal the stations rows. In seeds 1–30, checked fight by fight, only the number of orders differs: Nell leaves at 20 s with 29 health and her opponent at 30, nobody falls, and she is home at 26 s, before the earliest fire at 33 s. With cutlasses her opponent falls, and the Sovereign fights on a pirate short.
+
+The voyage benchmark takes no spoils: rules-only harnesses never open the offer, as with mutinies. Its figures are unchanged.

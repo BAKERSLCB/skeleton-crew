@@ -42,16 +42,16 @@ describe('crew memories and loyalty', () => {
   });
 
   it('encounters: cursed gold is remembered as unpaid, a harsh passage as harsh, respect as heartening', () => {
-    const run = createRun(7); const to = passages(run.chart, run.currentNode)[0].to; commitJump(run, to);
-    const enc = encounters[nodeAt(run.chart, to)!.encounterId!];
+    const facing = () => { const run = createRun(7), to = passages(run.chart, run.currentNode)[0].to; nodeAt(run.chart, to)!.encounterId = 'drowned-bell'; commitJump(run, to); return run; };
+    const run = facing(), enc = encounters['drowned-bell'];
     const cursed = enc.choices.findIndex(c => c.morale < 0);
     completeVisit(run, run.activeVisit!.id, { kind: 'encounter', choice: cursed });
     const kind = enc.choices[cursed].gold > 0 ? 'unpaid' : 'harsh';
     for (const r of run.memory.crew) expect(r.memories.map(m => m.kind)).toContain(kind);
-    const kind2 = createRun(7); commitJump(kind2, to);
+    const kind2 = facing();
     const kind2Choice = enc.choices.findIndex(c => c.morale > 0);
     completeVisit(kind2, kind2.activeVisit!.id, { kind: 'encounter', choice: kind2Choice });
-    for (const r of kind2.memory.crew) expect(r.memories.map(m => m.kind)).toContain(enc.choices[kind2Choice].hull < 0 ? 'harsh' : 'heartened');
+    for (const r of kind2.memory.crew) expect(r.memories.map(m => m.kind)).toContain('heartened');
   });
 
   it('a ghost armada contact is a harsh memory for every pirate', () => {

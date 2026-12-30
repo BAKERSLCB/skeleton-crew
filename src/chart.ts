@@ -1,12 +1,17 @@
 import { seeded } from './combat';
+import { encounters, type EncounterId } from './catalog';
+import { dealStories, EDITION, repeats, SALVAGE, variedForks } from './story-deck';
+export type { EncounterId } from './catalog';
 export type NodeKind = 'start' | 'encounter' | 'battle' | 'port' | 'boss';
-export type EncounterId = 'drowned-bell' | 'widows-passage';
 export interface ChartNode { id: string; depth: number; lane: number; kind: NodeKind; name: string; shortName: string; encounterId?: EncounterId }
-export interface Edge { from: string; to: string; jumpCost: 1 | 2 }
-export interface Chart { nodes: ChartNode[]; edges: Edge[]; fallback: boolean }
+/** `salvage`: gold in the wreckage along a treacherous passage (#23). */
+export interface Edge { from: string; to: string; jumpCost: 1 | 2; salvage?: number }
+/** `edition` is missing on charts drawn before #23, which keep their two stories. */
+export interface Chart { nodes: ChartNode[]; edges: Edge[]; fallback: boolean; edition?: typeof EDITION }
 export const START = 'anchorage', BOSS = 'pale-sovereign';
 export const nodeAt = (chart: Chart, id: string) => chart.nodes.find(n => n.id === id);
 export const passages = (chart: Chart, id: string) => chart.edges.filter(e => e.from === id);
+/** The places, passages and fog costs, with the two stories of the first charts. Saved voyages rely on every draw here. */
 function authored(seed: number, randomize: boolean): Chart {
   const rng = seeded(seed ^ 0x534541);
   const portLane = randomize ? Math.floor(rng() * 3) : 1;
@@ -52,7 +57,7 @@ export function validateChart(chart: Chart): boolean {
     if (n.depth === 2 && n.kind !== 'battle') return false;
     if ([1, 5].includes(n.depth) && n.kind !== 'encounter') return false;
     if (n.depth === 3 && !['port', 'encounter'].includes(n.kind) || n.depth === 4 && !['battle', 'encounter'].includes(n.kind)) return false;
-    if (n.kind === 'encounter' && !['drowned-bell', 'widows-passage'].includes(n.encounterId || '')) return false;
+    if (n.kind === 'encounter' && !Object.hasOwn(encounters, n.encounterId || '')) return false;
     const outgoing = passages(chart, n.id);
     if (new Set(outgoing.map(e => e.to)).size !== outgoing.length) return false;
     if (n.depth === 6 ? outgoing.length !== 0 : n.depth === 5 ? outgoing.length !== 1 || outgoing[0].to !== BOSS : outgoing.length < 2 || outgoing.length > 3) return false;
@@ -63,7 +68,9 @@ export function validateChart(chart: Chart): boolean {
     const from = nodeAt(chart, e.from), to = nodeAt(chart, e.to);
     if (!from || !to || to.depth !== from.depth + 1 || ![1, 2].includes(e.jumpCost)) return false;
     if (from.encounterId && from.encounterId === to.encounterId) return false;
+    if (e.salvage !== (chart.edition && e.jumpCost === 2 ? SALVAGE : undefined)) return false;
   }
+  if (chart.edition && (repeats(chart).length || !variedForks(chart) || nodes.some(n => n.encounterId && !encounters[n.encounterId].depths.includes(n.depth)))) return false;
   const reachable = new Set([START]);
   for (let d = 0; d < 6; d++) edges.filter(e => reachable.has(e.from)).forEach(e => reachable.add(e.to));
   const reachesBoss = new Set([BOSS]);
@@ -76,7 +83,9 @@ export function reachableFrom(chart: Chart, id: string): Set<string> {
   for (let from = next.pop(); from !== undefined; from = next.pop()) for (const e of passages(chart, from)) if (!found.has(e.to)) { found.add(e.to); next.push(e.to); }
   return found;
 }
-export function generateChart(seed: number, candidate: (seed: number) => Chart = s => authored(s, true)): Chart {
+export function generateChart(seed: number, candidate: (seed: number) => Chart = s => dealStories(authored(s, true), s)): Chart {
   try { const chart = candidate(seed); if (validateChart(chart)) return chart; } catch { /* use known valid graph */ }
-  return authored(0, false);
+  return dealStories(authored(0, false), 0);
 }
+/** The chart a voyage begun before #23 sails by. Only a save asks for it. */
+export const firstEditionChart = (seed: number): Chart => authored(seed, true);

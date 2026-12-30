@@ -40,7 +40,7 @@ describe('run transactions',()=>{
   function caughtAtDepth2() {
     const run=createRun(2);
     for (let depth=1;depth<=2;depth++) {
-      const edge=normal(run); edge.jumpCost=2;
+      const edge=normal(run); edge.jumpCost=2; if(depth===1) nodeAt(run.chart,edge.to)!.encounterId='drowned-bell';
       commitJump(run,edge.to); expect(run.fogFront).toBe([0,1][depth-1]);
       if(depth<2) expect(finishVisit(run)).toBe(true);
     }

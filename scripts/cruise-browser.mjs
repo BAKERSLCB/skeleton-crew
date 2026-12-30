@@ -35,14 +35,18 @@ async function play(browser, name, hull, ending) {
   const reload = async () => { await page.reload(); await page.waitForSelector('#fleet svg', { state: 'attached' }); await settled(); };
   /** Leaves one ship a splinter from sinking and the other ready to fire, then lets the guns finish it. */
   const decide = async win => {
-    await page.evaluate(([key, win]) => {
-      dispatchEvent(new Event('pagehide'));
-      const s = JSON.parse(localStorage.getItem(key)), [safe, doomed] = win ? [s.player, s.enemy] : [s.enemy, s.player];
-      doomed.hull = .5; safe.hull = safe.maxHull; for (const g of safe.guns) g.charge = .97;
-      localStorage.setItem(key, JSON.stringify(s)); Storage.prototype.setItem = () => {};
-    }, [LEG, win]);
-    await reload(); await tap('#pause');
-    await page.waitForSelector('#result:not([hidden])', { timeout: 40000 });
+    // About one ready broadside in six misses, and a crew may take minutes over the next. So they are readied again.
+    for (let i = 0; i < 6; i++) {
+      if (i && await page.isVisible('#result')) return;
+      await page.evaluate(([key, win]) => {
+        dispatchEvent(new Event('pagehide'));
+        const s = JSON.parse(localStorage.getItem(key)), [safe, doomed] = win ? [s.player, s.enemy] : [s.enemy, s.player];
+        doomed.hull = .5; safe.hull = safe.maxHull; for (const g of safe.guns) g.charge = .97;
+        localStorage.setItem(key, JSON.stringify(s)); Storage.prototype.setItem = () => {};
+      }, [LEG, win]);
+      await reload(); await tap('#pause');
+      if (await page.waitForSelector('#result:not([hidden])', { timeout: i < 5 ? 8000 : 40000 }).then(() => true, e => { if (i === 5) throw e; })) return;
+    }
   };
 
   await page.goto(url.href); await page.waitForSelector('#offer-cruise[aria-pressed="true"]'); await check(); await snap('menu');
@@ -251,7 +255,15 @@ async function slip(browser, name, title, run) {
     sail: async () => { await t.tap('#fleet'); await t.tap('#offer-cruise'); await t.tap('[data-ship="brigantine"]'); await t.tap('#port-sail'); },
     /** Two quick touches on the same spot, as a hurried thumb makes. */
     twice: async s => { await page.locator(s).scrollIntoViewIfNeeded(); const b = await page.locator(s).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await page.touchscreen.tap(x, y); await page.waitForTimeout(180); await page.touchscreen.tap(x, y); await settled(); },
-    decide: async (key, win, worn) => { await t.leave(); const s = await t.saved(key), [safe, doomed] = win ? [s.player, s.enemy] : [s.enemy, s.player]; doomed.hull = .5; safe.hull = safe.maxHull; for (const g of safe.guns) g.charge = .97; if (worn) s.player.rooms.forEach((r, i) => { if (!s.player.guns.some(g => g.space === i)) r.health = 40; }); await t.put(key, s); await t.reload(); await page.focus('#pause'); await page.keyboard.press('Enter'); await page.waitForSelector('#result:not([hidden])', { timeout: 20000 }); },
+    decide: async (key, win, worn) => {
+      for (let i = 0; i < 4; i++) {
+        if (i && await page.isVisible('#result')) return;
+        await t.leave(); const s = await t.saved(key), [safe, doomed] = win ? [s.player, s.enemy] : [s.enemy, s.player]; doomed.hull = .5; safe.hull = safe.maxHull; for (const g of safe.guns) g.charge = .97;
+        if (worn) s.player.rooms.forEach((r, i) => { if (!s.player.guns.some(g => g.space === i)) r.health = 40; });
+        await t.put(key, s); await t.reload(); await page.focus('#pause'); await page.keyboard.press('Enter');
+        if (await page.waitForSelector('#result:not([hidden])', { timeout: i < 3 ? 8000 : 20000 }).then(() => true, e => { if (i === 3) throw e; })) return;
+      }
+    },
     /** The harbour before the fifth fight, by way of a save the page accepts. Seed 6 has a tavern, a wreck and a yard there, seed 2 a cove. */
     later: async ({ hull = 'brigantine', gold = 60, health, worn = [], seed = 6 }) => {
       await page.goto('about:blank'); await t.open();
