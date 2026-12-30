@@ -104,6 +104,9 @@
 .encounter-text{flex:0 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
 .encounter .choices{flex:none}
 .choice.special{border:2px solid var(--brass);background:#26382f}
+/* A closed choice fades, but never the reason it is closed. */
+.choice:disabled{opacity:1;border-style:dashed}
+.choice:disabled>:is(strong,small){opacity:.5}
 .choice .choice-reason{display:block;font:700 11px var(--mono);color:#f0dba5;margin-bottom:6px;overflow-wrap:anywhere}
 .encounter .choice strong{overflow-wrap:anywhere}
 .widows-passage .modal{display:grid;grid-template-rows:minmax(0,1fr)}

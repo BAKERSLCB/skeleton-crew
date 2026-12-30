@@ -13,11 +13,12 @@
  * To add an encounter: append special answers after the ordinary ones. Indexes
  * identify a choice, so keep the order of existing entries.
  */
-import { clamp, type Pirate, type Trait } from './combat';
+import { clamp, moraleRate, type Pirate, type Trait } from './combat';
 import { nodeAt, type EncounterId } from './chart';
 import type { RunState } from './contracts';
 import { encounterMemory, LOYALTY_DELTA, tiesOf } from './crew-memory';
 import { CHARMS, WEAPONS, type CharmId, type WeaponId } from './equipment';
+import { hullGainText } from './text';
 
 export type Requirement =
   | { kind: 'trait'; trait: Exclude<Trait, 'None'> }
@@ -30,6 +31,8 @@ export interface Choice {
   requires?: Requirement;
   /** Health each helping pirate pays. They must have more than this to offer their help. */
   toll?: number;
+  /** How the voyage ends if this choice sinks the ship. Every choice that costs hull has one. */
+  fatal?: string;
 }
 export interface Encounter { title: string; text: string; choices: Choice[] }
 export const encounters: Record<EncounterId, Encounter> = {
@@ -37,12 +40,12 @@ export const encounters: Record<EncounterId, Encounter> = {
     { title: 'Take the drowned gold', gold: 25, hull: 0, morale: -12, log: 'Took the drowned gold. The bell still rings in our dreams.' },
     { title: 'Give the dead their due', gold: -10, hull: 0, morale: 15, log: 'Paid our respects to the drowned. The crew stood a little taller.' },
     { title: 'Let {who} take the toll alone', gold: 15, hull: 0, morale: 0, toll: 25, requires: { kind: 'trait', trait: 'Witch-touched' }, log: '{who} answered the drowned bell and took its toll alone. The rest of us never heard it ring.' },
-    { title: 'Have {who} shoot the bell loose', gold: 30, hull: -20, morale: 0, requires: { kind: 'trait', trait: 'Gunner' }, log: '{who} shot the drowned bell off its chain. We hauled up the bronze, and the wreck beneath clawed our keel.' },
+    { title: 'Have {who} shoot the bell loose', gold: 30, hull: -20, morale: 0, requires: { kind: 'trait', trait: 'Gunner' }, log: '{who} shot the drowned bell off its chain. We hauled up the bronze, and the wreck beneath clawed our keel.', fatal: 'The wreck beneath the drowned bell sank the Wayward' },
     { title: 'Send {who} down together', gold: 10, hull: 0, morale: 8, toll: 20, requires: { kind: 'bond' }, log: '{who} dived to the drowned bell on one line and came up together, half frozen, with silver in their fists.' },
   ] },
   'widows-passage': { title: 'The ferryman’s price', text: 'A boatman with no face blocks Widow’s Passage. “Pay for safe water,” he whispers, “or let your keel pay for you.”', choices: [
     { title: 'Pay the ferryman', gold: -20, hull: 20, morale: 8, log: 'Paid the faceless ferryman. He guided us through the teeth of the reef.' },
-    { title: 'Run the haunted reef', gold: 20, hull: -18, morale: -10, log: 'Ran the haunted reef and plundered a wreck. The sea took its share.' },
+    { title: 'Run the haunted reef', gold: 20, hull: -18, morale: -10, log: 'Ran the haunted reef and plundered a wreck. The sea took its share.', fatal: 'The haunted reef claimed the Wayward' },
     { title: 'Let {who} tend the ferryman', gold: 0, hull: 10, morale: 5, toll: 30, requires: { kind: 'trait', trait: 'Mender' }, log: '{who} closed the ferryman’s old wounds and caught his chill doing it. He asked no coin for the safe water.' },
     { title: 'Mend the keel with the {who}', gold: 0, hull: 28, morale: -8, requires: { kind: 'item', item: 'shipwrights-knot' }, log: 'Hung the Wayward off the reef with the {who} and mended her keel all night. The crew has had warmer work.' },
   ] },
@@ -77,7 +80,9 @@ export function unlockFor(run: CrewState, choice: Pick<Choice, 'requires' | 'tol
   return null;
 }
 
-export interface Answer { index: number; choice: Choice; unlock: Unlock | null; title: string; effect: string; log: string; affordable: boolean }
+export interface Answer { index: number; choice: Choice; unlock: Unlock | null; title: string; effect: string; log: string; affordable: boolean;
+  /** Gold still missing; 0 when affordable. */
+  short: number }
 /** The answers this captain has at the encounter they are facing: the two ordinary ones, then at most one special. */
 export function encounterAnswers(run: RunState): Answer[] {
   const id = run.activeVisit && nodeAt(run.chart, run.activeVisit.nodeId)?.encounterId;
@@ -90,20 +95,39 @@ export function encounterAnswers(run: RunState): Answer[] {
 }
 function describe(run: RunState, choice: Choice, index: number, unlock: Unlock | null): Answer {
   const fill = (text: string) => text.replace(/\{who\}/g, () => unlock?.who ?? '');
-  return { index, choice, unlock, title: fill(choice.title), log: fill(choice.log), effect: effectText(run, choice, unlock), affordable: run.gold + choice.gold >= 0 };
+  return { index, choice, unlock, title: fill(choice.title), log: fill(choice.log), effect: effectText(run, choice, unlock), affordable: run.gold + choice.gold >= 0, short: Math.max(0, -(run.gold + choice.gold)) };
 }
 /** The hull after a choice, within the ship's limits. */
 export const hullAfter = (run: Pick<RunState, 'player'>, choice: Pick<Choice, 'hull'>) => clamp(run.player.hull + choice.hull, 0, run.player.maxHull);
 const signed = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
-/** Worded from the numbers the rules apply, including a repair cut short by a full hull. */
+/** Below this, `moraleRate` slows work, walking and healing. */
+const SLOW_MORALE = 35;
+/** The morale after a choice, within a pirate's limits. */
+export const moraleAfter = (p: Pick<Pirate, 'morale'>, change: number) => clamp(p.morale + change, 0, 100);
+/** What the crew really gains or loses, and who starts or stops working slowly because of it. */
+function moraleText(crew: Pirate[], change: number): string[] {
+  // Whole numbers, as every screen shows morale.
+  const changes = crew.map(p => Math.round(moraleAfter(p, change)) - Math.round(p.morale)).sort((a, b) => Math.abs(a) - Math.abs(b));
+  const least = changes[0] ?? 0, most = changes.at(-1) ?? 0, cut = Math.abs(least) < Math.abs(change);
+  const parts = [!most ? `morale already ${change > 0 ? 'full' : '0'}`
+    : `${least === most ? signed(most) : least ? `${signed(least)} to ${signed(most)}` : `up to ${signed(most)}`} morale${cut && least === most ? ` (then ${change > 0 ? 'full' : '0'})` : ''}`];
+  const crossed = crew.filter(p => moraleRate(p) !== moraleRate({ ...p, morale: moraleAfter(p, change) }));
+  if (crossed.length) {
+    const one = crossed.length === 1, who = one ? crossed[0].name : crossed.length === crew.length ? 'all crew' : `${crossed.length} crew`;
+    parts.push(change < 0 ? `${who} below ${SLOW_MORALE}: slower work` : `${who} back to ${SLOW_MORALE}: full speed`);
+  }
+  return parts;
+}
+/** Worded from the numbers the rules apply, including gains cut short by a full hull or full morale. */
 function effectText(run: RunState, choice: Choice, unlock: Unlock | null): string {
   const parts: string[] = [], after = hullAfter(run, choice), memory = encounterMemory(choice);
   if (choice.gold) parts.push(`${signed(choice.gold)} gold`);
   if (choice.hull > 0) {
-    const gain = Math.round((after - run.player.hull) * 10) / 10;
-    parts.push(gain <= 0 ? 'hull already full' : `+${gain} hull${gain < choice.hull ? ' (then full)' : ''}`);
+    const { hull, maxHull } = run.player;
+    // Compared with the limit: subtracting hulls again can lose a hair and call an uncapped repair cut short.
+    parts.push(after <= hull ? 'hull already full' : `${hullGainText(hull, after, maxHull)}${hull + choice.hull > maxHull ? ' (then full)' : ''}`);
   } else if (choice.hull < 0) parts.push(`${signed(choice.hull)} hull${after <= 0 ? ' (sinks the Wayward)' : ''}`);
-  if (choice.morale) parts.push(`${signed(choice.morale)} morale`);
+  if (choice.morale) parts.push(...moraleText(run.player.crew, choice.morale));
   if (choice.toll && unlock) parts.push(`${unlock.who} −${choice.toll} health${unlock.helpers.length > 1 ? ' each' : ''}`);
   if (memory) parts.push(`${LOYALTY_DELTA[memory] < 0 ? '−' : '+'}loyalty`);
   return parts.join(' · ');
