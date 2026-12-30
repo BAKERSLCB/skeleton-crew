@@ -45,7 +45,7 @@ Open [the ship explorer](http://localhost:5173/skeleton-crew/explore.html) to co
 
 Play [the landscape duel](http://localhost:5173/skeleton-crew/horizon.html) on one continuous sea. The [battle guide](docs/HORIZON.md) covers the four wider hulls, steering, aiming and boarding. The [fleet design guide](docs/FLEET-DESIGN.md) maps their decks, sails, mounts and anchors.
 
-Play [the fleet battle](http://localhost:5173/skeleton-crew/fleet.html), the same four hulls on the real combat engine. See [the guide](docs/FLEET.md) and [the rules](docs/FLEET-RULES.md).
+Play [the fleet battle](http://localhost:5173/skeleton-crew/fleet.html), the same four hulls on the real combat engine. See [the guide](docs/FLEET.md) and [the rules](docs/FLEET-RULES.md). Where things stand and what comes next is in the [handover](docs/HANDOVER.md).
 
 `npm run build` checks all four playtests and writes them to `work/ink-preview/`. Only the regular voyage in `dist/` goes to GitHub Pages.
 
