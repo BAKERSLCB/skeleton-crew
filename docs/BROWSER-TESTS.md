@@ -50,7 +50,7 @@ Two scripts run in the page before the game loads. Neither exists in the game, a
 - **Seed.** A new voyage draws one 32-bit number from `crypto.getRandomValues`. The test supplies that number and leaves every other call alone.
 - **Clock.** `requestAnimationFrame` callbacks still run and draw, but their timestamp stands still. The test then plays queued frames 200 ms apart, two ordinary combat ticks each and within the game's own frame limit. A three-minute battle takes a few seconds and plays the same on any machine. `interrupted`, `still` and `warned-once` do not use this. The last two count canvas calls, page changes, animation frames and warning sounds instead.
 
-The test reads the saved voyage to check it. It never writes to the save, the purse or the battle, with two exceptions, because no short route makes the crew uneasy: `warned-once` lowers their morale and loyalty in the save, and `double-tap` also puts a mutiny in it. `sunk` fills the list of past voyages, which has a key of its own.
+The test reads the saved voyage to check it. It never writes to the save, the purse or the battle, with three exceptions, because no short route makes the crew uneasy: `warned-once` lowers their morale and loyalty in the save, `double-tap` also puts a mutiny in it, and `promised` also moves the ship and adds a promise. `sunk` fills the list of past voyages, which has a key of its own.
 
 ## When it fails
 
