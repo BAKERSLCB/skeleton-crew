@@ -1,0 +1,17 @@
+import type { Sfx } from './audio';
+import type { Cue } from './cues';
+
+/** Sound for one combat cue; each cue is read once, and its key guards against a second play. */
+export function soundFor(cue: Cue): Sfx | null {
+  switch (cue.kind) {
+    case 'cannon': return 'cannon';
+    case 'impact': return 'hull';
+    case 'ward-hit': return 'ward';
+    case 'ward-break': return 'ward-break';
+    case 'ignite': return 'fire';
+    case 'extinguish': case 'sealed': return cue.ship === 'player' ? 'heal' : null;
+    case 'hook': return 'hook';
+    case 'clash': return 'clash';
+    default: return null;
+  }
+}

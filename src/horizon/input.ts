@@ -81,5 +81,5 @@ export function gestures(canvas: HTMLCanvasElement, lens: () => Camera, pick: (p
     moved();
   }, { passive: false });
 
-  return () => { fingers.clear(); stroke = undefined; };
+  return Object.assign(() => { fingers.clear(); stroke = undefined; }, { held: () => fingers.size > 0 });
 }

@@ -89,7 +89,7 @@ function problemText(c: Combat, system: System, kind: SystemProblem): string {
     case 'flooded': return `room ${Math.round(room.water * 100)}% flooded`;
     case 'specialist-away': return `${awayExpert(c, system).name} not at this post`;
     case 'specialist-down': return `${expertsFor(c, system)[0].name} is down`;
-    case 'unmanned': return 'nobody at the guns';
+    case 'unmanned': return system === 'sails' ? 'nobody at the helm' : 'nobody at the guns';
     case 'absent': return 'not fitted on this hull';
   }
 }
@@ -109,7 +109,7 @@ function problemFix(c: Combat, system: System, kind: SystemProblem): string | nu
       if (p.room === index && stationary(p)) return `${p.name} is fighting there`;
       return `send ${p.name} there for ${gain}`;
     }
-    case 'unmanned': return 'send someone there';
+    case 'unmanned': return system === 'sails' ? 'send someone to the helm' : 'send someone there';
     case 'specialist-down': case 'absent': return null;
   }
 }
