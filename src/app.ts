@@ -122,7 +122,7 @@ export function createApp(env: AppEnv): AppHandle {
   function checkpoint() {
     if (!run) return;
     const recap = recapOf(run);
-    history.record(recap); unlocked = logbook.note(recap) || unlocked;
+    history.record(recap); unlocked = logbook.note(recap, history.list(), Date.now()) || unlocked;
     showSaved(store.checkpoint(run) || !!run.terminalOutcome);
   }
   function showSaved(ok: boolean) {
@@ -204,7 +204,8 @@ export function createApp(env: AppEnv): AppHandle {
     if (modal) return;
     if (!logbook.firstVictory()) { startNew(); return; }
     overlay('', opener, 'crew-choice'); ignoreLeftovers($('#modal')!);
-    mountCrewChoice($('.modal')!, startNew, closeModal);
+    // Back can lie over the title's or the ending's own buttons.
+    mountCrewChoice($('.modal')!, startNew, () => { closeModal(); ignoreLeftovers($('.start-screen, .end-screen')!); });
   }
   function startNew(crew?: CrewId) {
     closeModalSilently(); unlocked = false;

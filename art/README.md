@@ -1,12 +1,12 @@
 # Hollow Sea artwork
 
-The two PNGs in `source/` are the original ImageGen illustrations approved for the Black Fin battle and Widow’s Passage. The battle painting supplies the hulls, room interiors, sea, pirates and portraits. The ferryman painting supplies the encounter illustration and the flame used for burning rooms. The game ships the nineteen WebP files in `src/assets/hollow-sea/`.
+The two PNGs in `source/` are the original ImageGen illustrations approved for the Black Fin battle and Widow’s Passage. The battle painting supplies the hulls, room interiors, sea, pirates and portraits. The ferryman painting supplies the encounter illustration and the flame used for burning rooms. The game ships the twenty WebP files in `src/assets/hollow-sea/`.
 
 At landscape phone size, the red kerchief identifies Rook, the ochre headwrap identifies Nell and the indigo hood identifies Vesper. Black Fin raiders have a tall fin-shaped helmet and a bone-colored scarf. Warm timber and brass stand out against the dark teal sea. The Pale Sovereign uses a sea-green version of the raider hull. Keep these silhouettes and value differences clear when adding new frames.
 
 ## Editing the art
 
-`cuts.json` records source rectangles as `[left, top, width, height]`. Outlines and holes are pixel coordinates relative to each rectangle. The hull cutouts leave openings for the game’s six rooms. The room sheet contains three columns and two rows of 144 × 56 pixel interiors. The crew sheet has nine 48 × 48 cells with a common foot anchor at `(24, 46)`. From left to right these are Rook, Nell, Vesper, a Black Fin raider, a gunner recruit, a mender recruit, and the Red Watch: Grist, Hazel and Juno. The recruits and the Red Watch are the first three figures in other colours, and the Red Watch look the other way in their portraits. Each has a corresponding 64 × 64 portrait.
+`cuts.json` records source rectangles as `[left, top, width, height]`. Outlines and holes are pixel coordinates relative to each rectangle. The hull cutouts leave openings for the game’s six rooms. The room sheet contains three columns and two rows of 144 × 56 pixel interiors. The crew sheet has six 48 × 48 cells with a common foot anchor at `(24, 46)`. From left to right these are Rook, Nell, Vesper, a Black Fin raider, a gunner recruit and a mender recruit. The Red Watch, Grist, Hazel and Juno, stand in `red-watch.webp`, which has the same cells and anchor. Each sheet has one palette, so a new figure belongs in a new sheet: added to an old one, it shifts the shades of everyone there. The recruits and the Red Watch are the first three figures in other colours, and the Red Watch look the other way in their portraits. Each has a corresponding 64 × 64 portrait.
 
 To regenerate the game textures from the repository root, install the optional art dependency and run the preparation script.
 

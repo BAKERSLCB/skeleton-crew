@@ -4,12 +4,14 @@
 .crew-choice .choice{display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;gap:4px 10px;align-items:baseline}
 .crew-choice .choice[aria-pressed="true"]{border-color:var(--brass);background:#26382f;box-shadow:inset 0 0 0 1px var(--brass)}
 .crew-choice .choice em{font-size:14px;color:var(--brass)}
+.crew-choice .choice span{color:inherit}
 .crew-choice .watch,.crew-choice .choice small{grid-column:1/-1}
 .watch{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:4px 0}
 .watch-hand{display:grid;justify-items:center;font-size:13px;line-height:1.3;min-width:0}
 .watch-hand b{font-weight:normal}
 .watch-hand i{font:normal 10px var(--mono);color:#afc0b3}
-.watch-face{position:relative;color:var(--brass)}
+.watch-face{position:relative}
+.crew-choice .choice .watch-face{color:var(--brass)}
 .watch-face img{display:block;width:44px;height:44px;border:1px solid #47655a;image-rendering:pixelated}
 .watch-face .mark{position:absolute;right:-7px;bottom:-4px}
 .crew-choice .choice small{display:flex;gap:7px;margin:0;font-size:13px;line-height:1.4;color:#e5e6d2}

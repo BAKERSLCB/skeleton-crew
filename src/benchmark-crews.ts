@@ -83,7 +83,10 @@ export function crewRow(crew: CrewId, id: CrewPolicyId, seeds: number[], cutlass
 }
 export const compareCrews = (seeds: number[], ids = Object.keys(CREW_POLICIES) as CrewPolicyId[], cutlasses = [false, true]): CrewRow[] =>
   cutlasses.flatMap(kept => ids.flatMap(id => CREWS.map(c => crewRow(c.id, id, seeds, kept))));
+/** The orders a crew does best with: most voyages won, then least hull lost, fewest down, and soonest over. */
+export const bestOrders = (rows: CrewRow[], crew: CrewId): CrewRow => rows.filter(r => r.crew === crew).sort((a, b) => b.wins - a.wins || a.early + a.boss - b.early - b.boss || a.down - b.down || a.seconds - b.seconds)[0];
 export function formatCrews(rows: CrewRow[]): string {
   return [`CREW COMPARISON (full voyages, dt ${BENCHMARK.dt}s, no purchases)`, '| Orders | Kept | Crew | Won | Hull lost early | Hull lost to the Sovereign | Worst tenth from | Seconds | Down |', '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |',
-    ...rows.map(r => `| ${r.label} | ${r.cutlasses ? 'cutlasses' : 'nothing'} | ${CREWS.find(c => c.id === r.crew)!.name} | ${r.wins}/${r.voyages} | ${r.early} | ${r.boss} | ${r.bossWorst} | ${r.seconds} | ${r.down} |`)].join('\n');
+    ...rows.map(r => `| ${r.label} | ${r.cutlasses ? 'cutlasses' : 'nothing'} | ${CREWS.find(c => c.id === r.crew)!.name} | ${r.wins}/${r.voyages} | ${r.early} | ${r.boss} | ${r.bossWorst} | ${r.seconds} | ${r.down} |`),
+    '', 'BEST ORDERS OF EACH CREW', ...[false, true].flatMap(kept => { const all = rows.filter(r => r.cutlasses === kept); return all.length ? CREWS.map(c => { const r = bestOrders(all, c.id); return `${c.name}, ${kept ? 'cutlasses' : 'nothing'} kept: ${r.label} · ${r.wins}/${r.voyages} won · ${Math.round((r.early + r.boss) * 10) / 10} hull lost · ${r.down} down · ${r.seconds} s`; }) : []; })].join('\n');
 }

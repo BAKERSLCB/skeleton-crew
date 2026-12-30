@@ -391,7 +391,18 @@ What it says:
 
 - **The Old Watch is better at home.** With the same orders and nobody boarding, the Red Watch loses 78–88% more hull to the Sovereign, loses hull early where the Old Watch loses none, and sinks in 8 voyages of 100 if nobody ever leaves their post. "Posts + defend + 3/3" suits the Old Watch best: no hull lost and nobody down.
 - **The Red Watch is better aboard the enemy.** One raider costs them a third less hull than the Old Watch's best raider, two raiders 65% less. "Two raiders" suits them best. They pay in people: Juno goes down in nearly every voyage, and is carried home after the win.
-- **Neither is a strict upgrade.** Each beats the other with the orders that suit it, and an Old Watch that never boards is not made better by swapping crews.
-- **Three power each in Cannons and Ward still beats everything**, for both crews, as in every table above. It hides most of the difference in a raid (1.3 against 0.1) but not at home (0 against 24.5).
+- **At default power the crews trade.** At their posts the Old Watch loses less hull, with raiders the Red Watch does.
+- **At 3 Cannons / 3 Ward they hardly do.** That power is free and open to both from the first battle, and it still beats everything, as in every table above. The Old Watch then wins every voyage from home with no hull lost and nobody down. No crew can lose less, so all the Red Watch can add is a few seconds, and it pays for them in people.
+
+| Best orders (3 Cannons / 3 Ward) | Won | Hull lost | Down | Seconds |
+| --- | ---: | ---: | ---: | ---: |
+| The Old Watch, posts + defend | 100/100 | 0 | 0 | 185 |
+| The Red Watch, two raiders | 100/100 | 0.1 | 1.9 | 182.2 |
+| The Red Watch, two raiders with cutlasses | 100/100 | 0 | 2 | 177.1 |
+
+- **So the Red Watch is a different way to win, not a better one.** A captain who knows the 3/3 setting gives something up by taking it. It is no upgrade in any row that counts, and the Old Watch is close to one over it there.
+- **A stronger Juno does not change that.** On seeds 1–12, two raiders at 3/3 with her blows at 2, 2.5, 3 and 4 times lost no hull at any strength, still had 1.8 to 2 pirates down, and finished in 188.8, 183, 173.3 and 173.6 s. At default power one raider's hull loss fell from 18 to 5.4, 2.1 and 0, so she would only outgrow the Old Watch where the two now trade. The cause is the 3/3 setting, not the crew.
+
+`--crews` prints each crew's best orders under its table: most voyages won, then least hull lost, fewest down and soonest over.
 
 How the crew was chosen: five rosters were measured first, on twelve seeds. Two Gunners and a Mender, or a Gunner and two Menders, lost more hull at home than the Old Watch and saved some in a few raids, with nobody a captain could point at as the reason. A Gunner, a Witch-touched and a Cutthroat lost about as much at home and far less in a raid, close to a strict upgrade. A Gunner, a Mender and a Cutthroat was the one real trade. At 50% more damage instead of twice, a raid saved the Red Watch 7 to 12 hull (seeds 1–40) against the 40 to 50 they lose at home, too little to choose them for.

@@ -404,6 +404,8 @@ class Voyage {
     await this.says('[data-start-crew="red-watch"]', /^The Red Watch.*Grist.*Gunner.*Hazel.*Mender.*Juno.*Cutthroat.*twice as hard aboard an enemy ship.*Nobody can hurry the ward/s);
     for (const button of ['[data-start-crew="old-watch"]', '[data-start-crew="red-watch"]', '#sail-with', '#crew-back']) await this.reachable(button);
     assert(await this.page.evaluate(() => { const m = document.querySelector('.modal'); return m.scrollHeight <= m.clientHeight + 1; }), 'the choice of crew scrolls');
+    // What a crew gives up must not look like a gain: ordinary text, and only the signs in colour.
+    assert.deepEqual(await this.$('.crew-choice .choice small > span').evaluateAll(all => [...new Set(all.map(e => getComputedStyle(e).color))]), ['rgb(229, 230, 210)'], 'the colour of what a crew is good at and gives up');
     assert.equal(await this.$('[aria-pressed="true"][data-start-crew]').getAttribute('data-start-crew'), 'old-watch'); await this.says('#sail-with', 'Sail with the Old Watch →');
     if (crew === 'red') { await this.press('[data-start-crew="red-watch"]'); await this.says('#sail-with', 'Sail with the Red Watch →'); }
     await this.snap(`crews-${crew}`);
@@ -450,18 +452,18 @@ async function victory(v, url) {
   assert.equal((await v.past()).length, 1);
   // The first victory brings the second crew, once, and a reload brings nothing more. A cleared list does not take it away.
   await v.page.evaluate(() => scrollTo(0, 0)); await v.says('#end-unlock', /^The Red Watch has heard/); const kept = await v.logbook(); assert(kept);
-  await v.page.reload(); await v.says('#victory-mark', /The Pale Sovereign, sunk/); assert.equal(await v.logbook(), kept);
+  await v.page.reload(); await v.says('#victory-mark', await v.page.evaluate(log => ` The Pale Sovereign, sunk · ${new Date(JSON.parse(log).victory.won).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`, kept)); assert.equal(await v.logbook(), kept);
   await v.press('#past-voyages'); await v.press('#clear-history'); await v.press('#confirm-proceed'); await v.says('#start-warning', 'Past voyages cleared.');
   await v.says('#victory-mark', /The Pale Sovereign, sunk/); assert.equal(await v.logbook(), kept); await v.snap('title-mark');
   await v.press('#new-voyage'); await v.seen(); await v.press('#crew-back'); assert.equal(await v.save(), null, 'backing out sailed a voyage');
-  await v.press('#new-voyage'); await v.muster('old', 7);
+  await v.seen(); await v.press('#new-voyage'); await v.muster('old', 7);
 }
 /** Seed 22 with the Red Watch, for a captain who won before there was a logbook: the boarding tip, a raid, a recruit, reloads and a second victory. */
 async function secondCrew(v, url) {
   const names = async () => (await v.save()).ship.crew.map(p => p.name), stranger = /Rook|Nell|Vesper/;
   await v.open(url); assert.equal(await v.$('#victory-mark').count(), 0);
   await v.page.evaluate(key => localStorage.setItem(key, JSON.stringify({ version: 1, voyages: [{ id: '5:1700000000000', begun: 1700000000000, ending: 'victory', place: 'The Pale Sovereign', depth: 6, reason: 'The Pale Sovereign is gone', why: '', highlight: null, route: ['Bell'], gains: [], gold: 90, hull: 60, maxHull: 180, standing: 3, crew: 3 }] })), PAST_KEY);
-  await v.page.reload(); await v.says('#victory-mark', /The Pale Sovereign, sunk · .*2023/); const kept = await v.logbook(); assert(kept);
+  await v.page.reload(); await v.says('#victory-mark', / The Pale Sovereign, sunk$/); const kept = await v.logbook(); assert(kept);
   await v.press('#new-voyage'); await v.muster('red', 22);
   await v.press('#help'); await v.says('.help-traits', /^Grist reloads faster at Cannons, Hazel repairs faster, Juno waits in the Cargo hold and hits twice as hard aboard an enemy ship\./, true); await v.press('#close', { scrolls: true });
   await v.sail('sea-1-1'); await v.answer(1, 20);
@@ -484,6 +486,12 @@ async function secondCrew(v, url) {
   assert.doesNotMatch(await v.$('.end-screen').textContent(), stranger);
   // This is not the first victory, so it brings nothing. The Old Watch is offered first again.
   assert.equal(await v.$('#end-unlock').count(), 0); assert.equal(await v.logbook(), kept);
+  await v.seen(); await v.press('#restart'); await v.seen();
+  // A double tap low on Back leaves the ending where it was: Title screen can lie right under it.
+  const back = await v.$('#crew-back').boundingBox(), low = [back.x + back.width / 2, back.y + back.height - 6];
+  const hit = await v.page.evaluate(([clientX, clientY]) => [1, 2].map(() => { const e = document.elementFromPoint(clientX, clientY); e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY })); return e.closest('button')?.id; }), low);
+  assert.equal(hit[0], 'crew-back'); if (v.size === COMPACT) assert.equal(hit[1], 'end-title', 'nothing lies under Back: this check needs another look');
+  assert.equal(await v.$('#modal').count(), 0); assert(await v.$('.end-screen').isVisible(), 'a double tap on Back left the ending');
   await v.seen(); await v.press('#restart'); await v.muster('old', 9);
 }
 /** Seed 2: two treacherous passages and their wreckage, a promise kept, one fog contact and the escape from it, then a warned and fatal second. */

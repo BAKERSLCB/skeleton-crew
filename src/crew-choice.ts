@@ -19,5 +19,5 @@ export function mountCrewChoice(root: HTMLElement, sail: (id: CrewId) => void, b
   root.querySelector('#crew-back')!.addEventListener('click', back);
   show(); go.focus({ preventScroll: true });
 }
-/** The logbook's mark on the title screen: the Sovereign's crown, struck. It does nothing. */
-export const victoryMark = (v: Victory | null) => v ? `<p class="victory-mark" id="victory-mark">${emblemSvg('bone-crown', 16)} The Pale Sovereign, sunk${v.begun ? ` · ${new Date(v.begun).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p>` : '';
+/** The logbook's mark on the title screen: the Sovereign's crown, struck, and the day she sank if it is known. It does nothing. */
+export const victoryMark = (v: Victory | null) => v ? `<p class="victory-mark" id="victory-mark">${emblemSvg('bone-crown', 16)} The Pale Sovereign, sunk${v.won ? ` · ${new Date(v.won).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p>` : '';

@@ -107,13 +107,19 @@ async function crew() {
     faces.push(await sharp(await watchVariant(faces[model], name, true)).flop().png().toBuffer());
     names.push(name);
   }
+  for (const [i, face] of faces.entries()) await save(sharp(face), 'portrait-' + names[i]);
+  // Sheets of their own: a sheet shares one palette, so three more figures would shift the shades of the first six.
+  await sheet(bodies.slice(0, 6), 'crew');
+  await sheet(bodies.slice(6), 'red-watch');
+}
+
+async function sheet(bodies, name) {
   const cells = [];
   for (const [i, body] of bodies.entries()) {
     const { data, info } = await sharp(body).resize(46, 42, { fit: 'inside' }).png().toBuffer({ resolveWithObject: true });
     cells.push({ input: data, left: i * 48 + Math.floor((48 - info.width) / 2), top: 46 - info.height });
-    await save(sharp(faces[i]), 'portrait-' + names[i]);
   }
-  await save(sharp({ create: { width: 48 * bodies.length, height: 48, channels: 4, background: '#00000000' } }).composite(cells), 'crew');
+  await save(sharp({ create: { width: 48 * bodies.length, height: 48, channels: 4, background: '#00000000' } }).composite(cells), name);
 }
 
 async function hulls() {

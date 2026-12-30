@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { portraitUrl } from './battle-art';
-import { crewRow } from './benchmark-crews';
+import { bestOrders, compareCrews, crewRow } from './benchmark-crews';
 import { finalizeBoarding, moveCrewById, queueBoard, queueRetreat, stepBoarding } from './boarding';
 import { passages } from './chart';
 import { createCombat, homeStation, legalPower, makeShip, step, type Pirate } from './combat';
@@ -94,6 +94,11 @@ describe('the two starting crews (#34)', () => {
     expect(blow(RED[2], 'enemy')).toEqual([10, 5]); expect(blow(RED[2], 'player')).toEqual([5, 5]);
     for (const p of [...OLD, ...RED.slice(0, 2)]) expect(blow(p, 'enemy')).toEqual([5, 5]);
   });
+  it('leaves the Old Watch the safer of the two when each gets its best orders', () => {
+    const rows = compareCrews([1, 2, 3, 4], ['defend', 'defend-power', 'raid-two-power'], [false]), old = bestOrders(rows, 'old-watch'), red = bestOrders(rows, 'red-watch');
+    expect([old.policy, old.wins, old.early + old.boss, old.down]).toEqual(['defend-power', 4, 0, 0]); expect([red.policy, red.wins]).toEqual(['raid-two-power', 4]);
+    expect(red.down).toBeGreaterThan(1);
+  }, 60_000);
   it('makes neither crew better at everything: the Old Watch keeps more hull at home, the Red Watch in a raid', () => {
     const seeds = [1, 2, 3, 4], hull = (crew: CrewId, id: Parameters<typeof crewRow>[1]) => { const row = crewRow(crew, id, seeds); expect(row.wins).toBe(4); return row.early + row.boss; };
     expect(hull('old-watch', 'defend')).toBeLessThan(hull('red-watch', 'defend') - 20); expect(hull('red-watch', 'raid-two')).toBeLessThan(hull('old-watch', 'raid-two') - 10);

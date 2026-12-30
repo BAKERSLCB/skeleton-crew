@@ -4,6 +4,7 @@ import blackFinUrl from './assets/hollow-sea/black-fin.webp';
 import sovereignUrl from './assets/hollow-sea/sovereign.webp';
 import roomsUrl from './assets/hollow-sea/rooms.webp';
 import crewUrl from './assets/hollow-sea/crew.webp';
+import redWatchUrl from './assets/hollow-sea/red-watch.webp';
 import seaUrl from './assets/hollow-sea/hollow-sea.webp';
 import reefUrl from './assets/hollow-sea/reef.webp';
 import moonUrl from './assets/hollow-sea/moon.webp';
@@ -24,7 +25,9 @@ let arrived = 0;
 /** How many paintings have finished loading. Until one has, a plain drawing stands in for it. */
 export const artLoaded = () => arrived;
 
-/** Each of these identities occupies the same slot in the sprite sheet and portrait list. */
+/** Figures in the crew sheet. The slots after them are the Red Watch's, in a sheet of their own. */
+const SHEET = 6;
+/** Each of these identities has one slot, the same in the portrait list and across the sheets. */
 function crewSlot(pirate: Pirate) {
   if (pirate.faction === 'enemy') return 3;
   switch (pirate.id) {
@@ -77,14 +80,14 @@ export function drawFlameArt(ctx: Context, x: number, floor: number, height: num
 }
 
 export function drawPirateArt(ctx: Context, pirate: Pirate, x: number, feetY: number, height: number, faceLeft: boolean) {
-  const sheet = loaded(crewUrl), slot = crewSlot(pirate);
-  if (!sheet || slot < 0) return false;
+  const slot = crewSlot(pirate), sheet = slot >= 0 && loaded(slot < SHEET ? crewUrl : redWatchUrl);
+  if (!sheet) return false;
   // The 48px cells have a common sole at y=46 and a 42px-tall figure.
   const scale = height / 42;
   ctx.save();
   ctx.translate(Math.round(x), Math.round(feetY));
   ctx.scale(faceLeft ? -scale : scale, scale);
-  ctx.drawImage(sheet, slot * 48, 0, 48, 48, -24, -46, 48, 48);
+  ctx.drawImage(sheet, slot % SHEET * 48, 0, 48, 48, -24, -46, 48, 48);
   ctx.restore();
   return true;
 }
