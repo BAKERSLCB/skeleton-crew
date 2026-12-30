@@ -34,8 +34,8 @@ const WATERS = [
 const FLAGSHIP_WATERS = ['The Black Fin’s Lair', 'Every wreck she ever made is anchored here, waiting to watch.'] as const;
 const HARBOURS = ['Lantern Cay', 'Saint Elmo’s Rest', 'Pilchard Steps', 'The Tarry Cat', 'The Broken Oar', 'Candle Wharf', 'Mourning Quay', 'Lowtide', 'Ropewalk', 'Penny Hythe'] as const;
 
-/** None of these is a name already aboard, and no cruise can use one twice. */
-const NAMES = ['Flint', 'Ash', 'Reef', 'Pike', 'Mara', 'Wren', 'Tansy', 'Briar', 'Ada', 'Bo', 'Cove', 'Dax', 'Etta', 'Fox', 'Gale', 'Ivy', 'Lark', 'Moss', 'Hettie', 'Idris', 'Jago', 'Oona', 'Pearl', 'Quin', 'Sal', 'Tess', 'Una', 'Wolf', 'Zeke'];
+/** None of these is a name already aboard, and no cruise can use one twice. The harbours deal out 24; whoever a dealer holds has one of the rest (#78). */
+export const NAMES = ['Flint', 'Ash', 'Reef', 'Pike', 'Mara', 'Wren', 'Tansy', 'Briar', 'Ada', 'Bo', 'Cove', 'Dax', 'Etta', 'Fox', 'Gale', 'Ivy', 'Lark', 'Moss', 'Hettie', 'Idris', 'Jago', 'Oona', 'Pearl', 'Quin', 'Sal', 'Tess', 'Una', 'Wolf', 'Zeke'];
 const LINES: Record<Trait, readonly string[]> = {
   Gunner: ['Can tell you the range by the smell of the smoke.', 'Lost two fingers to a cannon and does not hold it against her.', 'Counts under the breath between shots. Always reaches the same number.'],
   Mender: ['Carries a mallet everywhere, weddings included.', 'Says a ship tells you where it hurts, if you are polite.', 'Once kept a hull afloat for nine days with bedsheets and tar.'],
@@ -124,4 +124,43 @@ export function harbourAt(seed: number, leg: number): Harbour {
     people.push({ id: `${leg}:wreck`, stop: 'wreck', fee: 0, salvage: 15 + between(rng, 0, 3) * 5, person: { id: strangerId(name), name, trait: traits[STRANGERS - 1], health: between(rng, 5, 9) * 5, morale: between(rng, 9, 13) * 5, line: pick(rng, SURVIVORS) } });
   }
   return { name: shuffled(stream(seed, 'harbours'), HARBOURS)[leg - 1], stops, people };
+}
+
+// ---- people held by others, and hers (#78) -------------------------------------------
+/** Hers. Every one of them has a name no other ship of hers uses in the same cruise, so whoever is pulled out of the water is somebody. */
+export const HER_NAMES = ['Wake', 'Keel', 'Brine', 'Wraith', 'Gull', 'Rust', 'Shoal', 'Murk', 'Spar', 'Cinder', 'Tar', 'Grime', 'Hagg', 'Sump', 'Barnaby', 'Corrie', 'Drust', 'Elspet', 'Fenn', 'Garrick', 'Hobb', 'Isolde', 'Jory', 'Kerra',
+  'Linnet', 'Morwen', 'Nance', 'Orrin', 'Petrok', 'Rafe', 'Senara', 'Tamsin', 'Ustick', 'Verity', 'Wilmot', 'Yestin', 'Zennor', 'Amice', 'Brannoc', 'Clemo', 'Digory', 'Eseld', 'Faith', 'Gawen', 'Hester', 'Inigo', 'Jenifer', 'Kitto', 'Lowena', 'Mabyn'] as const;
+/** The most she ever brings on each leg, so that no two of her ships draw on the same names. */
+const HER_CREWS = [...RIVALS.map(rung => Math.max(...rung.map(([, , high]) => high))), Math.max(...Object.values(FLAGSHIPS).map(r => r.crew))];
+export const herNames = (seed: number, leg: number): string[] => {
+  const from = HER_CREWS.slice(0, leg - 1).reduce((a, b) => a + b, 0);
+  return shuffled(stream(seed, 'hers'), HER_NAMES).slice(from, from + HER_CREWS[leg - 1]);
+};
+const HERS = ['Was pressed off a fishing boat and never asked.', 'Took her coin to feed three at home.', 'Sailed with her for two years and slept badly for both.', 'Was a cooper before this, and would be again.', 'Says the Black Fin never told them who they were firing at.',
+  'Ran away to sea and regrets the ship, not the sea.', 'Has a sister in Penny Hythe who thinks they are dead.', 'Kept her pumps going to the end.', 'Asks who else got off.', 'Was born aboard her and has never had another home.'] as const;
+/** One of the people who fought us on this leg. Everything but their health is settled by the seed. */
+export function herHand(seed: number, leg: number, index: number): Omit<Stranger, 'health'> {
+  const rng = stream(seed, `hand:${leg}:${index}`);
+  return { id: `fin-${leg}-${index}`, name: herNames(seed, leg)[index], trait: 'None', morale: between(rng, 7, 10) * 5, line: shuffled(stream(seed, `hands:${leg}`), HERS)[index % HERS.length] };
+}
+/** Somebody a dealer holds, and what the dealer wants for them. */
+export interface DealerPerson { id: string; person: Stranger; price: number }
+const PASTS: Record<Trait, readonly string[]> = {
+  None: ['Mended nets at Lowtide until the bailiffs came for a dead father’s debt.', 'Was taken off a ferry, four months ago. Knows the date.', 'Taught children their letters. Asks everybody for news of the school.', 'Signed a paper that said something else than was read out.'],
+  Gunner: ['Served six years on a fort’s guns and was sold when the fort was.'],
+  Mender: ['Built boats at Ropewalk. The dealer has the tools as well, and is selling them separately.'],
+  'Witch-touched': ['Was handed over by the neighbours after a bad harvest.'],
+};
+/** More than a hand asks to sign on, always. */
+export const DEALER = { first: 2, last: 5, people: 2, low: 26, high: 32, skilled: 10 } as const;
+/** At one or two harbours of a cruise a dealer holds people. The rest of what is there does not change. */
+export function dealerAt(seed: number, leg: number): DealerPerson[] {
+  const rng = stream(seed, 'dealer'), legs = shuffled(rng, Array.from({ length: DEALER.last - DEALER.first + 1 }, (_, i) => DEALER.first + i)).slice(0, rng() < .5 ? 1 : 2), visit = legs.indexOf(leg);
+  if (visit < 0) return [];
+  const names = shuffled(stream(seed, 'names'), NAMES).slice(LEGS * STRANGERS).slice(visit * DEALER.people, (visit + 1) * DEALER.people);
+  const all = shuffled(stream(seed, 'pasts'), PASTS.None), own = stream(seed, `dealer:${leg}`), skilled = pick(own, ['None', 'None', 'Gunner', 'Mender', 'Witch-touched'] as Trait[]);
+  return names.map((name, i) => {
+    const trait = i ? skilled : 'None', line = trait === 'None' ? all[visit * DEALER.people + i] : pick(own, PASTS[trait]);
+    return { id: `${leg}:dealer:${i}`, price: between(own, DEALER.low, DEALER.high) + (trait === 'None' ? 0 : DEALER.skilled), person: { id: strangerId(name), name, trait, health: between(own, 9, 15) * 5, morale: between(own, 5, 9) * 5, line } };
+  });
 }

@@ -21,11 +21,15 @@ const hired: Record<string, [color: string, kind: number]> = {
   flint: ['#c9ced6', 0], ash: ['#b7a9a0', 2], reef: ['#5fd3b8', 6], pike: ['#9fc2ff', 0], mara: ['#ff9fb2', 3],
   wren: ['#e0a878', 6], tansy: ['#ffe07a', 2], briar: ['#7fc98a', 4], zeke: ['#ffab5e', 5],
 };
+const rescued = ['#e8b49a', '#a9d4c8', '#d9cf9a', '#c3b4e0', '#9fc4e8', '#e6a5b5', '#b5d99a', '#d0c4b4'];
 /** The marks a named pirate wears. A stranger borrows a figure, never a name. */
 export function lookOf(p: Pick<Pirate, 'id' | 'name'>, index = 0): Look {
   const id = p.id.replace('recruit-', ''), known = crew.find(([name]) => name.toLowerCase() === id), hire = hired[id];
   if (known) return { id, kind: known[2], color: known[1] };
   if (hire) return { id, kind: hire[1], color: hire[0] };
+  // Somebody off a Black Fin ship keeps the build they had aboard her (#78).
+  const hers = /^fin-\d-(\d+)$/.exec(p.id)?.[1];
+  if (hers) return { id: p.id, kind: Number(hers) % 7, color: rescued[Number(hers) % rescued.length] };
   const [, color, kind] = crew[index % crew.length];
   return { id: p.id, kind, color };
 }

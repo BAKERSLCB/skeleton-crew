@@ -1,9 +1,11 @@
+import { BARRED, isBound, isHeld } from './captives';
 import { postOf, type Combat, type Pirate, type Ship } from './combat';
 import { enemyJobs, jobText, raidHands, raidParty } from './enemy-crew';
 import { enemyHelm, inBoardingRange, rivalFlees } from './helm';
 import { roomDistance, stand, walk, walkTo } from './movement';
+import { comeToBlows, defends, foes, isRebel } from './revolt';
 import { haulIn, leaveLine, stepParties, type Line } from './parties';
-import { planOf, spaceName, validLocation, type HullPlan } from './plans';
+import { kindAt, planOf, spaceName, validLocation, type HullPlan } from './plans';
 export type Faction = 'player' | 'enemy';
 export type ShipId = Faction;
 export type CommandMode = 'inspect' | 'move' | 'aim' | 'board' | 'retreat';
@@ -55,6 +57,7 @@ export function cancelBoard(c: Combat, id: string): OrderResult {
 export function moveCrewById(c: Combat, id: string, shipId: ShipId, room: number): OrderResult {
   const p = find(c, id), result = validate(c, p); if (!result.ok || !p) return result;
   if (p.shipId !== shipId || !validLocation(c[shipId], room) || !validLocation(c[shipId], p.room)) return no('Room unavailable');
+  const barred = isHeld(p) && BARRED[kindAt(c[shipId], room)!]; if (barred) return no(`Not there: ${barred}`);
   release(c, p); go(c, p, room); return yes;
 }
 function queue(c: Combat, p: Pirate, room: number, retreat: boolean): OrderResult {
@@ -74,6 +77,7 @@ const roomName = (c: Combat, ship: ShipId, room: number) => (c[ship].hullClass ?
 export function queueBoard(c: Combat, id: string, enemyRoom: number): OrderResult {
   const p = find(c, id), result = validate(c, p); if (!result.ok || !p) return result;
   if (!c[p.faction === 'player' ? 'enemy' : 'player'].rooms[enemyRoom] || p.shipId !== p.faction) return no('Room unavailable');
+  if (isBound(p)) return no('Only the crew board');
   if (c.boarding.hooks[p.faction].cooldown > 0) return no('Hook cooling down');
   return queue(c, p, enemyRoom, false);
 }
@@ -163,15 +167,19 @@ function stepHooks(c: Combat, dt: number) {
     }
   }
 }
-export function engaged(c: Combat, p: Pirate) { return occupants(c, p.shipId, p.room).some(q => conscious(q) && q.faction !== p.faction); }
+/** Somebody held, or freed and not one of the crew, carries no arms: they are in nobody's fight and hold no room (#78). */
+export function engaged(c: Combat, p: Pirate) { return (!isBound(p) || !!c.revolt) && occupants(c, p.shipId, p.room).some(q => conscious(q) && foes(c, p, q)); }
 export function melee(c: Combat, dt: number) {
   if (c.paused || c.result || dt <= 0) return;
-  const damage = new Map<Pirate, number>();
+  const damage = new Map<Pirate, number>(), blows: { by: Pirate; on: Pirate; amount: number }[] = [];
   for (const p of allCrew(c)) {
-    if (!conscious(p) || !stationary(p)) continue;
-    const target = occupants(c, p.shipId, p.room).filter(q => conscious(q) && q.faction !== p.faction).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)[0];
-    if (target) damage.set(target, (damage.get(target) ?? 0) + BOARDING.melee * (p.morale < 35 ? .6 : 1) * (p.faction === 'player' && p.shipId === 'enemy' ? c.modifiers.boarderMelee ?? 1 : 1) * dt);
+    if (!conscious(p) || !stationary(p) || (isBound(p) && !c.revolt)) continue;
+    const target = occupants(c, p.shipId, p.room).filter(q => conscious(q) && foes(c, p, q)).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)[0];
+    if (!target) continue;
+    const amount = BOARDING.melee * (p.morale < 35 ? .6 : 1) * (p.faction === 'player' && p.shipId === 'enemy' ? c.modifiers.boarderMelee ?? 1 : 1) * dt;
+    if (target.faction === p.faction) blows.push({ by: p, on: target, amount }); else damage.set(target, (damage.get(target) ?? 0) + amount);
   }
+  if (blows.length) comeToBlows(c, blows);
   for (const [p, value] of damage) {
     p.health = Math.max(0, p.health - value);
     if (p.health === 0) fall(c, p);
@@ -181,9 +189,9 @@ export function updateCapture(c: Combat, dt: number) {
   if (c.paused || c.result || dt <= 0) return;
   for (const ship of ['player', 'enemy'] as const) c.boarding.capture[ship].forEach((capture, room) => {
     const crew = occupants(c, ship, room).filter(conscious);
-    const invaders = crew.filter(p => p.faction !== ship);
+    const invaders = crew.filter(p => p.faction !== ship || isRebel(c, p));
     if (!invaders.length) { capture.progress = 0; capture.captured = false; }
-    else if (crew.some(p => p.faction === ship) || !invaders.some(stationary)) { capture.progress = 0; }
+    else if (crew.some(p => p.faction === ship && defends(c, p, invaders.some(q => q.faction !== ship))) || !invaders.some(stationary)) { capture.progress = 0; }
     else { capture.progress = Math.min(BOARDING.capture, capture.progress + dt); if (capture.progress + 1e-8 >= BOARDING.capture) capture.captured = true; }
   });
 }

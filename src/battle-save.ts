@@ -1,7 +1,7 @@
 /**
  * A fleet battle saved where it stands (#85): both ships, everyone on their way somewhere, each gun's charge and
  * aim, shots in the air and the position of the random sequence. Version 2 adds the gap and both helms (#73), version 3
- * torn canvas, ammunition, deck mounts, harpoon lines, oars, tired rowers (#74, #75, #77) and each side's line and party (#76). It lives under its own key and never touches a voyage.
+ * torn canvas, ammunition, deck mounts, harpoon lines, oars, tired rowers (#74, #75, #77) and each side's line and party (#76), version 4 whoever is held aboard (#78), version 5 a revolt (#79). It lives under its own key and never touches a voyage.
  * The voyage still restarts a battle from its opening (#21, #49).
  *
  * A checkpoint is untrusted text. Everything is checked against the hull's own plan before a battle is built.
@@ -9,6 +9,7 @@
 import { AMMO } from './ammo';
 import { BOARDING, type BoardingState, type Capture, type Hook, type ShipId, type Transit } from './boarding';
 import { CANVAS } from './canvas';
+import { BARRED, isBound, readCaptivity } from './captives';
 import { legalPower, seeded, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Room, type Ship } from './combat';
 import { packLedger, readLedger, type SavedLedger } from './battle-ledger';
 import { beginCues } from './cues';
@@ -19,10 +20,11 @@ import { STEP_SECONDS } from './movement';
 import { OARS } from './oars';
 import { lineInUse, PARTY, riders, thrower, turnsBack, type Line } from './parties';
 import { fittedPlan, hasSystem, isHullId, isLoadout, isOarFit, planDistance, planOf, type HullPlan, type Loadout, type OarFit } from './plans';
+import { agrees, readMinds, readRevolt } from './revolt';
 import { PLAYTEST_CAPACITY } from './roster';
 
 export const BATTLE_KEY = 'skeleton-crew.fleet-battle';
-export const BATTLE_VERSION = 3;
+export const BATTLE_VERSION = 5;
 export const BATTLE_LIMIT = 200_000;
 /** Units a second with full sails and full benches on both ships, and a little for rounding. */
 const TOP = 2 * FULL_SPEED * (1 + OARS.full) + 1e-6;
@@ -109,6 +111,13 @@ function readPirate(v: unknown, faction: ShipId, plans: Record<ShipId, HullPlan>
     pirate.job = { kind: one(job.kind, ['repel', 'fire', 'breach', 'repair', 'post', 'rest'] as const, 'bad job'), room: space(plans.enemy, job.room, 'bad job') };
   }
   if (p.fatigue !== undefined) pirate.fatigue = num(p.fatigue, 0, 1, 'bad pirate');
+  if (p.captivity !== undefined) {
+    const captivity = readCaptivity(p.captivity);
+    need(captivity && faction === 'player', 'bad captive');
+    pirate.captivity = captivity;
+    // Nobody held is away boarding, or given a post they are never let into.
+    if (isBound(pirate)) need(!t && shipId === 'player' && !BARRED[plan.spaces[pirate.post!].kind], 'bad captive');
+  }
   return pirate;
 }
 function readHarpoon(plan: HullPlan, v: unknown): Harpoon {
@@ -239,10 +248,17 @@ export function restoreBattle(raw: string | null): BattleLoad {
     };
     checkLines(combat);
     need(!SIDES.some(side => combat[side].harpoons!.some(h => h.shot || h.line !== null)) || combat.helm!.gap <= REACH, 'a line across open water');
+    if (v.revolt !== undefined) { combat.revolt = readRevolt(combat, v.revolt) ?? undefined; need(combat.revolt, 'bad revolt'); }
+    const sailed = [...player.crew, ...combat.revolt?.gone ?? []].map(p => p.id);
+    if (v.minds !== undefined) { combat.minds = readMinds(v.minds, sailed) ?? undefined; need(combat.minds, 'bad crew'); }
+    // They are bound for the wheel or the armoury only when they mean to take the ship, or fell on the way past.
+    const inIt = [...combat.revolt?.members ?? [], ...combat.revolt?.spent ?? []];
+    need(player.crew.every(p => !isBound(p) || !BARRED[planOf(player).spaces[p.destination].kind] || inIt.includes(p.id) || p.health <= 0), 'bad captive');
+    need(agrees(combat), 'bad revolt');
     // A battle in a cruise says which one it is, and carries its ledger with it (#71).
     need((v.battleId === undefined) === (v.ledger === undefined), 'bad battle id');
     if (v.battleId !== undefined) {
-      const ledger = readLedger(v.ledger, player.crew.map(p => p.id), player.maxHull, planOf(enemy).spaces.length);
+      const ledger = readLedger(v.ledger, sailed, player.maxHull, planOf(enemy).spaces.length);
       need(typeof v.battleId === 'string' && /^[\w:.-]{1,64}$/.test(v.battleId) && ledger, 'bad battle id');
       combat.battleId = v.battleId; combat.ledger = ledger;
     }
