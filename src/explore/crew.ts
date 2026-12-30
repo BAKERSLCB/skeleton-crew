@@ -25,7 +25,7 @@ interface Sailor extends Mate {
   course: Point[];
 }
 
-const crew = [
+export const crew = [
   ['Kit', '#f4a3c6', 6], ['Rook', '#ff9c67', 5], ['Nell', '#ffd071', 2],
   ['Vesper', '#c1acff', 4], ['Ada', '#82eac9', 0], ['Bo', '#a3dffb', 3],
   ['Cove', '#e3eb8b', 3], ['Dax', '#ff8b88', 5], ['Etta', '#ffb48e', 5],
@@ -210,9 +210,9 @@ function drawMate(c: CanvasRenderingContext2D, m: Mate, time: number, quiet: boo
 // The four extra hands on the frigate share the original Ink locomotion rig.
 // Attach each distinguishing feature to the same nodding head in the cutaway
 // and portrait so that a player can recognise their choice at a glance.
-function figure(c: CanvasRenderingContext2D, m: Mate, x: number, y: number,
-  scale: number, clock: number, action: 'walk' | 'climb' | 'idle') {
-  hand(c, x, y, scale, clock, m.kind, false, action);
+export function figure(c: CanvasRenderingContext2D, m: Pick<Mate, 'id' | 'kind' | 'color'>, x: number, y: number,
+  scale: number, clock: number, action: 'walk' | 'climb' | 'idle', grip?: { x: number; y: number }) {
+  hand(c, x, y, scale, clock, m.kind, false, action, grip);
   if (!['cove', 'dax', 'etta', 'fox'].includes(m.id)) return;
   const { group, pop, path, line, fill, dot, seg } = brushes(c);
   const phase = Math.sin(clock * 2.1 + m.kind);
@@ -251,7 +251,7 @@ function figure(c: CanvasRenderingContext2D, m: Mate, x: number, y: number,
   pop(); pop(); pop();
 }
 
-export function portrait(c: CanvasRenderingContext2D, mate: Mate) {
+export function portrait(c: CanvasRenderingContext2D, mate: Pick<Mate, 'id' | 'kind' | 'color'>) {
   c.save();
   c.setTransform(c.canvas.width / 112, 0, 0, c.canvas.height / 112, 0, 0);
   c.clearRect(0, 0, 112, 112);
