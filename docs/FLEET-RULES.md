@@ -54,7 +54,8 @@ A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in tw
 - The winch in the Sails room below scales the result. Wrecked, flooded or taken, it still leaves half: they haul by hand. Kestrel has no winch and loses nothing by it.
 - That one number is the thrust and the dodge. No canvas means neither. Bays held by boarders pull nothing until they are won back.
 - Someone has to walk to the bay and work there: 3 health a second, the same as any repair. Whoever is at the rigging mends before standing by. Both crews stop at the limit and go back to work. `Ship.patched` lists the bays that tore. Every battle opens in harbour trim, so nothing carries over yet.
-- The Black Fin moves one point from her ward to her sails: guns 2, ward 1, sails 2, pumps 1. Kestrel's plan already has three.
+- **Her sails** in the Aim row, or a tap on her canvas from Sea, aims at a rigging bay: the one that pulls most, then the next. It is an ordinary shot at that bay.
+- The Black Fin's power is in [her plan](#the-black-fins-plan): two points in the sails when she fights, three when she runs.
 
 ## Oars
 
@@ -73,7 +74,7 @@ A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in tw
 - The better bank counts in full and the second for six tenths of it. Damage and water take their share of a bank. A captured bank makes nothing.
 - Rowing wears people out in 60 seconds and anything else rests them in 40. Worn out, they pull at 40%. Low spirits slow them as well. Being tired does no harm and slows no other work. `Pirate.fatigue` keeps it, and every battle opens with everyone rested.
 - They tire only while the helm has a use for them: closing, pulling away, or holding range against a push. Under Evade, holding still or lying as close as possible, they rest at the oars.
-- The Black Fin sends spare hands to her oars when all her canvas is gone and she is closing or running. Nobody leaves the wheel, a gun, a harpoon, the rigging or the rail for it, and fires come first. They go back when she has canvas again or stops.
+- The Black Fin sends spare hands to her oars when all her canvas is gone and she is closing or pulling away. Nobody leaves the wheel, a gun, a harpoon, the rigging or the rail for it, and fires come first. They go back when she has canvas again or stops.
 
 ## Deck mounts
 
@@ -94,7 +95,7 @@ The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([
 - Nobody crosses on it. Boarding still takes the hook, within 600.
 - A line ends in one of four ways: four unbroken seconds of cutting at the held ship's helm, the owner letting go (`releaseHarpoon`, which needs nobody there), the mount captured or below half condition, or 25 seconds. Then it loads again from nothing.
 - The helmsman goes on steering while cutting. A fire, a fight or a change of hands at the wheel stops the cutting, and it has to be ordered again. The order counts for whoever has the wheel at that moment, even while paused. Several lines are cut one after another, the oldest first.
-- The Black Fin shoots when she is closing from beyond 600. While whoever keeps a harpoon is off raiding or down, someone who has no gun, harpoon or wheel stands in. When she runs she lets go of her own line and cuts ours.
+- When the Black Fin shoots hers is in [her plan](#the-black-fins-plan). While whoever keeps a harpoon is off raiding or down, someone who has no gun, harpoon or place in the plan stands in.
 
 ## The helm and the gap
 
@@ -112,7 +113,55 @@ The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([
 - The order waits for the pirate it was given to. If anyone else takes the wheel it goes back to Maintain, at once, even while paused.
 - A boarding line can be thrown and used only within 600. It holds the ships together from the throw until it is gone, and so does a harpoon line: the gap can close but not open. `holds` lists them all. A ship with someone at the wheel can cut a boarding line at once, and a [harpoon line](#harpoons) with a few seconds of work. `cutLine` cuts what the other ship put there. Her own line and party stay while a hook or harpoon of the other ship holds, and a second order while a harpoon line is being cut does nothing unless a hook has joined it. With nothing of the other ship's to cut, it cuts her own line. `helmStatus.cuts` says which it would be. Nobody cuts their own line while one of their own is coming home on it. [Boarding](#boarding) says what a lost line does to everyone.
 - Reaching 3000 under a staffed Disengage ends the battle as `escaped`. If both are running, the one with more thrust got away. Nobody wins and nothing is paid. Anyone still on the wrong ship is listed in `helm.leftBehind`. Sinking on the same tick counts first.
-- The Black Fin follows the same rules. She holds her range, closes to 600 when she has a raider to send (1200 when she has not), and below 30% hull stops raiding, calls her people home and runs. She cuts every line that brings boarders over, but lets our people leave: while one of them is on the rope it holds her. If her helmsman falls, someone else takes the wheel.
+- The Black Fin follows the same rules. What she orders is in [her plan](#the-black-fins-plan). She cuts lines only when she runs: a harpoon of ours, and every line that brings a boarder over. She lets our people leave, and their crossing holds her until they land. If her helmsman falls, someone else takes the wheel.
+
+## The Black Fin's plan
+
+[`src/rival.ts`](../src/rival.ts) is her captain ([#80](https://github.com/ch-leon/skeleton-crew/issues/80)) and [`src/rival-crew.ts`](../src/rival-crew.ts) says where her people belong. She decides every 2 seconds, from the battle alone. The camera, the facing of a ship and the size of the screen never reach her.
+
+| Plan | Helm | People | Guns aim at |
+| --- | --- | --- | --- |
+| Stand off | Pulls away inside 800 until 1100, comes back beyond 1800 until 1500, otherwise evades | Wheel and every gun | Any room, evenly |
+| Board | Closes to 600, then on to 360, then holds | Wheel, her [party](#boarding) at the rail, one gun | Our sails, helm and rail |
+| Run | Pulls away with three points in her sails | Wheel and one gun | Any room, evenly |
+
+- **Choosing.** Below 30% hull she runs. Otherwise she boards a smaller company that she can catch, and stands off from anyone else.
+- **Keeping to it.** A plan stands until it has made no progress for 24 seconds, and each change makes the next one 12 seconds slower. Closing or opening by 40 counts as progress. So does a raid under way, or a gun working out of hook range. A raid that cannot close becomes a stand-off. A stand-off pinned in hook range becomes a raid if she has the hands. If she cannot get clear when she runs, she turns and fights.
+- **Power.** Six points: guns 2, ward 1, sails 2, pumps 1, whichever way she fights. The plans differ in where her people stand.
+- **Boarding.** Her raiders gather at the rail while she closes. In hook range, with a sound rail, the whole party goes on one line under [our rules](#boarding). She sends more once some have fallen.
+- **Harpoon.** Closing to board from beyond 600, she shoots her harpoon as soon as it is loaded. The raiders waiting at the rail load it and wind it in. The card then says **Winding you in**. She lets go of her own line when she stands off or runs. She cuts ours only when she runs, so a harpoon is a good answer to a ship that keeps her distance.
+- **Oars.** With her canvas gone, hands the plan has no other use for row her in or away.
+- **Repairs.** Whoever goes to a fire, a leak, a repair or a boarder leaves their station empty and nobody is moved up behind them. The nearest goes, and the helmsman last. At most one in three mend at once. The helm comes first, then what the plan needs: sails and winch to board or run, guns to stand off. A job is kept until it is done, and only something more urgent takes anyone off it.
+- **Losing the means.** With nobody steering she stops where she is, and so she does with her canvas gone, unless she has oars. Torn canvas is mended to 70 at best, like ours.
+
+### Where she differs from us, on purpose
+
+- She knows at once which of our guns are manned, and raids those first. We have to look at her decks, or post a lookout to have the empty stations named.
+- She steers and mends by rule, and thinks only every 2 seconds. We can pause at any moment.
+- Her guns choose a room about 4 seconds before they fire, and we are told which. Ours give no warning.
+- She keeps her helmsman and one gunner aboard whatever happens. With three in five of her company fit or fewer, she sends nobody else.
+- She has no sick bay, so her hurt do not recover.
+- She sends two raiders at most, three from a galleon. We may send as many as we like.
+- She has no chain shot. We can shoot her canvas away faster than she can ours.
+
+### What was there before, and what was measured
+
+Before this, the Black Fin held her range, came to 600 whenever she could spare a raider, and sent whoever kept the rail over alone. The voyage's opener of two defenders was tried on the fleet hulls as well, 20 fights to a pairing against a ship that gave no orders. It lost every one, and nobody was at her wheel for 39 to 74% of the fight: two people cannot steer, load, mend and raid, and soon one of them is down. So the voyage keeps its two and a fleet hull sails with the full company on its plan. A company of two will never raid.
+
+The full company was better but had no intent. It beat a ship that gave no orders only from a Frigate, against a Kestrel (13 of 20) or a Wayward (3 of 20). One to three raiders landed in fights of three to seven minutes, and nothing showed what she wanted.
+
+The plans were played again with parties, harpoons, oars and torn canvas in the game: 12 times in each of the 16 pairings of hulls and openings, with a scripted captain who tends fires, leaks and boarders, keeps the wheel manned and fires round shot.
+
+| Against her | Lost, of 192 | Which |
+| --- | ---: | --- |
+| Close in and shoot her guns | 18 | 16 were a Kestrel, which should not lie alongside a bigger company. Everyone else won nearly always |
+| Hold range, cut her lines and shoot her guns | 15 | 13 were a Kestrel against her Frigate |
+| Evade and shoot her guns | 4 | She got away 98 times |
+| Hold range, cut her lines and shoot only her canvas | 34 | 27 were a Kestrel, 7 a Wayward |
+
+Giving no orders at all lost or let her get away in most fights. Of the voyages in [Fleet cruise](FLEET-CRUISE.md), a captain who answers her plan wins about as many as before she had one. One who never touches the wheel or the sails now loses most of them.
+
+Three points in her guns were tried first. Then a Wayward lost to her Frigate whatever it did, unless it closed at once.
 
 ## Crew
 
@@ -146,7 +195,7 @@ A cut costs the 12 seconds, and so does losing a line that had caught. A hook st
 
 **Meeting them at the rail.** Each defender standing at the landing rail stops one boarder. That boarder stands and fights, and goes on to their target when nobody holds them. Told to stay at the rail instead, they hold it. Anyone beyond the number of defenders walks in. The way back over the rail is always open.
 
-**The Black Fin's parties.** She sends whoever keeps her rail, and one more if she has a fit hand to spare (two more from a galleon). With her rail keeper down, another spare hand leads. None of them is ever her helmsman or her last gunner, and with nobody else to send she does not raid. They make for the gun nearest our rail and the helm. Once our line holds, she calls up to the same number of spare hands to her rail before anyone lands. A hook still in the air moves nobody, and those mustering for her own raid stay with it until we land.
+**The Black Fin's parties.** When she means to [board](#the-black-fins-plan) she sends whoever keeps her rail, and one more if she has a fit hand to spare (two more from a galleon). With her rail keeper down, another spare hand leads. None of them is ever her helmsman or her last gunner, and with nobody else to send she does not raid. They make for the nearest gun with somebody at it, and for the helm. Once our line holds, she calls up to the same number of spare hands to her rail before anyone lands. A hook still in the air moves nobody, and those mustering for her own raid stay with it until we land.
 
 **Warnings.** One warning covers a whole party from the moment it musters: how many, the rail and where they are going. Once aboard, they are counted by where they stand or where they are walking to. Nobody is counted twice.
 
@@ -211,7 +260,7 @@ A ship without benches starts at the pumps, and one with neither at the hold. On
 
 ## Checkpoints
 
-`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds the boarding lines and parties, deck mounts, harpoons with their lines and shots, patched canvas, the ammunition, the fitted oars and how tired everyone is. Version 4 adds [whoever is held aboard](FLEET-CRUISE.md#people-held-aboard), with their story, how long they have worked and why they stopped. Version 5 adds [a revolt](#people-who-stand-up-to-the-captain) and what the crew brought to it. Older versions are refused. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused, and so is a harpoon line further off than an iron shot at 1300 can bite with both ships running flat out (about 1434). A battle in a [fleet cruise](FLEET-CRUISE.md) also carries its id and what each pirate has been through; one without them still loads.
+`snapshotBattle` and `restoreBattle` ([`src/battle-save.ts`](../src/battle-save.ts)) keep a paused fleet battle under its own key and version, away from both voyage saves. Version 2 added the gap and both helms. Version 3 adds the boarding lines and parties, deck mounts, harpoons with their lines and shots, patched canvas, the ammunition, the fitted oars and how tired everyone is. Version 4 adds [whoever is held aboard](FLEET-CRUISE.md#people-held-aboard), with their story, how long they have worked and why they stopped. Version 5 adds [a revolt](#people-who-stand-up-to-the-captain) and what the crew brought to it. Battles of versions 2 to 4 are brought up to date as they load; in one of version 2 the harpoons start unloaded and whoever had the hook gets the line. Version 1 is refused. The Black Fin's plan is optional in all of them: a battle saved without one loads as it is, and she makes a plan from where things stand. A restored battle plays on exactly as the original would. Anything that does not fit the hull is refused, and so is a harpoon line further off than an iron shot at 1300 can bite with both ships running flat out (about 1434). A battle in a [fleet cruise](FLEET-CRUISE.md) also carries its id and what each pirate has been through; one without them still loads.
 
 ## Not decided here
 

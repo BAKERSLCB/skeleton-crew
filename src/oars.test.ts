@@ -301,7 +301,7 @@ describe('the Black Fin', () => {
   const bare = (c: Combat, seconds: number) => { for (let i = 0; i < seconds * 10 && !c.result; i++) { for (const { space } of sailTargets(c, 'enemy')) c.enemy.rooms[space].health = 0; step(c, .1); } };
   it('sends spare hands to her oars to close or run once her canvas is gone', () => {
     const run = rival(); run.enemy.hull = run.enemy.maxHull * .29; bare(run, 20);
-    const chase = rival(); chase.helm!.gap = 1500; bare(chase, 20);
+    const chase = rival({ gap: 1500, opening: 'board' }); bare(chase, 20);
     expect(run.helm!.gap).toBeGreaterThan(START_GAP + 100); expect(chase.helm!.gap).toBeLessThan(1400);
     const { stations, rail, helm, sockets } = planOf(run.enemy), kept = [...stations.cannons, ...sockets, rail, helm];
     for (const c of [run, chase]) { expect(rowers(c, 'enemy')).toHaveLength(2); for (const p of rowers(c, 'enemy')) expect(kept).not.toContain(p.post); }
@@ -309,15 +309,16 @@ describe('the Black Fin', () => {
     expect(none.helm!.gap).toBe(START_GAP);
   });
   it('keeps them at their posts while she has canvas or no reason to move, and sends them back', () => {
-    const c = rival(); c.helm!.gap = 1500; run(c, 10); expect(rowers(c, 'enemy')).toEqual([]);
-    const idle = rival(); bare(idle, 20); expect(rowers(idle, 'enemy')).toEqual([]);
+    const c = rival({ gap: 1500, opening: 'board' }); run(c, 10); expect(rowers(c, 'enemy')).toEqual([]);
+    // Standing off at a distance that suits her.
+    const idle = rival({ gap: 1300, opening: 'guns' }); bare(idle, 20); expect(rowers(idle, 'enemy')).toEqual([]);
     bare(c, 15); const pair = rowers(c, 'enemy'); expect(pair).toHaveLength(2);
     for (const { space } of sailTargets(c, 'enemy')) c.enemy.rooms[space].health = 70;
     c.boarding.aiClock = 0; run(c, 15);
     expect(pair.map(p => p.room)).toEqual(pair.map(p => p.post));
   });
   it('puts fires first and never sends the hurt', () => {
-    const c = rival(); c.helm!.gap = 1500; bare(c, 15);
+    const c = rival({ gap: 1500, opening: 'board' }); bare(c, 15);
     const [first, second] = rowers(c, 'enemy'); first.health = UPKEEP.hurt - 1;
     const jobs = enemyJobs(c);
     expect(jobs.get(first)!.room).toBe(first.post); expect(jobs.get(second)!.room).toBe(banks(c, 'enemy')[0]);

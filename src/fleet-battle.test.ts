@@ -8,20 +8,22 @@ import { cuesSince } from './cues';
 import { operator, taskOf } from './duty';
 import { createFleetCombat, makeFleetShip, rivalHull } from './fleet-battle';
 import { aimGun, incomingShots, readGun } from './gunnery';
+import { steer } from './helm';
 import { Camera } from './horizon/camera';
 import { fleet } from './horizon/fleet';
 import { HULL_IDS, HULL_PLANS, planOf, spaceName, type HullId } from './plans';
+import type { Opening } from './rival';
 import { EXPANDED_SAVE_KEY, SAVE_KEY } from './save';
 
-const fight = (hull: HullId, enemy?: HullId, count?: number) => { const c = createFleetCombat(makeFleetShip(hull, count), { enemy }); c.paused = false; return c; };
+const fight = (hull: HullId, enemy?: HullId, count?: number, opening?: Opening) => { const c = createFleetCombat(makeFleetShip(hull, count), { enemy, opening }); c.paused = false; return c; };
 const run = (c: Combat, seconds: number) => { for (let i = 0; i < Math.round(seconds * 10); i++) step(c, .1); };
-const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = 0; return c; };
+const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = 0; steer(c, 'enemy', 'maintain'); return c; };
 const who = (c: Combat, id: string) => [...c.player.crew, ...c.enemy.crew].find(p => p.id === id)!;
 const state = (c: Combat) => JSON.stringify({ ...c, rng: c.rng.state!() });
 
 /** One repeatable encounter that fits every hull: man the wheel, walk the longest route, fire, then board from the rail. */
 function encounter(hull: HullId, between: () => void = () => {}, reached = new Set<string>()) {
-  const c = fight(hull), plan = planOf(c.player), far = plan.rows.at(-1)![0];
+  const c = fight(hull, undefined, undefined, 'board'), plan = planOf(c.player), far = plan.rows.at(-1)![0];
   for (let tick = 0; tick < 900 && !c.result; tick++) {
     if (tick === 5) moveCrewById(c, 'kit', 'player', plan.rail);
     if (tick === 200) moveCrewById(c, 'kit', 'player', far);
@@ -173,7 +175,7 @@ describe('review regressions', () => {
     expect(c.enemy.rooms[12].health).toBe(100);
   });
   it('a raider mends the rail, goes back to keeping it and the raids resume', () => {
-    const c = fight('brigantine');
+    const c = fight('brigantine', undefined, undefined, 'board');
     c.player.power.cannons = c.enemy.power.cannons = 0;
     c.enemy.rooms[planOf(c.enemy).rail].health = 30;
     let raided = false;
@@ -198,13 +200,13 @@ describe('review regressions', () => {
     expect(p.health).toBeLessThan(43);
   });
   it('warns where a boarder lands, then where they are heading', () => {
-    const c = fight('galleon');
+    const c = fight('galleon', undefined, undefined, 'board');
     c.enemy.power.cannons = c.player.power.cannons = 0;
     const said = new Set<string>(), rail = planOf(c.player).rail;
     for (let i = 0; i < 120; i++) { step(c, .1); for (const t of playerThreats(c)) if (t.kind !== 'aimed') said.add(threatText(t).replace(/[\d.]+s/g, 'Ns')); }
     const text = [...said].join('\n');
     expect(cuesSince(c, 0).filter(q => q.kind === 'hook').every(q => q.room === rail)).toBe(true);
-    expect(text).toContain('Enemy party of 2 is mustering to board at your Harpoon · first lands in about Ns, heading for Deck gun 3 and Helm.');
+    expect(text).toContain('Enemy party of 2 is mustering to board at your Harpoon · first lands in about Ns, heading for Deck gun 2 and Helm.');
     expect(text).toContain('Enemy hook on your Harpoon · 2 boarders, first lands in Ns, heading for');
     expect(text).toContain('⚠ 1 boarder crossing to your Harpoon, 1 more to follow · lands in Ns');
     expect(text).toMatch(/is aboard and reaches your Deck gun \d in Ns/);

@@ -99,9 +99,9 @@ export function stopCut(c: Combat, side: ShipId) {
   line.cut = null;
   say(c, side, 'Cutting the line stops. It has to be started again.', 'The enemy stops cutting our line.');
 }
-/** The Black Fin shoots when she wants to close and is too far off to board, and lets go when she runs (#80 will do more). */
-export function rivalHarpoon(c: Combat, flee: boolean) {
-  if (flee) { for (const h of harpoonLines(c, 'enemy')) releaseHarpoon(c, 'enemy', h.space); return; }
+/** The Black Fin shoots when she is closing and too far off to board. She lets go of her own line as soon as she would sooner be apart (`together`, from her plan). */
+export function rivalHarpoon(c: Combat, together: boolean) {
+  if (!together) { for (const h of harpoonLines(c, 'enemy')) releaseHarpoon(c, 'enemy', h.space); return; }
   if (c.helm!.orders.enemy !== 'close' || c.helm!.gap <= BOARD_RANGE || harpoonLines(c, 'enemy').length || c.enemy.harpoons?.some(h => h.shot)) return;
   const ready = c.enemy.harpoons?.find(h => harpoonStatus(c, 'enemy', h.space)!.action === 'fire');
   if (ready) fireHarpoon(c, 'enemy', ready.space);

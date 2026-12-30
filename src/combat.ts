@@ -16,6 +16,7 @@ import { downTools, isRebel, stepRevolt, stewardOf, type Mind, type Revolt } fro
 import { DODGE, dodgeUnderHelm, escape, helmsman, stepHelm, type HelmState } from './helm';
 import { HELM, isDeck, ROOM_NAMES } from './locations';
 import { observeBattle, type BattleLedger } from './crew-memory';
+import type { RivalState } from './rival';
 import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId, type Loadout, type OarFit } from './plans';
 import { sailCondition, sailLosses } from './sails';
 export { ROOM_NAMES } from './locations';
@@ -80,6 +81,8 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   shots?: Shot[];
   /** Fleet battles only: the water between the ships and both helms (#73). */
   helm?: HelmState;
+  /** Fleet battles only: the Black Fin's plan and how it is going (#80). */
+  rival?: RivalState;
   /** A linked cruise only (#71): which battle this is, so its result counts once, and what each pirate has been through in it. */
   battleId?: string; ledger?: BattleLedger;
   /** What the free crew brought with them, and people standing up to the captain together (#79). Absent while there is nothing to say. */

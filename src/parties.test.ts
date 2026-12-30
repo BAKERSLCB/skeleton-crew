@@ -3,7 +3,7 @@ import { restoreBattle, snapshotBattle } from './battle-save';
 import { allCrew, BOARDING, cancelBoard, moveCrewById, queueBoard, queueRetreat, type ShipId } from './boarding';
 import { createCombat, makeShip, postOf, seeded, step, type Combat, type Pirate } from './combat';
 import { cuesSince } from './cues';
-import { raidSize } from './enemy-crew';
+import { raidSize, type Opening } from './rival-crew';
 import { createFleetCombat, makeFleetShip } from './fleet-battle';
 import { applyOrder, previewOrder } from './fleet/orders';
 import { crewList } from './fleet/roster';
@@ -14,9 +14,9 @@ import { playerThreats, threatText } from './threats';
 
 const SIDES = ['player', 'enemy'] as const;
 const other = (side: ShipId): ShipId => side === 'player' ? 'enemy' : 'player';
-const fight = (hull: HullId = 'brigantine', enemy?: HullId, count?: number, enemyCrew?: number) => { const c = createFleetCombat(makeFleetShip(hull, count), { enemy, enemyCrew }); c.paused = false; return c; };
+const fight = (hull: HullId = 'brigantine', enemy?: HullId, count?: number, enemyCrew?: number, opening?: Opening) => { const c = createFleetCombat(makeFleetShip(hull, count), { enemy, enemyCrew, opening }); c.paused = false; return c; };
 /** Nobody shoots and the enemy keeps to the orders given here. */
-const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = c.player.power.cannons = 0; return c; };
+const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = c.player.power.cannons = 0; steer(c, 'enemy', 'maintain'); return c; };
 const who = (c: Combat, id: string) => allCrew(c).find(p => p.id === id)!;
 const state = (c: Combat) => JSON.stringify({ ...c, rng: c.rng.state!() });
 const put = (c: Combat, p: Pirate, ship: ShipId, room: number) => { Object.assign(p, { shipId: ship, room, destination: room, travel: 0 }); delete p.route; delete p.backtrack; };
@@ -143,7 +143,7 @@ describe.each(HULL_IDS.flatMap(hull => SIDES.map((side): [HullId, ShipId] => [hu
     }
   });
   it('plays on from a checkpoint at every stage exactly as it would have', () => {
-    const c = side === 'player' ? fight(hull) : fight('brigantine', hull, undefined, Math.max(5, planOf({ hullClass: hull }).vessel!.crew)), ids = party(c, side, 4);
+    const c = side === 'player' ? fight(hull) : fight('brigantine', hull, undefined, Math.max(5, planOf({ hullClass: hull }).vessel!.crew), 'board'), ids = party(c, side, 4);
     raise(c, side, ids, i => i);
     const seen = new Set<string>();
     for (let i = 0; i < 260 && !c.result; i++) {
@@ -391,15 +391,17 @@ describe('stations taken and retaken', () => {
 });
 
 describe('the Black Fin’s raid', () => {
+  /** She means to board (#80), so her party is told off as soon as she is in range. */
+  const raid = (hull: HullId, enemy: HullId, enemyCrew?: number) => fight(hull, enemy, undefined, enemyCrew, 'board');
   it.each(HULL_IDS)('sends all she can spare from the %s, and says so in time', hull => {
-    const c = fight('brigantine', hull), { helm, stations, rail } = planOf(c.enemy), size = hull === 'galleon' ? 3 : 2;
+    const c = raid('brigantine', hull), { helm, stations, rail } = planOf(c.enemy), size = hull === 'galleon' ? 3 : 2;
     c.player.power.cannons = c.enemy.power.cannons = 0;
     until(c, () => waiting(c, 'enemy').length > 0, 5);
     const from = c.elapsed, going = waiting(c, 'enemy').map(p => p.id);
     expect(going.length).toBe(size);
-    // One place each: the gun nearest the rail, then the wheel.
+    // One place each: the nearest gun with somebody at it, then the wheel. The deck gun stands idle.
     expect(new Set(waiting(c, 'enemy').map(p => p.transit!.destinationRoom)).size).toBe(2);
-    expect(playerThreats(c)[0]).toMatchObject({ kind: 'hook', mustering: true, count: size, room: planOf(c.player).rail, heading: 'Deck gun and Helm' });
+    expect(playerThreats(c)[0]).toMatchObject({ kind: 'hook', mustering: true, count: size, room: planOf(c.player).rail, heading: 'Cannons and Helm' });
     expect(threatText(playerThreats(c)[0])).toContain(`Enemy party of ${size} is mustering to board at your Harpoon`);
     expect(helmsman(c, 'enemy')).not.toBe(null);
     expect(c.enemy.crew.some(p => !p.transit && stations.cannons.includes(p.room))).toBe(true);
@@ -409,13 +411,13 @@ describe('the Black Fin’s raid', () => {
     expect(c.enemy.crew.find(p => p.post === helm)!.shipId).toBe('enemy');
   });
   it('goes alone when only the helm and one gun would be left', () => {
-    const c = fight('brigantine', 'frigate', undefined, 3);
+    const c = raid('brigantine', 'frigate', 3);
     c.player.power.cannons = c.enemy.power.cannons = 0;
     until(c, () => waiting(c, 'enemy').length > 0, 5);
     expect(waiting(c, 'enemy').length).toBe(1);
   });
   it.each(HULL_IDS)('never takes the last gunner of the %s when whoever keeps her rail is down', hull => {
-    const c = fight('brigantine', hull), { helm, stations, rail } = planOf(c.enemy);
+    const c = raid('brigantine', hull), { helm, stations, rail } = planOf(c.enemy);
     c.player.power.cannons = c.enemy.power.cannons = 0;
     c.enemy.crew.find(p => postOf(p) === rail)!.health = 0;
     until(c, () => waiting(c, 'enemy').length > 0, 5);
@@ -428,15 +430,15 @@ describe('the Black Fin’s raid', () => {
     }
   });
   it('is not sent at all with nobody to spare, and she keeps her distance', () => {
-    const c = fight('brigantine', 'frigate', undefined, 3);
+    const c = raid('brigantine', 'frigate', 3);
     c.player.power.cannons = c.enemy.power.cannons = 0;
     c.enemy.crew.find(p => postOf(p) === planOf(c.enemy).rail)!.health = 0;
     for (let i = 0; i < 100; i++) { step(c, .1); sound(c); expect(waiting(c, 'enemy')).toEqual([]); }
     c.helm!.gap = 900; run(c, 3);
-    expect(helmStatus(c, 'enemy')!.order).toBe('maintain');
+    expect(helmStatus(c, 'enemy')!.order).not.toBe('close');
   });
   it.each(HULL_IDS)('from the %s is not called off by a hook that is thrown and pulled back', hull => {
-    const c = fight('galleon', hull), rail = planOf(c.player).rail, ids = party(c, 'player', 4);
+    const c = raid('galleon', hull), rail = planOf(c.player).rail, ids = party(c, 'player', 4);
     c.player.power.cannons = c.enemy.power.cannons = 0;
     for (const id of ids) put(c, who(c, id), 'player', rail);
     until(c, () => waiting(c, 'enemy').length > 0, 5);
@@ -452,7 +454,7 @@ describe('the Black Fin’s raid', () => {
     until(c, () => going.every(id => c.enemy.crew.find(p => p.id === id)!.shipId === 'player'), 20);
   });
   it('goes on when our party is coming the other way, and only hands without boarding orders go to meet it', () => {
-    const c = fight('galleon', 'galleon'), ids = party(c, 'player', 4), rail = planOf(c.enemy).rail;
+    const c = raid('galleon', 'galleon'), ids = party(c, 'player', 4), rail = planOf(c.enemy).rail;
     c.player.power.cannons = c.enemy.power.cannons = 0;
     for (const id of ids) put(c, who(c, id), 'player', planOf(c.player).rail);
     until(c, () => waiting(c, 'enemy').length > 0, 5);
@@ -573,7 +575,7 @@ describe('party checkpoints', () => {
     ['the voyage’s hook', v => { hook(v).active = hook(v).queue.shift(); }], ['a line across open water', v => { v.helm.gap = 900; }],
     ['a line lost while it is there', v => { hook(v).lost = 'cut'; }], ['an unknown loss', v => { delete hook(v).line; hook(v).queue = []; for (const p of v.player.crew) p.transit = null; Object.assign(hook(v), { cooldown: 5, lost: 'eaten' }); }],
     ['an objective at home', v => { v.player.crew[6].objective = 3; }], ['the fallen on the rope', v => { v.player.crew[0].health = 0; }],
-    ['somebody already away for good', v => { v.helm.away = [{ id: 'nell' }]; }], ['the version before parties', v => { v.version = 2; }],
+    ['somebody already away for good', v => { v.helm.away = [{ id: 'nell' }]; }], ['a version too old', v => { v.version = 1; }],
   ])('refuses %s', (_, spoil) => {
     const v = saved();
     expect(restoreBattle(JSON.stringify(v)).status).toBe('ok');
@@ -594,7 +596,7 @@ describe('anything the captain might do', () => {
   it.each(HULL_IDS)('keeps everyone in one place aboard the %s', hull => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 5; seed++) {
-      const dice = seeded(seed * 97 + hull.length), pick = (n: number) => Math.floor(dice() * n), c = fight(hull, HULL_IDS[seed % 4], undefined);
+      const dice = seeded(seed * 97 + hull.length), pick = (n: number) => Math.floor(dice() * n), c = fight(hull, HULL_IDS[seed % 4], undefined, undefined, seed % 2 ? 'board' : 'guns');
       c.rng = seeded(seed); if (seed % 3 === 0) c.boarding.aiEnabled = false; if (seed % 2) c.player.power.cannons = 0;
       for (let i = 0; i < 700 && !c.result; i++) {
         for (let n = pick(4) ? 0 : 1 + pick(4); n > 0; n--) {

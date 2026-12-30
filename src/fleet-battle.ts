@@ -9,14 +9,17 @@ import { createLedger } from './crew-memory';
 import { beginCues } from './cues';
 import { mountGuns } from './gunnery';
 import { mountHarpoons } from './harpoon';
-import { createHelm } from './helm';
+import { createHelm, START_GAP } from './helm';
 import { fleet, opponent } from './horizon/fleet';
 import { fittedPlan, hasSystem, HULL_PLANS, isLoadout, isOarFit, planOf, type HullId, type Loadout, type OarFit } from './plans';
+import { openPlan, planPower, type Opening } from './rival';
 import { PLAYTEST_CAPACITY } from './roster';
 
 /** Equal hulls keep a comparison about layout. Class strength is a balance question for #81. */
 export const FLEET_HULL = 180;
 export const FLEET_SEED = 61;
+/** How far apart the page opens a fight (#80): out of hook range, so that whoever wants to board has to be seen coming. */
+export const OPENING_GAP = 1200;
 
 /** The sample crews from the landscape study, then spare hands for crowding tests. */
 const HANDS: [id: string, name: string, trait: Pirate['trait']][] = [
@@ -69,15 +72,9 @@ export function makeFleetShip(hull: HullId, count = HULL_PLANS[hull].vessel!.cre
 /** The approved pairing: a brigantine or frigate, whichever the captain is not sailing. */
 export const rivalHull = (hull: HullId): HullId => opponent(fleet.find(v => v.id === hull)!).id;
 
-/** Her ward gives a point to her sails (#74), so that she can close or run, and shooting the canvas away matters. */
-export function rivalPower(hull: HullId): Record<System, number> {
-  const power = fleetPower(hull);
-  if (power.sails < 2 && power.ward > 0) { power.sails++; power.ward--; }
-  return power;
-}
 export function makeBlackFin(hull: HullId, count = HULL_PLANS[hull].vessel!.crew, mounts?: Loadout, oars?: OarFit): Ship {
   const ship = makeFleetShip(hull, 1, mounts, oars);
-  ship.power = rivalPower(hull);
+  ship.power = planPower(ship, 'guns');
   ship.crew = watchPosts(hull, count, mounts, oars).map((post, i) => ({ ...pirate('enemy', `enemy-${i}`, RAIDERS[i] ?? `Hand ${i + 1}`, 'None', post), morale: BOARDING.defenderMorale, health: BOARDING.defenderHealth }));
   if (hasSystem(ship, 'ward')) ship.ward = 12;
   return ship;
@@ -92,7 +89,9 @@ export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; m
   /** The captain owns chain shot. */
   chain?: boolean;
   /** For a battle whose result somebody is waiting for (#71). It also keeps a ledger for crew memories. */
-  battleId?: string }
+  battleId?: string;
+  /** The Black Fin's opening plan (#80). Left out, she chooses for herself. */
+  opening?: Opening; gap?: number }
 /**
  * Fits out the captain's ship and finds everyone a post on her as she now is, whether the fitting is new or came with
  * her. Someone whose mount or bank has gone takes the first post nobody has. Someone without a post takes the one a
@@ -111,7 +110,7 @@ function refit(player: Ship, mounts = player.mounts, oars = player.oars) {
     p.post = (post ? posts : [posts[i], ...posts]).find(id => !player.crew.some(q => q.post === id)) ?? posts[i];
   });
 }
-export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS, mounts, enemyMounts, oars, enemyOars, chain, battleId }: FleetOptions = {}): Combat {
+export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS, mounts, enemyMounts, oars, enemyOars, chain, battleId, opening, gap = START_GAP }: FleetOptions = {}): Combat {
   if (!player.hullClass) throw new Error('Not a fleet hull');
   const enemy = makeBlackFin(hull, enemyCrew, enemyMounts, enemyOars);
   refit(player, mounts, oars);
@@ -121,8 +120,9 @@ export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player
   const c: Combat = {
     boarding: createBoarding(player.rooms.length, enemy.rooms.length), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy,
     paused: true, elapsed: 0, target: planOf(enemy).stations.cannons[0], ghost: false, result: null,
-    events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, shots: [], helm: createHelm(),
+    events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, shots: [], helm: { ...createHelm(), gap },
   };
+  openPlan(c, opening);
   if (battleId) { c.battleId = battleId; c.ledger = createLedger(c); }
   beginCues(c);
   return c;

@@ -80,6 +80,14 @@ export function sailTargets(c: Combat, side: ShipId): SailTarget[] {
       text: `${how}, ${masts} mast${masts > 1 ? 's' : ''}${taken ? side === 'player' ? ', held by boarders' : ', held by our crew' : ''}${mender ? `, ${mender} is mending it` : ''}` };
   });
 }
+/**
+ * The rigging bay that aiming at her sails means (#80): the one whose canvas still pulls the most. Asked again from
+ * there, it names the next. Null once there is nothing left to shoot away.
+ */
+export function sailTarget(c: Combat, now: number | null = null): number | null {
+  const left = sailTargets(c, 'enemy').filter(t => t.state !== 'lost').sort((a, b) => b.share * b.condition - a.share * a.condition || a.space - b.space).map(t => t.space);
+  return left.length ? left[(left.indexOf(now ?? -1) + 1) % left.length] : null;
+}
 export interface SailReport {
   /** 0 to 1, the number thrust and dodge are made from. Power and the wheel come on top. */
   condition: number;

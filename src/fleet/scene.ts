@@ -1,6 +1,7 @@
 import { live } from './alerts';
 import type { ShipId } from '../boarding';
 import type { Combat } from '../combat';
+import { helmsman, orderOf, thrustOf } from '../helm';
 import { ocean } from '../decks/tide';
 import { black, paper } from '../decks/palette';
 import { drawBehind, drawFront } from '../explore/bay-live';
@@ -132,6 +133,7 @@ export class Sea {
     }
     // The battle clock stops at the end, so whatever was in the air would hang there.
     if (v.c.result) return;
+    if (cam.whole) for (const side of sides) heading(c, cam, side, v);
     effects(c, cam, v);
     if (!cam.canOrder) this.pips(cam, v);
   }
@@ -205,6 +207,21 @@ export class Sea {
   }
 }
 
+/** Chevrons on the water at her bow: which way a ship is being sailed, and one to three for how hard. None while she holds range or drifts. */
+function heading(c: Brush, cam: Camera, side: Side, v: View) {
+  const id = SHIP[side], order = orderOf(v.c, id), thrust = thrustOf(v.c, id), { cols, decks } = v.vessels[side];
+  if ((order !== 'close' && order !== 'disengage') || !helmsman(v.c, id) || thrust <= 0 || v.c.helm!.gap * cam.scale < 56) return;
+  const at = cam.screen(side, { x: cols * W + 275, y: decks * H - 60 }), ahead = side ? -1 : 1, way = order === 'close' ? ahead : -ahead;
+  const count = thrust > 34 ? 3 : thrust > 18 ? 2 : 1, beat = v.quiet || v.c.paused ? 0 : v.now * 1.6 % 1;
+  c.save(); c.lineJoin = c.lineCap = 'round';
+  for (let i = 0; i < count; i++) {
+    const x = at.x + ahead * (8 + (way === ahead ? i : count - 1 - i) * 10), lit = v.quiet ? 1 : .55 + .45 * Math.max(0, Math.cos((beat - i / 3) * 2 * Math.PI));
+    c.beginPath(); c.moveTo(x - way * 4, at.y - 8); c.lineTo(x + way * 4, at.y); c.lineTo(x - way * 4, at.y + 8);
+    c.globalAlpha = 1; c.strokeStyle = black; c.lineWidth = 8; c.stroke();
+    c.globalAlpha = lit; c.strokeStyle = side ? '#ff9075' : '#79e4cf'; c.lineWidth = 4; c.stroke();
+  }
+  c.restore();
+}
 function trail(c: Brush, points: { x: number; y: number }[], color: string, time: number) {
   if (points.length < 2) return;
   c.save();
