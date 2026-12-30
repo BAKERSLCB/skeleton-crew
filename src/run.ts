@@ -1,10 +1,10 @@
 import { clamp, makeShip, type Combat } from './combat';
 import { makeExpandedShip } from './roster';
-import { generateChart, nodeAt, START } from './chart';
+import { generateChart, nodeAt, reachableFrom, START } from './chart';
 import type { FeatureAdapters, RunState } from './contracts';
 import { createCrewMemory, createMutinyState, ensureRecords, recordBattle, recordEncounter, recordFogContact, recordLowMorale, type BattleLedger } from './crew-memory';
 import { encounterAnswers, hullAfter, moraleAfter } from './encounters';
-export const FOG = { initialFront: -2, damage: 30, fatalContacts: 2 } as const;
+export const FOG = { initialFront: -2, damage: 30, fatalContacts: 2, /** Depths between ship and fog after a first contact. */ escape: 1 } as const;
 export const REWARDS = { battle: 35, boss: 65, morale: 8 } as const;
 export { encounters } from './encounters';
 function baseRun(seed: number, player = makeShip()): RunState {
@@ -26,17 +26,32 @@ export function visitSeed(seed: number, visitId: string): number {
 export function endRun(run: RunState, outcome: 'win' | 'lose', reason: string) {
   run.terminalOutcome = outcome; run.terminalReason = reason; run.screen = 'end'; run.pendingTransition = false;
 }
-export type JumpPreview = { ok: false; reason: string } | { ok: true; nodeId: string; jumpCost: 1 | 2; nextFront: number; damage: number; contacts: number; fatal: boolean };
+export type JumpPreview = { ok: false; reason: string } | { ok: true; nodeId: string; jumpCost: 1 | 2; nextFront: number; separation: number; damage: number; contacts: number; fatal: boolean };
 export function previewJump(run: RunState, nodeId: string): JumpPreview {
   if (run.mutiny?.pending && !run.terminalOutcome) return { ok: false, reason: 'Answer the crew first: a mutiny is brewing.' };
   if (run.screen !== 'map' || run.terminalOutcome || run.activeVisit || run.pendingTransition || !run.clearedNodeIds.includes(run.currentNode)) return { ok: false, reason: 'Resolve the current visit first.' };
   const edge = run.chart.edges.find(e => e.from === run.currentNode && e.to === nodeId);
   const node = nodeAt(run.chart, nodeId);
   if (!edge || !node || run.clearedNodeIds.includes(nodeId)) return { ok: false, reason: 'No passage from the current position.' };
-  const nextFront = run.fogFront + edge.jumpCost;
-  const damage = node.depth <= nextFront ? FOG.damage : 0;
+  const reached = run.fogFront + edge.jumpCost;
+  const damage = node.depth <= reached ? FOG.damage : 0;
   const contacts = run.fogContacts + (damage ? 1 : 0);
-  return { ok: true, nodeId, jumpCost: edge.jumpCost, nextFront, damage, contacts, fatal: contacts >= FOG.fatalContacts || run.player.hull - damage <= 0 };
+  const fatal = contacts >= FOG.fatalContacts || run.player.hull - damage <= 0;
+  // A ship that survives its first contact slips clear, so a normal passage is always open to it (#20).
+  const nextFront = damage && !fatal ? node.depth - FOG.escape : reached;
+  return { ok: true, nodeId, jumpCost: edge.jumpCost, nextFront, separation: node.depth - nextFront, damage, contacts, fatal };
+}
+export type Outlook = 'here' | 'cleared' | 'safe' | 'danger' | 'fatal' | 'covered' | 'ahead' | 'unreachable';
+/** What each place on the chart means from here. The next stops take their word from `previewJump`, so chart and Sail agree. */
+export function chartOutlook(run: RunState): Map<string, Outlook> {
+  const ahead = reachableFrom(run.chart, run.currentNode);
+  return new Map(run.chart.nodes.map(n => {
+    if (n.id === run.currentNode) return [n.id, 'here'];
+    if (run.clearedNodeIds.includes(n.id)) return [n.id, 'cleared'];
+    const p = previewJump(run, n.id);
+    if (p.ok) return [n.id, p.fatal ? 'fatal' : p.damage ? 'danger' : 'safe'];
+    return [n.id, n.depth <= run.fogFront ? 'covered' : ahead.has(n.id) ? 'ahead' : 'unreachable'];
+  }));
 }
 export function commitJump(run: RunState, nodeId: string) {
   const preview = previewJump(run, nodeId);
@@ -46,7 +61,7 @@ export function commitJump(run: RunState, nodeId: string) {
   run.activeVisit = { id: visitId, nodeId, ...(kind === 'battle' || kind === 'boss' ? { battleSeed: visitSeed(run.seed, visitId) } : {}) };
   run.currentNode = nodeId; run.fogFront = preview.nextFront; run.fogContacts = preview.contacts;
   run.player.hull = Math.max(0, run.player.hull - preview.damage);
-  run.journal.push(`Sailed to ${nodeAt(run.chart, nodeId)!.name}. Fog +${preview.jumpCost}, front ${preview.nextFront}.${preview.damage ? ' Ghost armada contact: −30 hull.' : ''}`);
+  run.journal.push(`Sailed to ${nodeAt(run.chart, nodeId)!.name}. Fog +${preview.jumpCost}${preview.damage && !preview.fatal ? '' : `, front ${preview.nextFront}`}.${preview.damage ? ` Ghost armada contact: −${preview.damage} hull.${preview.fatal ? '' : ` Slipped clear: front ${preview.nextFront}.`}` : ''}`);
   if (preview.damage && !preview.fatal) recordFogContact(run);
   if (preview.fatal) endRun(run, 'lose', preview.contacts >= FOG.fatalContacts ? 'Overtaken by the ghost armada' : 'The ghost armada sank the Wayward');
   else { const kind = nodeAt(run.chart, nodeId)!.kind; run.screen = kind === 'boss' || kind === 'battle' ? 'battle' : kind === 'port' ? 'port' : 'encounter'; }

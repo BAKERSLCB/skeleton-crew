@@ -72,11 +72,11 @@ Use a seeded, validated directed graph laid out left to right in three lanes:
 
 Fog moves only on committed jumps, including the boss approach. It never advances with real time, shopping, reading, pause, battle duration, tab hiding or animation.
 
-State: `fogFront = -2`, `fogContacts = 0`; start depth = 0. For destination depth d and edge cost k, preview `nextFront = fogFront + k`. All depths at or behind nextFront are covered. Commit advances the front by k exactly once. If d <= nextFront, apply direct 30 hull damage (bypassing ward/sails) and increment fogContacts. The second contact ends the run as “Overtaken by the ghost armada,” regardless of remaining hull. Hull reaching zero on the first contact also loses.
+State: `fogFront = -2`, `fogContacts = 0`; start depth = 0. For destination depth d and edge cost k, preview `nextFront = fogFront + k`. All depths at or behind nextFront are covered. Commit advances the front by k exactly once. If d <= nextFront, apply direct 30 hull damage (bypassing ward/sails) and increment fogContacts. If the ship survives its first contact, it slips clear: the front settles one depth behind the destination (d − 1). The second contact ends the run as “Overtaken by the ghost armada,” regardless of remaining hull. Hull reaching zero on the first contact also loses. (The escape was added in Round 3, #20; before it, every jump after a first contact was fatal.)
 
-Example: from start, two cost-2 passages yield arrivals (depth 1, front 0, safe), then (depth 2, front 2, first contact, −30 hull). A following cost-1 passage to depth 3/front 3 causes the second contact and defeat. Six normal passages remain safe. Thus choices affect pressure without a wall-clock deadline; once caught, the warning must explain that the next jump is fatal under this round's rules. No fog-reset purchase or escape mechanic is included.
+Example: from start, two cost-2 passages yield arrivals (depth 1, front 0, safe), then (depth 2, first contact, −30 hull, front settles at 1). A following cost-1 passage to depth 3/front 2 keeps the gap of one and is safe; a cost-2 passage instead (front 3) causes the second contact and defeat. Six normal passages remain safe. Thus choices affect pressure without a wall-clock deadline; once caught, the warning must explain that the next contact is fatal. No fog-reset purchase is included.
 
-Display the front on the whole chart, safe/covered nodes with patterns and labels, current separation, and a permanent “Fog advances on sailing” hint. Preview must show edge cost, projected front, damage and fatal outcome before confirmation. Covered reachable nodes remain selectable with an explicit dangerous Sail confirmation, rather than soft-locking the run.
+Display the front on the whole chart, current separation, and a label on every node: safe, dangerous or fatal for the next stops (from the same preview Sail commits), farther on, no route, cleared or covered, and a permanent “Fog advances on sailing” hint. Preview must show edge cost, projected front and separation, damage and fatal outcome before confirmation. Covered reachable nodes remain selectable with an explicit dangerous Sail confirmation, rather than soft-locking the run.
 
 Jump transaction order:
 
@@ -220,8 +220,8 @@ Run the complete checklist on a physical iPhone Safari, plus viewport checks at 
 
 - [ ] Start two seeded runs and select different branches; only connected nodes enable Sail, and the final convergence is clear.
 - [ ] Inspect/scroll/select nodes repeatedly: no travel or fog advance until Sail. Double-tap Sail: one arrival, one charge to fog.
-- [ ] Take a normal passage, then a treacherous one; displayed projected front equals the actual front and safe/covered pattern.
-- [ ] With a controlled seed/fixture, trigger first contact: −30 hull once. Trigger zero-hull and second-contact losses separately; no destination content/reward opens, including at boss.
+- [ ] Take a normal passage, then a treacherous one; displayed projected front equals the actual front.
+- [ ] With a controlled seed/fixture, trigger first contact: −30 hull once, then separation 1 and a safe normal passage. Trigger zero-hull and second-contact losses separately; no destination content/reward opens, including at boss.
 - [ ] Take an all-normal route to completion, access Lantern Cay from each depth-2 lane in fixtures, and complete a route that skips it.
 
 **Boarding**
