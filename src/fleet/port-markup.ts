@@ -49,7 +49,7 @@ function captiveRow(p: CaptiveView): string {
 }
 function captivesMarkup({ dealer, survivors }: HarbourView['captives']): string {
   const waiting = survivors.filter(p => !p.settled);
-  return (survivors.length ? `<h2>Off the Black Fin</h2>${waiting.length > 1 ? `<button class="offer" id="port-ashore"><i>${icons.ashore}</i><span><strong>Put all ${waiting.length} ashore</strong><small>They go free, as do any left when we sail</small></span><span class="free">Free</span></button>` : ''}${survivors.map(captiveRow).join('')}` : '') +
+  return (survivors.length ? `<h2>Off the Black Fin</h2>${waiting.length > 1 ? `<button class="offer" id="port-ashore"><i>${icons.ashore}</i><span><strong>Put all ${waiting.length} ashore</strong><small>Or they go when we sail</small></span><span class="free">Free</span></button>` : ''}${survivors.map(captiveRow).join('')}` : '') +
     (dealer.length ? `<h2>A dealer who holds people</h2>${dealer.map(captiveRow).join('')}` : '');
 }
 /** One person and every choice, each with what comes of it. Letting them go comes first. */

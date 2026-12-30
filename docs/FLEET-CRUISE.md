@@ -78,9 +78,9 @@ People can be held against their will ([#78](https://github.com/ch-leon/skeleton
 
 **Going free**
 
-- In harbour: *Set free* on the crew list. They say what they want there and then.
+- In harbour: *Set free* on the crew list. They say what they want there and then. Somebody who has not been to sea with us always goes: holding them for a minute is no way to get a yes for nothing.
 - At sea: the same button in place of *Board*. They stop work, go below, and decide at the next harbour.
-- They may stay. The chance starts at one in two and falls with everything on their list, to none. It is never certain, pays nothing, and they say why in their own words. When the cruise ends, everyone still held goes free.
+- Whoever was at sea with us may stay. The chance starts at one in two and falls with everything on their list, to none. It is never certain, pays nothing, and they say why in their own words. When the cruise ends, everyone still held goes free.
 - Their story stays with them, or with their name in `ashore` or `lost`.
 
 **The crew.** Everybody aboard minds. A mender, a ward hand, anybody who was held themselves and anybody who sailed with the person minds most. Each leg with somebody held costs a free hand 3 morale for each of them, or 6, and leaves a memory. Paying a dealer to let somebody go, or freeing somebody we held, is remembered once a harbour. Putting survivors ashore is only what is done, and earns nothing.
@@ -112,7 +112,8 @@ People who are held and kept at work can stand up together in a battle, and so c
 | How it ended | People held | What is remembered |
 | --- | --- | --- |
 | `peaceful` | Free, or still held after a promise of rest | They were heard |
-| `contested` | Still held, with one more thing against us | They were turned back |
+| `contested` | Still held, with one more thing against us | They were turned back, but not somebody who had been set free by then |
+| `faded`: too few of them were left, and it was not us who put them down | Still held, except for whoever was set free | They stood together, if they had stopped work |
 | `boat` | Gone, with any crew who went along | The rest saw people take the boat to get away |
 | `wheel` | Free | The rest saw the wheel change hands |
 | `ashore`: the guns stopped while they were taking the ship | Whoever was in it is free | They stood together |

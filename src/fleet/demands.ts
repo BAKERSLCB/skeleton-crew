@@ -7,9 +7,8 @@ import { conscious, engaged } from '../boarding';
 import { isBound, isHeld, naming, warningOf, type Why } from '../captives';
 import type { Combat, Pirate } from '../combat';
 import { helmsman } from '../helm';
-import { awayNow } from '../parties';
 import { planDistance, planOf } from '../plans';
-import { complaint, concede, defiance, loyalTo, membersOf, nextPlace, place, refusal, REVOLT, standoff, stewardOf, wants, type Answer, type Outcome } from '../revolt';
+import { complaint, concede, defiance, isFreed, loyalTo, membersOf, nextPlace, oursAway, partOf, place, refusal, REVOLT, standoff, stewardOf, wants, type Answer, type Outcome } from '../revolt';
 import { safe } from './crew-list';
 import { applyOrder } from './orders';
 import { labelOf } from './roster';
@@ -83,7 +82,7 @@ export function warning(c: Combat): Warning | null {
     return { title, detail, room: p.room, seconds: null, spoken: `${title}. ${detail}`, who: p.id };
   }
   const line = (title: string, detail: string, room: number | null = null, seconds: number | null = null): Warning => ({ title, detail, room, seconds, spoken: `${title}. ${detail}` });
-  if (steward) return line(`${labelOf(c, steward)} has the wheel`, awayNow(c).some(p => p.faction === 'player') ? 'Waiting for our people over there' : 'Leaving this fight', planOf(c.player).helm);
+  if (steward) return line(`${labelOf(c, steward)} has the wheel`, !oursAway(c) ? 'Leaving this fight' : c.helm!.orders.player === 'close' ? 'Going back for our people' : 'Waiting for our people over there', planOf(c.player).helm);
   if (r.stage === 'over') return null;
   const them = membersOf(c), who = them.length > 2 ? `${labelOf(c, them[0])} and ${them.length - 1} others` : labels(c, them), many = them.length > 1, next = nextPlace(c), soon = next === null ? '' : `Next: ${place(c, next)}`;
   if (r.stage === 'warned') return line(`${who} ${many ? 'want' : 'wants'} ${wants(r.demand)}`, `${many ? 'They stop' : 'Stops'} work next`, null, r.clock);
@@ -120,13 +119,17 @@ const SETTLED: Record<Answer, (who: string) => string> = {
 export function aftermath(c: Combat): string | null {
   const r = c.revolt, end = endingOf(c);
   if (!r || !end) return null;
-  const known = (id: string) => c.player.crew.find(p => p.id === id)?.name ?? r.gone.find(g => g.id === id)?.name ?? 'Somebody', who = naming([...r.members, ...r.spent].map(known)), why = `${who} wanted ${wants(r.demand)}`;
+  const known = (id: string) => c.player.crew.find(p => p.id === id)?.name ?? r.gone.find(g => g.id === id)?.name ?? 'Somebody', names = (ids: string[]) => naming(ids.map(known));
+  const people = [...r.members, ...r.spent], freed = partOf(c).filter(isFreed).map(p => p.id), others = people.filter(id => !freed.includes(id));
+  // Whoever was set free had their answer, and is not among those who still waited for one.
+  const why = `${names(end === 'ashore' || end === 'open' ? others : people)} wanted ${wants(r.demand)}`, also = freed.length ? ` You set ${names(freed)} free.` : '';
   switch (end) {
-    case 'peaceful': return SETTLED[r.answer!](who);
-    case 'contested': return `${why}. We stood in their way until they gave it up.`;
-    case 'boat': return `${why}. ${r.gone.length === r.members.length + r.spent.length ? 'They' : naming(r.gone.map(g => g.name))} took the boat and rowed away.`;
-    case 'wheel': return r.answer ? SETTLED.wheel(who) : `${why} and took the wheel from us. Nobody is held aboard now.`;
-    case 'ashore': return `${why} and held part of the ship when the guns stopped. Nobody will stop them going ashore.`;
-    case 'open': return `${why}. The guns stopped before they had an answer.`;
+    case 'peaceful': return r.answer === 'freed' && c.player.crew.some(isHeld) ? `You listened to ${names(people)}, and ${names(freed)} went free.` : SETTLED[r.answer!](names(people));
+    case 'contested': return `${why}. We stood in their way until they gave it up.${also}`;
+    case 'faded': return freed.length ? `${why}. You set ${names(freed)} free, and it went no further.` : `${why}. They were hurt before they had an answer.`;
+    case 'boat': return `${why}. ${r.gone.length === people.length ? 'They' : naming(r.gone.map(g => g.name))} took the boat and rowed away.${also}`;
+    case 'wheel': return r.answer ? SETTLED.wheel(names(people)) : `${why} and took the wheel from us. Nobody is held aboard now.`;
+    case 'ashore': return `${why} and held part of the ship when the guns stopped. Nobody will stop them going ashore.${also}`;
+    case 'open': return `${why}. The guns stopped before they had an answer.${also}`;
   }
 }

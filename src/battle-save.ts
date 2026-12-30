@@ -20,7 +20,7 @@ import { STEP_SECONDS } from './movement';
 import { OARS } from './oars';
 import { lineInUse, PARTY, riders, thrower, turnsBack, type Line } from './parties';
 import { fittedPlan, hasSystem, isHullId, isLoadout, isOarFit, planDistance, planOf, type HullPlan, type Loadout, type OarFit } from './plans';
-import { readMinds, readRevolt } from './revolt';
+import { agrees, readMinds, readRevolt } from './revolt';
 import { PLAYTEST_CAPACITY } from './roster';
 
 export const BATTLE_KEY = 'skeleton-crew.fleet-battle';
@@ -254,6 +254,7 @@ export function restoreBattle(raw: string | null): BattleLoad {
     // They are bound for the wheel or the armoury only when they mean to take the ship, or fell on the way past.
     const inIt = [...combat.revolt?.members ?? [], ...combat.revolt?.spent ?? []];
     need(player.crew.every(p => !isBound(p) || !BARRED[planOf(player).spaces[p.destination].kind] || inIt.includes(p.id) || p.health <= 0), 'bad captive');
+    need(agrees(combat), 'bad revolt');
     // A battle in a cruise says which one it is, and carries its ledger with it (#71).
     need((v.battleId === undefined) === (v.ledger === undefined), 'bad battle id');
     if (v.battleId !== undefined) {

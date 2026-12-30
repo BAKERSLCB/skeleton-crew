@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { snapshotBattle } from '../battle-save';
-import { captiveEvents, freeAtSea, grievance, grievancesOf, isHeld, unrest } from '../captives';
+import { captiveEvents, freeAtSea, grievance, grievancesOf, isHeld, unrest, type Deed } from '../captives';
 import { seeded, type Combat } from '../combat';
 import { loyaltyOf, recordOf, tiesOf } from '../crew-memory';
 import { HULL_IDS, HULL_PLANS, type HullId } from '../plans';
@@ -203,9 +203,23 @@ describe('to sea with somebody held (#78)', () => {
     expect(stayed).toBeGreaterThan(0);
   });
   it('makes staying less likely with everything that was done to them, and never certain', () => {
-    expect(stayChance([{ kind: 'bought', leg: 2 }])).toBeLessThan(.5);
-    expect(stayChance([{ kind: 'bought', leg: 2 }, { kind: 'sailed', leg: 2 }])).toBeLessThan(stayChance([{ kind: 'bought', leg: 2 }]));
+    const sailed: Deed[] = [{ kind: 'bought', leg: 2 }, { kind: 'sailed', leg: 2 }]; expect(stayChance(sailed)).toBeGreaterThan(0); expect(stayChance(sailed)).toBeLessThan(.5);
+    expect(stayChance([...sailed, { kind: 'worked', leg: 2 }])).toBeLessThan(stayChance(sailed));
     expect(stayChance([{ kind: 'taken', leg: 2 }, { kind: 'sailed', leg: 2 }, { kind: 'worked', leg: 2 }, { kind: 'hurt', leg: 2 }, { kind: 'refused', leg: 2, why: 'hurt' }])).toBe(0);
+  });
+  it('is no way to hire anybody: held and set free before we sail, they go ashore, off her or from a dealer', () => {
+    let no = 0;
+    for (let seed = 1; seed < 40; seed++) {
+      const cruise = at(2, seed); settle(cruise, win(cruise));
+      const people = [...survivorsAt(cruise).slice(0, 3).map(s => [s.offer, s.id]), ...dealerAt(seed, cruise.leg).map(d => [d.id, d.person.id])];
+      for (const [offer, id] of people) {
+        if (!hold(cruise, offer).ok) continue;
+        no += Number(!wouldJoin(cruise, id)); const said = setFree(cruise, id); expect(said.ok && said.said).toMatch(/I am going|be thanked/);
+        expect(cruise.player.crew.some(p => p.id === id)).toBe(false); expect(cruise.ashore.at(-1)!.story.map(d => d.kind)).toEqual([expect.stringMatching(/taken|bought/), 'freed', 'left']);
+      }
+      expect(text(reload(cruise))).toBe(text(cruise));
+    }
+    expect(no).toBeGreaterThan(20);
   });
   it('keeps the story of somebody who dies here, and whoever else is held grieves', () => {
     const { cruise, ids: [a, b] } = holding(2);
@@ -259,6 +273,19 @@ describe('the saved voyage with people held (#78)', () => {
     ];
     expect(survivorsAt(cruise).length).toBeGreaterThan(0); expect(restoreCruise(good).status).toBe('ok');
     for (const [why, spoil] of bad) { const v = JSON.parse(good); spoil(v); expect(restoreCruise(JSON.stringify(v)).status, why).toBe('invalid'); }
+  });
+  it('refuses an answer the seed rules out, from somebody who was asked or somebody who was set free', () => {
+    const tried = { ask: 0, stay: 0, go: 0 };
+    for (let seed = 1; seed < 30; seed++) {
+      const cruise = at(2, seed); settle(cruise, win(cruise)); const [s, q] = survivorsAt(cruise); hold(cruise, s.offer); if (q) hold(cruise, q.offer);
+      const them = (v: any) => v.ship.crew.find((p: any) => p.id === s.id), changed = (from: string, change: (v: any) => void) => { const v = JSON.parse(from); change(v); return restoreCruise(JSON.stringify(v)).status; };
+      if (!wouldJoin(cruise, s.id)) { tried.ask++; expect(changed(text(cruise), v => { v.settled[s.offer] = 'joined'; delete them(v).story; v.gold -= FEE.hand; })).toBe('invalid'); }
+      expect(changed(text(cruise), v => { them(v).story.push({ kind: 'freed', leg: v.leg }, { kind: 'joined', leg: v.leg }); })).toBe('invalid');
+      settle(cruise, win(cruise)); setFree(cruise, s.id); const good = text(cruise); expect(restoreCruise(good).status).toBe('ok');
+      if (cruise.player.crew.some(p => p.id === s.id)) { tried.stay++; expect(changed(good, v => { const p = them(v), end = { kind: 'left', leg: v.leg }; v.ship.crew = v.ship.crew.filter((x: any) => x !== p); v.memory = v.memory.filter((r: any) => r.id !== s.id); v.ashore.push({ id: s.id, name: p.name, story: [...p.story.slice(0, -1), end] }); })).toBe('invalid'); }
+      else { tried.go++; expect(changed(good, v => { const p = v.ashore.pop(), { trait } = s.person; v.ship.crew.push({ id: s.id, name: p.name, trait, health: 50, morale: 50, post: 2, story: [...p.story.slice(0, -1), { kind: 'joined', leg: v.leg }] }); v.memory.push({ id: s.id, loyalty: 50, mark: 24, memories: [] }); })).toBe('invalid'); }
+    }
+    expect(Math.min(tried.ask, tried.stay, tried.go)).toBeGreaterThan(0);
   });
   it('still reads a voyage from before anybody could be held', () => {
     const cruise = at(3), v = JSON.parse(text(cruise)); v.version = 1; delete v.survivors; delete v.ashore;

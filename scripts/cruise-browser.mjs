@@ -203,6 +203,12 @@ const slips = {
       assert.equal(await t.page.locator(row + ' small').evaluate(n => n.scrollWidth > n.clientWidth + 1), false, 'The text is cut');
     }
   },
+  'That survivors go free when we sail can be read': async t => {
+    for (const [w, h] of [[568, 320], [667, 320]]) {
+      await t.later({}); await t.put(CRUISE, { ...await t.saved(CRUISE), survivors: [0, 1].map(i => ({ id: `fin-4-${i}`, health: 70, water: false })) }); await t.reload(); await t.size(w, h);
+      const told = t.page.locator('#port-ashore small'); await told.scrollIntoViewIfNeeded(); assert.match(await told.textContent(), /when we sail/); assert.equal(await told.evaluate(n => n.scrollWidth > n.clientWidth + 1), false, `The text is cut at ${w}`);
+    }
+  },
   // Two people held aboard have both stopped. They say what they want over the enemy ship too, one answer ends it, and it is told once (#79).
   'People who stand up to the captain are heard and answered once': async t => {
     const rise = async (w, h) => {
@@ -221,9 +227,12 @@ const slips = {
     // What was said is kept, and the end of the fight and the log tell it once.
     await t.reload(); assert(!await t.page.isVisible('#uneasy')); await t.decide(LEG, true); assert.match(await t.text('#ashore'), /You listened to/); if (process.env.CAPTURES) await t.page.screenshot({ path: `${process.env.CAPTURES}/demands-end.png` });
     const after = await t.saved(CRUISE); assert.equal(after.revolts.length, 1); assert.equal(after.log.filter(l => /You listened to/.test(l.text)).length, 1); await t.reload(); assert.deepEqual(await t.saved(CRUISE), after);
-    // Unanswered, they stop and then take the pumps by walking there. The wheel is given only on a second tap.
+    // Unanswered, they stop and then take the pumps by walking there. The wheel is given only on a second tap, and neither half of a double tap nor a key held down is one.
     await rise(667, 320); await t.leave(); const s = await t.saved(LEG); s.revolt.clock = .2; await t.put(LEG, s); await t.reload(); await t.run(700); await t.tap('#pause'); assert.match(await t.text('#uneasy'), /have stopped work.*Next: the/);
-    await t.tap('#uneasy'); await t.check(); await t.page.locator('[data-answer="wheel"]').scrollIntoViewIfNeeded(); await t.page.waitForTimeout(450); await t.tap('[data-answer="wheel"]'); assert(await t.page.isVisible('dialog')); await t.tap('[data-answer="wheel"]'); assert.match(await t.text('#uneasy'), /has the wheel/);
+    await t.tap('#uneasy'); await t.check(); const wheel = '[data-answer="wheel"]', asked = async how => { await t.settled(); assert(await t.page.isVisible('dialog'), `${how} gave the wheel away`); assert.equal(await t.text(wheel), 'Tap again to give it'); };
+    await t.page.waitForTimeout(650); await t.twice(wheel); await asked('A double tap'); await t.tap('#done'); await t.page.waitForTimeout(650); await t.tap('#uneasy');
+    await t.page.focus(wheel); for (let i = 0; i < 4; i++) await t.page.keyboard.down('Enter'); await t.page.keyboard.up('Enter'); await asked('A key held down');
+    await t.tap(wheel); assert.match(await t.text('#uneasy'), /has the wheel/);
     await t.tap('#wheel'); const order = t.page.locator('[data-helm="close"]'); if (await order.isEnabled()) { await order.tap(); await t.settled(); assert.match(await t.text('#notice'), /takes no orders/); }
   },
 };

@@ -67,6 +67,8 @@ export function stateOf(story: readonly Deed[]): CaptiveState | 'left' | null {
   let state: CaptiveState | 'left' | null = null;
   for (const [i, d] of story.entries()) {
     if (i && (d.leg < story[i - 1].leg || story.slice(0, i).some(e => e.kind === d.kind && e.leg === d.leg))) return null;
+    // They sign on in a harbour, never on a leg they were taken to sea.
+    if (d.kind === 'joined' && story.some(e => e.kind === 'sailed' && e.leg === d.leg)) return null;
     if (!(i === 0 ? START : state === 'held' ? WHILE_HELD : state === 'freed' ? ['joined', 'left'] : []).includes(d.kind)) return null;
     if (d.kind === 'freed' || d.kind === 'joined' || d.kind === 'left') state = d.kind; else state = d.kind === 'fled' ? 'left' : 'held';
   }

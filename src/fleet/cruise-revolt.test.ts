@@ -6,7 +6,7 @@ import { recordOf, tiesOf } from '../crew-memory';
 import { setHelm } from '../helm';
 import { rowing } from '../oars';
 import { planOf } from '../plans';
-import { REVOLT, stewardOf } from '../revolt';
+import { comeToBlows, REVOLT, stewardOf } from '../revolt';
 import { buyFitting, createCruise, setSail, type Cruise } from './cruise';
 import { advance, resumeBattle, settle, toBattle } from './cruise-battle';
 import { hold, setFree, survivorsAt } from './cruise-captives';
@@ -14,7 +14,7 @@ import { placeFitting, socketsOf } from './cruise-fittings';
 import { mindsOf } from './cruise-revolt';
 import { restoreCruise, snapshotCruise } from './cruise-save';
 import { harbourView } from './cruise-view';
-import { aftermath, choices, choose, demandsMarkup, endingOf, standingMarkup, warning } from './demands';
+import { aftermath, atStake, choices, choose, demandsMarkup, endingOf, standingMarkup, warning } from './demands';
 import { tag } from './crew-list';
 import { applyOrder, previewOrder } from './orders';
 import { crewRow } from './roster';
@@ -124,6 +124,15 @@ describe('while our people are over there (#79)', () => {
     const health = c.player.crew.map(p => p.health); until(c, stage(c, 'over'));
     expect(c.revolt).toMatchObject({ outcome: 'contested', blows: [] }); expect(c.player.crew.every((p, i) => p.health >= health[i])).toBe(true); expect(BOTH.every(id => isHeld(who(c, id)))).toBe(true);
   });
+  it('goes back for them from any distance once the wheel is given, and says so', () => {
+    for (const gap of [700, 1150, 1700]) {
+      const { cruise, c } = away(); until(c, stage(c, 'stopped')); near = 0; c.helm!.gap = gap;
+      expect(choose(c, 'wheel').ok).toBe(true); home(c);
+      let back = false; for (let i = 0; i < 6000 && !c.result; i++) { advance(c); back ||= warning(c)?.detail === 'Going back for our people'; if (!c.result && i % 20 === 0) expect(restoreBattle(snapshotBattle(c)).status).toBe('ok'); }
+      expect(c.result, `from ${gap}`).toBe('escaped'); expect(back).toBe(true); expect(c.helm!.leftBehind.filter(p => p.faction === 'player')).toEqual([]);
+      settle(cruise, c); expect(cruise.player.crew.map(p => p.id)).toEqual(expect.arrayContaining(['nell', 'vesper'])); near = 500;
+    }
+  });
   it('loses the captain the wheel when nobody comes, and the ship leaves the fight once ours are back', () => {
     const { cruise, c } = away(); for (const id of BOTH) who(c, id).health = 100;
     until(c, () => !!stewardOf(c));
@@ -188,7 +197,53 @@ describe('what is left of it afterwards (#79)', () => {
   });
 });
 
+describe('when nobody stood in their way (#79)', () => {
+  const rising = () => { const x = held(); chase(x.c); until(x.c, stage(x.c, 'rising')); return x; };
+  const turned = (cruise: Cruise, id: string) => [...cruise.player.crew.map(p => ({ id: p.id, story: p.captivity?.story })), ...cruise.ashore].find(p => p.id === id)!.story!.some(d => d.kind === 'turned');
+  it('ends when one of them is set free, and holds it against nobody', () => {
+    const { cruise, c } = rising(); expect(applyOrder(c, [KEEL], { kind: 'free' })[0].ok).toBe(true);
+    expect(c.revolt).toMatchObject({ stage: 'over', outcome: 'faded' }); expect(aftermath(c)).toBe('Orrin and Keel wanted rest. You set Keel free, and it went no further.'); expect(restoreBattle(snapshotBattle(c)).status).toBe('ok');
+    finish(c); settle(cruise, c); expect(cruise.revolts[0].ending).toBe('faded'); expect(reload(cruise)).toEqual(cruise);
+    expect(isHeld(cruise.player.crew.find(p => p.id === ORRIN)!)).toBe(true); for (const id of BOTH) expect(turned(cruise, id)).toBe(false);
+    for (const r of cruise.memory.crew) expect(r.memories.map(m => m.kind)).not.toContain('turned-back');
+  });
+  it('ends when her guns cut them down, and does not say we did it', () => {
+    for (const from of ['warned', 'rising']) {
+      const { cruise, c } = held(); chase(c); until(c, stage(c, from)); for (const id of from === 'warned' ? BOTH : [KEEL]) who(c, id).health = 0; tick(c);
+      expect(c.revolt!.outcome).toBe('faded'); expect(aftermath(c)).toBe(`${from === 'warned' ? 'Keel and Orrin' : 'Orrin and Keel'} wanted rest. They were hurt before they had an answer.`);
+      finish(c); settle(cruise, c); expect(reload(cruise)).toEqual(cruise); for (const id of BOTH) { expect(turned(cruise, id)).toBe(false); expect(kinds(cruise, id)).not.toContain('turned-back'); }
+    }
+  });
+  it('is not over for the one who is still held when the other is hurt and somebody free stands by them', () => {
+    const { c } = held(3); chase(c); until(c, stage(c, 'stopped')); who(c, ORRIN).health = 0; tick(c); expect(c.revolt!.spent).toContain(ORRIN);
+    applyOrder(c, [KEEL], { kind: 'free' }); expect(isHeld(who(c, ORRIN))).toBe(true); expect(c.revolt).toMatchObject({ outcome: 'faded' }); expect(aftermath(c)).toContain('You set Keel free');
+    // Freeing the last of them is what ends it well.
+    const other = held(3).c; chase(other); until(other, stage(other, 'stopped')); for (const id of BOTH) applyOrder(other, [id], { kind: 'free' }); expect(other.revolt).toMatchObject({ outcome: 'peaceful', answer: 'freed' });
+  });
+  it('remembers it of those who were put down, and not of one who was free by then', () => {
+    const { cruise, c } = held(3); chase(c); until(c, stage(c, 'stopped')); applyOrder(c, [KEEL], { kind: 'free' }); expect(c.revolt!.stage).toBe('stopped');
+    for (const id of ['kit', 'rook']) who(c, id).health = 100;
+    // Everybody loyal stands where they would come, twice.
+    c.revolt = { ...c.revolt!, members: [ORRIN, 'nell'], spent: [KEEL, 'vesper'] }; applyOrder(c, ['kit', 'rook'], { kind: 'move', space: atStake(c)! }); until(c, stage(c, 'over')); expect(c.revolt!.outcome).toBe('contested');
+    expect(aftermath(c)).toMatch(/We stood in their way until they gave it up\. You set Keel free\.$/); finish(c); settle(cruise, c); expect(reload(cruise)).toEqual(cruise);
+    expect(kinds(cruise, ORRIN)).toContain('turned-back'); expect(turned(cruise, KEEL)).toBe(false); const keel = recordOf(cruise, KEEL); if (keel) expect(keel.memories.map(m => m.kind)).not.toContain('turned-back');
+  });
+});
+
 describe('put down and picked up again (#79)', () => {
+  it('survives a checkpoint at any tick with one of ours waiting at the rail, who gives the boarding up when beaten back', () => {
+    const { cruise, c } = held(3); chase(c); until(c, stage(c, 'warned'));
+    expect(applyOrder(c, ['rook'], { kind: 'board', space: planOf(c.enemy).rail })[0].ok).toBe(true);
+    let waited = false;
+    until(c, () => {
+      const r = restoreBattle(snapshotBattle(c)); if (r.status !== 'ok') throw new Error(`${c.elapsed}: ${JSON.stringify(r)}`);
+      waited ||= !!who(c, 'rook').transit && who(c, 'rook').room === planOf(c.player).rail; return c.revolt!.stage === 'over';
+    });
+    expect(waited).toBe(true); expect(c.revolt!.outcome).toBe('boat'); expect(c.events.join()).toMatch(/lowering the boat/); expect(who(c, 'rook').transit).toBeNull(); expect(c.boarding.hooks.player.queue).toEqual([]);
+    expect(resumeBattle(cruise, snapshotBattle(c))!.elapsed).toBe(c.elapsed);
+    // Well again, and the ships close: he goes nowhere without a new order.
+    who(c, 'rook').health = 100; c.helm!.gap = 480; for (let i = 0; i < 200; i++) advance(c); expect(who(c, 'rook')).toMatchObject({ shipId: 'player', transit: null });
+  });
   it('survives a checkpoint at any tick, and comes to the same end without doing anything twice', () => {
     for (const leg of [2, 3]) {
       const { cruise, c } = held(leg), twin = held(leg).c; chase(c); chase(twin);
@@ -203,6 +258,12 @@ describe('put down and picked up again (#79)', () => {
       const back = resumeBattle(cruise, snapshotBattle(now))!; expect(back.elapsed).toBe(now.elapsed); expect(back.revolt).toEqual(c.revolt);
       const other = reload(cruise); finish(c); finish(back); settle(cruise, c); settle(other, back); expect(other).toEqual(cruise);
     }
+  });
+  it('pulls the hook back when whoever is fixing it is beaten away from the rail', () => {
+    const { c } = held(3); chase(c); until(c, stage(c, 'rising')); near = 0; c.helm!.gap = 500; const rook = who(c, 'rook');
+    expect(applyOrder(c, ['rook'], { kind: 'board', space: planOf(c.enemy).rail })[0].ok).toBe(true); until(c, () => rook.transit?.phase === 'attachment', 60); near = 1500;
+    expect(c.boarding.hooks.player.line).toBeDefined(); comeToBlows(c, [{ by: who(c, KEEL), on: rook, amount: 200 }]);
+    expect(rook).toMatchObject({ health: REVOLT.hurt, transit: null }); expect(c.boarding.hooks.player).toMatchObject({ queue: [], cooldown: 0 }); expect(c.boarding.hooks.player.line).toBeUndefined(); expect(restoreBattle(snapshotBattle(c)).status).toBe('ok');
   });
   it('takes no story of one that could not have happened', () => {
     const { cruise, c } = held(3); chase(c); until(c, stage(c, 'over')); const good = JSON.parse(snapshotBattle(c)!);
@@ -221,6 +282,18 @@ describe('put down and picked up again (#79)', () => {
       ['peaceful with no answer', (v: any) => { v.revolts[0].ending = 'peaceful'; }], ['a stranger', (v: any) => { v.revolts[0].people.push('x'); }],
     ] as const) { const v = structuredClone(saved); change(v); expect(restoreCruise(JSON.stringify(v)).status, name).toBe('invalid'); }
     const old = structuredClone(saved); old.version = 2; delete old.revolts; expect(restoreCruise(JSON.stringify(old)).status).toBe('invalid');
+  });
+  it('takes no checkpoint in which the stories and the revolt disagree', () => {
+    const { c } = held(); chase(c); until(c, stage(c, 'warned')); const good = JSON.parse(snapshotBattle(c)!), leg = 2;
+    const them = (v: any, id = KEEL) => v.player.crew.find((p: any) => p.id === id).captivity, over = (v: any, more: object) => { Object.assign(v.revolt, { stage: 'over', clock: null, ...more }); };
+    const bad: [string, (v: any) => void][] = [
+      ['rose with nobody', v => { them(v).story.push({ kind: 'rose', leg, at: 1 }); delete v.revolt; }], ['rose too early', v => { them(v).story.push({ kind: 'rose', leg, at: 1 }); }], ['turned back by nobody', v => { them(v).story.push({ kind: 'turned', leg, at: 1 }); }],
+      ['put down and forgot it', v => over(v, { outcome: 'contested' })], ['held after the wheel', v => over(v, { outcome: 'wheel', steward: KEEL })], ['held after being freed', v => over(v, { outcome: 'peaceful', answer: 'freed' })],
+      ['blows between two who are not in it', v => over(v, { outcome: 'faded', blows: ['kit|rook'] })], ['blows before anybody moved', v => { v.revolt.blows = [`${KEEL}|kit`]; }],
+      ['one of the crew in the middle of a battle', v => { const p = them(v); p.story.push({ kind: 'freed', leg, at: 1 }, { kind: 'joined', leg, at: 1 }); p.state = 'joined'; p.strain = 0; delete p.refusing; delete v.revolt; }],
+    ];
+    expect(restoreBattle(JSON.stringify(good)).status).toBe('ok'); { const v = structuredClone(good); over(v, { outcome: 'faded' }); expect(restoreBattle(JSON.stringify(v)).status).toBe('ok'); }
+    for (const [name, change] of bad) { const v = structuredClone(good); change(v); expect(restoreBattle(JSON.stringify(v)).status, name).toBe('invalid'); }
   });
   it('reads a voyage from before anybody stood up', () => {
     const cruise = createCruise(4, 'frigate'); settle(cruise, win(cruise)); const v = JSON.parse(snapshotCruise(cruise)!); v.version = 2; delete v.revolts;

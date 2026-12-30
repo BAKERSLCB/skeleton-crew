@@ -181,7 +181,7 @@ A cut costs the 12 seconds, and so does losing a line that had caught. A hook st
 | They take the oars, then the pumps | They walk there and capture it like boarders do | 20 s from when they have it |
 | They go for the wheel, or for the boat at the rail if they want to go home | The same | 10 s from when they have it |
 
-A ship without benches starts at the pumps, and one with neither at the hold. One person alone takes nothing. One stays at each place taken while two are left to go on.
+A ship without benches starts at the pumps, and one with neither at the hold. One person alone takes nothing. One stays at each place taken while two are left to go on. It also ends when too few of them are left, because they are hurt or because one of them was set free. Nobody holds that against us unless we came to blows with them.
 
 **What the captain can do**
 
@@ -193,8 +193,8 @@ A ship without benches starts at the pumps, and one with neither at the hold. On
 | Hold the place | Once they have stopped | The nearest crew who can be spared go there. If as many stand there as come, they hold back 20 s, and the second time they give it up |
 | Give them the wheel | Two or more have stopped | It is over. The same as losing it, but nobody is hurt |
 
-- Shipmates come to blows only where both have stopped in a place at stake. Nobody is taken below 30 health by a shipmate. Whoever gets there steps back and goes to the sick bay.
-- With the wheel lost, everybody held is free at once. Whoever took it keeps the ship where she is until our boarders are home, then cuts our lines and leaves the fight. The captain cannot steer, and can do everything else.
+- Shipmates come to blows only where both have stopped in a place at stake. Nobody is taken below 30 health by a shipmate. Whoever gets there steps back, gives up any orders to board and goes to the sick bay.
+- With the wheel lost, everybody held is free at once. While any of our boarders are over there, whoever took it comes within boarding range and waits. Once they are home, or none of them is on their feet, the new helm cuts our lines and leaves the fight. The captain cannot steer, and can do everything else.
 - Whoever has stopped refuses every order, alone or in a group, and says why. The others in the group still go.
 - Nothing here uses the battle's dice. Who and when come from their stories and the battle's id.
 
@@ -206,6 +206,7 @@ A ship without benches starts at the pumps, and one with neither at the hold. On
 | `warning(c)` | The one line for the top of the screen |
 | `demandsMarkup(c)`, `standingMarkup(c)` | The dialog and the line above the crew list |
 | `aftermath(c)`, `endingOf(c)` | What came of it |
+| `agrees(c)` | Whether the revolt and everybody's story say the same. A checkpoint in which they do not is refused |
 | `defiance(c, p)`, `downTools(c, p)`, `stewardOf(c)` | Why somebody takes no orders, whether they have stopped, who has the wheel |
 
 ## Checkpoints

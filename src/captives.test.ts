@@ -220,6 +220,8 @@ describe('a held person in a save (#78)', () => {
     expect(stateOf([])).toBeNull(); expect(stateOf([{ kind: 'freed', leg: 1 }])).toBeNull();
     expect(stateOf([...taken, { kind: 'freed', leg: 1 }, { kind: 'worked', leg: 1 }])).toBeNull();
     expect(stateOf([...taken, { kind: 'freed', leg: 1 }, { kind: 'joined', leg: 2 }])).toBe('joined');
+    // Nobody signs on in the middle of a battle.
+    expect(stateOf([...taken, { kind: 'sailed', leg: 2 }, { kind: 'freed', leg: 2 }, { kind: 'joined', leg: 2 }])).toBeNull();
     expect(readStory([{ kind: 'taken', leg: 2 }, { kind: 'sailed', leg: 1 }], 6)).toBeNull();
     expect(readStory([{ kind: 'taken', leg: 1, why: 'held' }], 6)).toBeNull(); expect(readStory([{ kind: 'taken', leg: 7 }], 6)).toBeNull();
     expect(new Set(DEEDS).size).toBe(DEEDS.length);

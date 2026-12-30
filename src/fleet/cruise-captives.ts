@@ -131,8 +131,13 @@ export function hold(cruise: Cruise, id: string): Done {
 }
 
 // ---- going free --------------------------------------------------------------------
-/** How likely this person is to stay of their own accord, 0 to `HOLDING.stay`. Only how they were treated counts. */
-export const stayChance = (story: readonly Deed[]) => Math.max(0, HOLDING.stay - grievance(story) / 100);
+/**
+ * How likely this person is to stay of their own accord, 0 to `HOLDING.stay`. Only how they were treated counts. Nobody
+ * stays who has not been to sea with us, or holding somebody for a minute would be a way to hire them after a no, for nothing.
+ */
+export const stayChance = (story: readonly Deed[]) => story.some(d => d.kind === 'sailed') ? Math.max(0, HOLDING.stay - grievance(story) / 100) : 0;
+/** What they say in the harbour where they are free. The seed settles it. */
+export const wouldStay = (cruise: Pick<Cruise, 'seed'>, id: string, story: readonly Deed[]) => lot(`${cruise.seed}:${id}:stay`) < stayChance(story);
 const LEAVES: Partial<Record<DeedKind, string>> = {
   turned: '“We stood up and you put us down again. I am going.”',
   bought: '“You paid for me. You do not get to be thanked for it.”', taken: '“You beat her. That never made me yours. I am going.”', sailed: '“You took me out there again. I am going.”',
@@ -147,7 +152,7 @@ function leave(cruise: Cruise, p: Pirate) {
 }
 /** Somebody free, in harbour, says what they want and does it. */
 function decide(cruise: Cruise, p: Pirate): string {
-  const { story } = p.captivity!, stays = lot(`${cruise.seed}:${p.id}:stay`) < stayChance(story), said = stays ? words(`${cruise.seed}:${p.id}`, STAYS) : LEAVES[grievancesOf(story)[0].cause]!;
+  const { story } = p.captivity!, stays = wouldStay(cruise, p.id, story), said = stays ? words(`${cruise.seed}:${p.id}`, STAYS) : LEAVES[grievancesOf(story)[0].cause]!;
   if (stays) { tell(p, 'joined', { leg: cruise.leg }); p.post = p.room = p.destination = openPost({ ...cruise, player: { ...cruise.player, crew: cruise.player.crew.filter(q => q !== p) } }, p.trait); } else leave(cruise, p);
   note(cruise, `${p.name}: ${said} ${stays ? 'Stays, as one of the crew.' : 'Went ashore, free.'}`);
   return said;

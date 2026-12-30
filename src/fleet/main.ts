@@ -503,10 +503,11 @@ const screenName = () => dialog.open ? el('heading').textContent!.split(' · ')[
 let tapped = { x: 0, y: 0, at: -1e9, on: '' };
 document.addEventListener('click', e => {
   const b = (e.target as Element).closest('button');
-  // The second half of a double tap is not for whatever has taken the button's place: a row that pays, New voyage, or the next name on the list.
+  // The second half of a double tap is not for whatever has taken the button's place: a row that pays, New voyage, or the next name on the list. Nor is it a second thought.
   if (b && e.detail) {
-    const on = screenName(), slip = e.timeStamp - tapped.at < 400 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 24 && (on !== tapped.on || !!b.dataset.free);
-    if (slip) return;
+    const on = screenName(), slip = e.timeStamp - tapped.at < 400 && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 24 && (on !== tapped.on || !!b.dataset.free || !!b.dataset.sure);
+    // A third tap waits too.
+    if (slip) { tapped.at = e.timeStamp; return; }
     tapped = { x: e.clientX, y: e.clientY, at: e.timeStamp, on };
   }
   if (b && e.detail === 0 && !dialog.contains(b)) pressed = b;
@@ -603,6 +604,8 @@ dialog.addEventListener('input', e => {
   else return;
   roster(true);
 });
+/** Nor is a key held down a second press. */
+dialog.addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter' && (e.target as HTMLElement).dataset.sure) e.preventDefault(); });
 document.addEventListener('keydown', e => {
   if (!landscape.matches || dialog.open || port.open || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'Escape') {
