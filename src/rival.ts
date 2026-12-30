@@ -26,9 +26,13 @@ export interface RivalState {
   /** She tried to run and could not. She stands and fights unless she becomes the faster ship. */
   atBay: boolean;
 }
-/** Six points either way. A hull that lacks a system puts the spare points into sails, then guns. */
+/**
+ * Six points either way. Both fighting plans share them out alike and differ in who stands where: with every gun manned
+ * and three points behind them, a Frigate sank a Brigantine that did everything right. A hull that lacks a system puts
+ * the spare points into sails, then guns.
+ */
 export const PLAN_POWER: Readonly<Record<Tactic, Readonly<Record<System, number>>>> = {
-  guns: { cannons: 3, ward: 1, sails: 1, pumps: 1 },
+  guns: { cannons: 2, ward: 1, sails: 2, pumps: 1 },
   board: { cannons: 2, ward: 1, sails: 2, pumps: 1 },
   run: { cannons: 1, ward: 1, sails: 3, pumps: 1 },
 };

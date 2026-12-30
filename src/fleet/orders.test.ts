@@ -3,12 +3,13 @@ import { restoreBattle, snapshotBattle } from '../battle-save';
 import { stationWorker, step, type Combat } from '../combat';
 import { taskOf } from '../duty';
 import { createFleetCombat, makeFleetShip } from '../fleet-battle';
+import { steer } from '../helm';
 import { HULL_IDS, planOf, type HullId } from '../plans';
 import { applyOrder, previewOrder, workersAt, type Order } from './orders';
 import { crewList, crewRow, enemiesIn, everyoneIn, everyoneOn, toggle } from './roster';
 
 const fight = (hull: HullId, count?: number) => { const c = createFleetCombat(makeFleetShip(hull, count)); c.paused = false; return c; };
-const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = 0; c.player.power.cannons = 0; return c; };
+const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = 0; c.player.power.cannons = 0; steer(c, 'enemy', 'maintain'); return c; };
 const run = (c: Combat, seconds: number) => { for (let i = 0; i < Math.round(seconds * 10); i++) step(c, .1); };
 const who = (c: Combat, id: string) => c.player.crew.find(p => p.id === id)!;
 const state = (c: Combat) => JSON.stringify({ ...c, rng: c.rng.state!() });

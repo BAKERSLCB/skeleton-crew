@@ -8,6 +8,7 @@ import { cuesSince } from './cues';
 import { operator, taskOf } from './duty';
 import { createFleetCombat, makeFleetShip, rivalHull } from './fleet-battle';
 import { aimGun, incomingShots, readGun } from './gunnery';
+import { steer } from './helm';
 import { Camera } from './horizon/camera';
 import { fleet } from './horizon/fleet';
 import { HULL_IDS, HULL_PLANS, planOf, spaceName, type HullId } from './plans';
@@ -16,7 +17,7 @@ import { EXPANDED_SAVE_KEY, SAVE_KEY } from './save';
 
 const fight = (hull: HullId, enemy?: HullId, count?: number, opening?: Opening) => { const c = createFleetCombat(makeFleetShip(hull, count), { enemy, opening }); c.paused = false; return c; };
 const run = (c: Combat, seconds: number) => { for (let i = 0; i < Math.round(seconds * 10); i++) step(c, .1); };
-const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = 0; return c; };
+const calm = (c: Combat) => { c.boarding.aiEnabled = false; c.enemy.power.cannons = 0; steer(c, 'enemy', 'maintain'); return c; };
 const who = (c: Combat, id: string) => [...c.player.crew, ...c.enemy.crew].find(p => p.id === id)!;
 const state = (c: Combat) => JSON.stringify({ ...c, rng: c.rng.state!() });
 

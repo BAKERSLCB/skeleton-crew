@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { restoreBattle, snapshotBattle } from './battle-save';
 import { BOARDING, moveCrewById, queueBoard } from './boarding';
-import { createCombat, makeShip, seeded, step, systemOutput, type Combat } from './combat';
+import { createCombat, makeShip, postOf, seeded, step, systemOutput, type Combat } from './combat';
 import { cuesSince } from './cues';
 import { operator } from './duty';
 import { jobOf } from './enemy-crew';
@@ -10,6 +10,7 @@ import { warnings } from './fleet/alerts';
 import { incomingShots, sailTarget } from './gunnery';
 import { BOARD_RANGE, FULL_SPEED, helmsman, helmStatus, inBoardingRange, motion, orderOf, sailCondition, setHelm, thrustOf } from './helm';
 import { Camera } from './horizon/camera';
+import { roomDistance } from './movement';
 import { HULL_IDS, planOf, type HullId } from './plans';
 import { CAPTAIN, emptyStations, herChoice, partySize, patience, planPower, raidersAway, raidersReady, rivalIntent, stationsOf, TACTICS, type Opening } from './rival';
 import { playerThreats } from './threats';
@@ -242,6 +243,39 @@ describe('ways to answer a stand-off', () => {
     expect(gun.charge).toBe(charge); expect(operator(c, 'enemy', gun.space)).toBe(null);
     until(c, () => !!operator(c, 'enemy', gun.space), 40);
     expect(c.enemy.rooms[gun.space].health).toBeGreaterThanOrEqual(50);
+  });
+});
+
+describe('the usual fight, a Brigantine against her Frigate', () => {
+  /** What a captain does with their hands: two to each boarder, somebody to every fire, leak and broken station, and back. */
+  const tend = (c: Combat) => {
+    const plan = planOf(c.player), free = c.player.crew.filter(p => p.health > 25 && p.shipId === 'player' && !p.transit), sent = new Map<typeof free[number], number>();
+    const send = (room: number, count: number, wheel = false) => free.filter(p => !sent.has(p) && (wheel || postOf(p) !== plan.helm))
+      .sort((a, b) => roomDistance(a.room, room, plan) - roomDistance(b.room, room, plan)).slice(0, count).forEach(p => sent.set(p, room));
+    for (const p of c.enemy.crew) if (p.health > 0) {
+      if (p.shipId === 'player') send(p.destination, 2, true); else if (p.transit?.phase === 'attachment' || p.transit?.phase === 'crossing') send(plan.rail, 2, true);
+    }
+    c.player.rooms.forEach((r, id) => { if (r.fire > .15 || r.breach > .15 || (r.health < 45 && plan.machinery.has(id))) send(id, 1); });
+    for (const p of free) { const room = sent.get(p) ?? postOf(p); if (p.destination !== room) moveCrewById(c, p.id, 'player', room); }
+  };
+  it.each(OPENINGS)('is lost by sitting still, and usually won by closing on her guns and tending the ship (%s)', opening => {
+    const results = (answer: boolean) => [1, 2, 3, 4, 5, 6, 7, 8].map(seed => {
+      const c = fight('brigantine', { opening, seed });
+      if (answer) c.player.power = { cannons: 3, ward: 1, sails: 2, pumps: 0 };
+      let i = 0;
+      run(c, 900, () => {
+        if (!answer) return;
+        setHelm(c, 'close');
+        if (i % 50 === 0) c.target = [...planOf(c.enemy).stations.cannons].sort((a, b) => c.enemy.rooms[b].health - c.enemy.rooms[a].health)[0];
+        if (i++ % 10 === 0) tend(c);
+      });
+      return c.result;
+    });
+    expect(results(false)).not.toContain('win');
+    const played = results(true);
+    // The dice still count for something, so this asks for most of them rather than all.
+    expect(played.filter(r => r === 'win').length, String(played)).toBeGreaterThanOrEqual(5);
+    expect(played.filter(r => r === 'lose').length, String(played)).toBeLessThanOrEqual(2);
   });
 });
 
