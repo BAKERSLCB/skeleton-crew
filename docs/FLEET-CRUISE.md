@@ -89,5 +89,5 @@ Cruises won out of 3, seeds 1 to 3, every battle fought on the real engine. Ever
 - The simple captain never boards, never leaves a fight and never places power. In 143 of these battles one person went down, nobody was lost and neither ship got away. So the table says nothing about deaths, escapes or hiring to replace the lost. The tests cover those rules.
 - Hiring first and repairing first came out almost the same, because money for both was usually there.
 - The Kestrel can still be won with four.
-- Deck guns, harpoons, benches and chain shot are bought, stored and handed to the engine, but it does not use them yet (#74, #75, #77). The extra gun in "guns first" did nothing in these battles.
+- These battles were played before deck guns, harpoons, benches and chain shot worked, so the extra gun in "guns first" did nothing in them. They work now ([rules](FLEET-RULES.md)); the tables have not been run again.
 - Prices, prizes and the Black Fin's growth are first guesses for [#81](https://github.com/ch-leon/skeleton-crew/issues/81).
