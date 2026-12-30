@@ -113,7 +113,7 @@ function eyes() {
  */
 function tally() {
   const count = window.voyageTally = { draws: 0, panels: 0, asked: 0, painted: 0, growls: 0 };
-  // The pixel ratio stands behind a getter from the start. WebKit goes on giving the page the old value when it is redefined after the page has read it.
+  // The pixel ratio stands behind a getter from the start. In WebKit the page did not notice one that was put in place later.
   const real = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
   Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: () => window.voyageRatio ?? (real?.get ? real.get.call(window) : real?.value) });
   const canvas = CanvasRenderingContext2D.prototype;
