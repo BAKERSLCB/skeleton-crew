@@ -6,6 +6,8 @@ import { black, paper } from '../decks/palette';
 import { drawBehind, drawFront } from '../explore/bay-live';
 import { drawBays } from '../explore/bays';
 import { drawFlags, drawHull, drawSwell } from '../explore/hull';
+import { lookKey, type Look } from '../explore/look';
+import { drawOars } from '../explore/oars';
 import { H, W, type Bay, type Vessel } from '../explore/ships';
 import type { Camera, Side } from '../horizon/camera';
 import { bounds, sides } from '../horizon/scene';
@@ -14,6 +16,7 @@ import { effects, type Shows } from './effects';
 import { person } from './figures';
 import type { Pose } from './people';
 import { roomStates } from './room-state';
+import { shipLook } from './ship-look';
 import { spaceName } from '../plans';
 
 type Brush = CanvasRenderingContext2D;
@@ -29,12 +32,12 @@ export interface View {
 }
 
 // One static texture per visible hull, at most 4 megapixels each.
-function bake(c: Brush, ship: Vessel) {
+function bake(c: Brush, ship: Vessel, look: Look) {
   const w = ship.cols * W + 470, h = ship.rise + ship.decks * H + 120, s = Math.min(1.4, Math.sqrt(4_000_000 / (w * h)));
   c.canvas.width = Math.ceil(w * s); c.canvas.height = Math.ceil(h * s);
   c.scale(s, s); c.translate(235, ship.rise);
   c.lineJoin = c.lineCap = 'round';
-  drawHull(c, ship); drawBays(c, ship, { live: true, landmarks: true });
+  drawHull(c, ship, look); drawBays(c, ship, { live: true, landmarks: true, look });
 }
 
 /** Seconds for a beaten ship to go under. */
@@ -53,7 +56,7 @@ function foam(c: Brush, ship: Vessel, t: number) {
 export class Sea {
   private sky = layer();
   private hulls = [layer(), layer()];
-  private ships: (Vessel | undefined)[] = [];
+  private baked: string[] = [];
   private far = [0, 1].map(() => ({ c: layer(), ship: undefined as Vessel | undefined, scale: 0, at: 0 }));
   private c: Brush;
   constructor(canvas: HTMLCanvasElement) { this.c = canvas.getContext('2d', { alpha: false })!; }
@@ -72,7 +75,8 @@ export class Sea {
       const ship = v.vessels[side], id = SHIP[side], span = W * ship.cols + 470, height = ship.rise + ship.decks * H + 120;
       const p = cam.screen(side, { x: 0, y: 0 });
       if (p.x + (side ? 235 : span - 235) * scale < 0 || p.x - (side ? span - 235 : 235) * scale > w) continue;
-      if (this.ships[side] !== ship) { bake(this.hulls[side], ship); this.ships[side] = ship; }
+      const look = shipLook(v.c, id, ship), key = lookKey(ship, look);
+      if (this.baked[side] !== key) { bake(this.hulls[side], ship, look); this.baked[side] = key; }
       c.save();
       c.translate(p.x, p.y);
       c.scale(side ? -scale : scale, scale);
@@ -87,10 +91,11 @@ export class Sea {
       c.drawImage(this.hulls[side].canvas, -235, -ship.rise, span, height);
       const states = roomStates(v.c, id, (ship, gun) => v.shows.recoil(ship, gun, v.now));
       const inView = ship.rooms.filter(b => { const { left, top, width, height } = bounds(cam, side, b); return left < w && left + width > 0 && top < h && top + height > 0; });
-      const machinery = (c: Brush, rooms: Bay[]) => { for (const b of rooms) drawBehind(c, ship, b, states[b.id], time, v.quiet, { landmarks: true }); };
+      const machinery = (c: Brush, rooms: Bay[]) => { for (const b of rooms) drawBehind(c, ship, b, states[b.id], time, v.quiet, { landmarks: true, look }); };
       if (cam.canOrder) machinery(c, inView);
       else c.drawImage(this.distant(side, ship, scale, v, c => machinery(c, ship.rooms)), -235, -ship.rise, span, height);
       drawFlags(c, ship, time);
+      drawOars(c, ship, look, bay => states[bay].staffed && !v.quiet ? time * .4 % 1 : 'still');
       for (const t of v.trails) if (t.ship === id) trail(c, t.points, t.color, time);
       const here = v.poses.filter(q => q.ship === id && q.action !== 'cross');
       for (const q of [...here.filter(q => q.action === 'down'), ...here.filter(q => q.action !== 'down' && !v.picked.has(q.id)), ...here.filter(q => v.picked.has(q.id))]) person(c, q, time, v, undefined, ship.rooms[q.room]?.kind);
