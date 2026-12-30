@@ -15,7 +15,7 @@ const playwright = process.env.PLAYWRIGHT_CORE ? await import(process.env.PLAYWR
 const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage';
 const dist = resolve(root, process.env.DIST || 'dist'), failures = resolve(root, 'work/browser-failures'), captures = process.env.CAPTURES;
 const phone = (width, height) => ({ width, height, touch: true }), desktop = (width, height) => ({ width, height, touch: false });
-const LIMIT = 180_000;
+const LIMIT = 180_000, SETTLE = 500;
 const COMPACT = phone(667, 320), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
 
 // ---- static server: dist/ at the Pages path, nothing anywhere else -------------------
@@ -70,12 +70,40 @@ function holdClock() {
   };
 }
 
-/** Runs in the page: why a captain could not press this, or ''. */
-function outOfReach(e, touch) {
-  const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-  if (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1) return `outside the screen (${[r.left, r.top, r.right, r.bottom].map(Math.round)})`;
-  if (!hit || !e.contains(hit)) return `covered by ${hit ? hit.id || hit.className || hit.tagName : 'nothing'}`;
-  return touch && Math.min(r.width, r.height) < 43.9 ? `too small (${r.width.toFixed(1)} × ${r.height.toFixed(1)})` : '';
+/** What a captain can see and reach. Playwright alone calls a transparent, covered or off-screen element visible. */
+function eyes() {
+  const faint = e => { let opacity = 1; for (let n = e; n; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity); return opacity < .2; };
+  const inside = r => r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;
+  /** Why a captain could not press this, or ''. */
+  window.voyageReach = (e, touch) => {
+    const r = e.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    if (faint(e)) return 'transparent';
+    if (!inside(r)) return `outside the screen (${[r.left, r.top, r.right, r.bottom].map(Math.round)})`;
+    if (!hit || !e.contains(hit)) return `covered by ${hit ? hit.id || hit.className || hit.tagName : 'nothing'}`;
+    return touch && Math.min(r.width, r.height) < 43.9 ? `too small (${r.width.toFixed(1)} × ${r.height.toFixed(1)})` : '';
+  };
+  /** Why a captain could not read this piece of text, or ''. Every line must show from end to end. */
+  const unread = node => {
+    const e = node.parentElement, style = getComputedStyle(e), range = document.createRange();
+    range.selectNodeContents(node);
+    const lines = [...range.getClientRects()].filter(r => r.width > 0 && r.height > 0);
+    if (!lines.length || style.visibility !== 'visible') return 'hidden';
+    if (faint(e) || /^rgba\(.*, 0\)$/.test(style.color)) return 'transparent';
+    if (!lines.every(inside)) return 'outside the screen';
+    if (style.pointerEvents === 'none') return ''; // The page cannot be asked what lies over these.
+    const shows = (x, y) => e.contains(document.elementFromPoint(x, y));
+    return lines.every(r => { const edge = Math.min(3, r.width / 4); return [r.left + edge, (r.left + r.right) / 2, r.right - edge].every(x => shows(x, (r.top + r.bottom) / 2)); }) ? '' : 'covered or cut off';
+  };
+  /** The text a captain can read here, and what is written but cannot be read. */
+  window.voyageRead = e => {
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), unseen = [];
+    let seen = '';
+    while (walk.nextNode()) {
+      const text = walk.currentNode.data, problem = text.trim() && unread(walk.currentNode);
+      if (problem) unseen.push(`${problem}: ${text.trim()}`); else seen += text;
+    }
+    return { seen, unseen };
+  };
 }
 
 // ---- driving the interface ------------------------------------------------------------
@@ -83,15 +111,22 @@ class Voyage {
   constructor(page, size) { this.page = page; this.size = size; this.log = []; this.gold = 25; this.shots = 0; }
   note(text) { this.log.push(text); }
   $(selector) { return this.page.locator(selector); }
-  text(selector) { return this.$(selector).textContent(); }
-  async says(selector, pattern) { assert.match(await this.text(selector), pattern, selector); }
+  /** Only what is on the screen counts as said. */
+  async says(selector, expected, scrolls = false) {
+    const target = this.$(selector);
+    await target.waitFor({ state: 'visible' });
+    if (scrolls) await target.scrollIntoViewIfNeeded();
+    const { seen, unseen } = await target.evaluate(e => window.voyageRead(e));
+    const right = typeof expected === 'string' ? seen === expected : expected.test(seen);
+    assert(right, `${selector} should read ${expected} but shows "${seen}"${unseen.length ? ` (${unseen.join('; ')})` : ''}`);
+  }
   async snap(name) { if (captures) await this.page.screenshot({ path: `${captures}/${this.page.captureName}-${String(++this.shots).padStart(2, '0')}-${name}.png`, scale: 'css' }); }
   /** What a captain can press: shown, inside the screen without scrolling the page, uncovered and not tiny. */
   async reachable(selector, scrolls = false) {
     const target = this.$(selector);
     await target.waitFor({ state: 'visible' });
     if (scrolls) await target.scrollIntoViewIfNeeded();
-    const problem = await target.evaluate(outOfReach, this.size.touch);
+    const problem = await target.evaluate((e, touch) => window.voyageReach(e, touch), this.size.touch);
     assert.equal(problem, '', `${selector} is ${problem}`);
     return target;
   }
@@ -100,7 +135,7 @@ class Voyage {
     const buttons = this.$('#app header button, .battle-screen button:not(:disabled)').filter({ visible: true });
     assert(await buttons.count() > 25, 'battle controls are missing');
     for (const button of await buttons.all()) {
-      const problem = await button.evaluate(outOfReach, this.size.touch);
+      const problem = await button.evaluate((e, touch) => window.voyageReach(e, touch), this.size.touch);
       assert.equal(problem, '', `${await button.getAttribute('aria-label') ?? await button.textContent()} is ${problem}`);
     }
   }
@@ -109,7 +144,7 @@ class Voyage {
     await (this.size.touch ? target.tap() : target.click());
   }
   save() { return this.page.evaluate(key => JSON.parse(localStorage.getItem(key)), SAVE_KEY); }
-  async purse(change = 0) { this.gold += change; assert.equal(Number(await this.text('#gold')), this.gold, 'gold'); }
+  async purse(change = 0) { this.gold += change; await this.says('#gold', String(this.gold)); }
 
   async open(url) { await this.page.goto(url); await this.reachable('#new-voyage'); await this.snap('title'); }
   async newVoyage(seed) {
@@ -155,8 +190,8 @@ class Voyage {
   /** The opening every battle, first time or restored, must show. */
   async opening() {
     await this.reachable('#pause');
-    await this.says('#pause', /^Resume/); assert.equal(await this.text('#battle-time'), '00:00');
-    assert(await this.$('#pause-banner').isVisible());
+    await this.says('#pause', /^Resume/); await this.says('#battle-time', '00:00');
+    await this.says('#pause-banner', /PAUSED/);
     await this.purse();
   }
   async aim(index) {
@@ -196,6 +231,7 @@ class Voyage {
     await this.press('[data-action="board"]', { scrolls: true });
     await this.press(this.room('enemy', index)); await this.resume();
     assert.equal(await this.play(crew, `Enemy ${ROOMS[index]}`), 'there');
+    await this.says(`[data-crew="${crew}"] .crew-location`, `Enemy ${ROOMS[index]}`);
     await this.pause(); await this.allReachable(); await this.snap('aboard');
   }
   async retreat(crew) {
@@ -251,7 +287,7 @@ async function victory(v, url) {
   await v.win(35);
   await v.sail('sea-3-0'); await v.buy('recruit-gunner', 40);
   await v.reload();
-  await v.purse(); assert(await v.$('[data-item="recruit-gunner"]').textContent().then(t => /Sold out/.test(t)));
+  await v.purse(); await v.says('[data-item="recruit-gunner"]', /Sold out/, true);
   await v.buy('recruit-mender', 40); await v.press('.port-leave'); await v.charted(0);
   await v.sail('sea-4-0'); await v.opening(); assert.equal(await v.$('.crew-card').count(), 5);
   await v.snap('battle-five'); await v.aim(0); await v.resume();
@@ -297,9 +333,9 @@ async function sunk(v, url) {
 /** Seed 22 on the ordinary browser clock: pause, a turn to portrait mid-battle and one with a dialog open. */
 async function interrupted(v, url) {
   const { page } = v, turn = (width, height) => page.setViewportSize({ width, height });
-  const clock = () => v.text('#battle-time');
+  const clock = () => v.$('#battle-time').textContent(); // Read under the portrait notice too, where nobody can see it.
   const still = async () => { const time = await clock(); await page.waitForTimeout(1200); assert.equal(await clock(), time, 'time passed while paused'); };
-  const moves = async () => { const time = await clock(); await page.waitForFunction(t => document.querySelector('#battle-time').textContent > t, time); };
+  const moves = async () => { const time = await clock(); await page.waitForFunction(t => document.querySelector('#battle-time').textContent > t, time); await v.says('#battle-time', /^\d\d:\d\d$/); };
   await v.open(url); await v.newVoyage(22);
   await v.sail('sea-1-1'); await v.answer(0, 25);
   await v.sail('sea-2-1'); await v.opening(); await still(); await v.press('#coach-skip');
@@ -359,10 +395,11 @@ async function play(engine, browser, scenario, url) {
   const context = await browser.newContext({ viewport: { width: size.width, height: size.height }, ...(size.touch ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {}) });
   await context.tracing.start({ screenshots: true, snapshots: true });
   await context.addInitScript(fixSeeds, seeds);
+  await context.addInitScript(eyes);
   if (!realTime) await context.addInitScript(holdClock);
   const page = await context.newPage(), problems = [];
   page.captureName = `${engine}-${name}`;
-  page.setDefaultTimeout(6000);
+  page.setDefaultTimeout(15_000);
   // The first problem ends the scenario on the spot, so the screenshot and trace show where it happened.
   let fail, timer;
   const stopped = new Promise((_, reject) => { fail = reject; timer = setTimeout(() => reject(new Error(`still playing after ${LIMIT / 1000}s`)), LIMIT); });
@@ -373,7 +410,9 @@ async function play(engine, browser, scenario, url) {
   page.on('request', r => { if (/^https?:/.test(r.url()) && !r.url().startsWith(url)) report(`outside ${BASE}: ${r.url()}`); });
   const voyage = new Voyage(page, size);
   let error = null;
-  try { await Promise.race([scenario.run(voyage, url), stopped]); } catch (e) { error = e; }
+  // The last screen gets a moment too: an error or a missing asset can arrive after the last check.
+  const whole = async () => { await scenario.run(voyage, url); await page.waitForTimeout(SETTLE); if (problems.length) throw new Error(problems[0]); };
+  try { await Promise.race([whole(), stopped]); } catch (e) { error = e; }
   clearTimeout(timer);
   if (error) {
     const folder = `${failures}/${engine}-${name}`;

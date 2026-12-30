@@ -2,6 +2,8 @@
 
 `npm run test:browser` serves `dist/` at `/skeleton-crew/`, opens it in Chromium and WebKit, and plays it through the real interface. It fails on a control a captain cannot reach, a wrong balance or warning, any 4xx response, any request outside the Pages path, and any page or console error.
 
+A balance, clock or warning counts only if a captain can read it: on the screen, not hidden or transparent, not covered and not cut short. The same goes for a control, which must also be 44 px each way on a phone. What lies over text that ignores taps, such as the paused banner, is not checked. The last screen of each scenario is watched for another half second, so a late error or missing asset still fails it.
+
 ```sh
 npm ci
 npx playwright install chromium webkit   # once; the version is pinned in package.json
@@ -64,4 +66,4 @@ This does not replace a phone. Playwright's WebKit is not iPhone Safari, and an 
 
 ## Checking the check
 
-To see it catch a hidden control, add `#pause.resume{display:none}` to `src/polish.css`, build and run: every scenario stops at `#pause`. For a broken asset, rename `ferryman-*.webp` in `dist/assets/`: `fog-defeat` reports the 404. Undo the change and build again afterwards.
+To see it catch a hidden control, add `#pause.resume{display:none}` to `src/polish.css`, build and run: every scenario stops at `#pause`. For a hidden warning, add `.status-strip small{display:none}`: every scenario stops at `.status-strip` and lists the fog line as hidden. For a control or text that is there but cannot be seen, try `#pause{opacity:0}`. For a broken asset, rename `ferryman-*.webp` in `dist/assets/`: `fog-defeat` reports the 404. Undo the change and build again afterwards.
