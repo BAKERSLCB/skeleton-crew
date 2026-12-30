@@ -79,7 +79,7 @@ export function createApp(env: AppEnv): AppHandle {
   let battle: Combat | null = null;
   let screen: AppScreen = 'start', modal = false, saveFailed = false, restoredBattle = false;
   let ui: CommandUI = createCommandUI();
-  let coach: 'aim' | 'hook' | null = null, coachReturnFocus: HTMLElement | null = null;
+  let coach: 'aim' | 'hook' | null = null, coachReturnFocus: HTMLElement | null = null, coachSelected: string | null = null;
   let view: MountedView | null = null;
   let boardingView: (MountedView & { render?(): void }) | null = null;
   let boxes: Box[] = [], accumulated = 0, previous = 0, uiClock = 0, frameId = 0, disposed = false;
@@ -353,10 +353,9 @@ export function createApp(env: AppEnv): AppHandle {
     app.innerHTML = header() + `<main class="battle-screen">
       <div class="battle-status"><div class="ship-status"><span class="status-label">${emblemSvg(SHIPS.wayward.emblem, 12)} WAYWARD</span><span class="hull-bar"><i id="player-hull-bar"></i></span><b id="player-hull"></b><span class="ward-label" id="player-ward"></span></div><div class="time-label" id="battle-time">00:00</div><div class="ship-status enemy-status"><span class="status-label">${emblemSvg(enemyShip.emblem, 12)} ${enemyShip.label.replace(/^THE /, '')}</span><span class="hull-bar"><i id="enemy-hull-bar"></i></span><b id="enemy-hull"></b><span class="ward-label" id="enemy-ward"></span></div></div>
       <div class="battlefield" id="battlefield"><canvas id="battle-canvas" aria-label="Side-on cutaway view of your ship on the left and the enemy ship on the right"></canvas><div id="room-controls"></div><div class="pause-banner" id="pause-banner" aria-hidden="true"><span>Ⅱ PAUSED</span></div></div>
-      <div class="command-strip"><p id="command-hint" aria-live="polite"><b id="hint-primary"></b><span id="hint-secondary"></span></p><span class="charge-badge" id="charge-badge"></span><span class="last-event" id="last-event"></span><button class="orders-button all-hands" id="all-hands" hidden>All hands</button><button class="orders-button" id="boarding-orders" aria-haspopup="dialog">Crew orders</button><button class="resume" id="pause">Resume ▶</button></div>
+      <div class="command-strip"><section class="coach" id="coach" hidden aria-labelledby="coach-title" aria-live="polite"><div class="coach-text"><b id="coach-title"></b> <span id="coach-body"></span> <em id="coach-example"></em></div><div class="coach-actions"><button class="primary" id="coach-ok">Got it</button><button class="secondary" id="coach-skip">Skip tips</button></div></section><p id="command-hint" aria-live="polite"><b id="hint-primary"></b><span id="hint-secondary"></span></p><span class="charge-badge" id="charge-badge"></span><span class="last-event" id="last-event"></span><button class="orders-button all-hands" id="all-hands" hidden>All hands</button><button class="orders-button" id="boarding-orders" aria-haspopup="dialog">Crew orders</button><button class="resume" id="pause">Resume ▶</button></div>
       <div class="crew-roster" style="--crew-count:${player.crew.length}" aria-label="Crew">${player.crew.map((p, i) => `<button class="crew-card" data-crew="${esc(p.id)}" data-mark="${marks.get(p.id) ?? ''}" aria-pressed="false" style="--crew-color:${crewColors[i % 5]}"><span class="crew-avatar" aria-hidden="true"><span class="crew-mark">${markSvg(pirateMark(p.name, marks.get(p.id) ?? 'circle'), 18)}</span></span><span class="crew-name" id="crew-name-${i}"></span><span class="crew-trait" id="crew-trait-${i}"></span><span class="crew-location" id="crew-location-${i}"></span><span class="crew-vitals"><span class="crew-hp" id="crew-health-${i}"></span><span class="crew-morale" id="crew-morale-${i}"></span></span><span class="health-track"><i id="health-bar-${i}"></i></span></button>`).join('')}</div>
-      <div class="power-rail"><div class="power-budget" id="power-budget" role="img"><small>POWER</small><strong id="power-free">0</strong><small>spare</small></div>${SYSTEMS.map(s => `<div class="system" data-system="${s}"><button class="power-step" data-power="${s}" data-delta="-1" aria-label="Remove power from ${labels[s]}">−</button><button class="system-label" data-select-system="${s}" aria-label="${esc(systemLabel(battle!, s))}"><span class="sym">${symbols[s]}</span><strong><span class="long">${labels[s]}</span><span class="short">${shortLabels[s]}</span></strong><small><b id="system-value-${s}"></b><span class="unit" id="system-unit-${s}"></span></small><em class="system-cause" id="system-cause-${s}"></em><span class="power-pips" id="pips-${s}"></span></button><button class="power-step" data-power="${s}" data-delta="1" aria-label="Add power to ${labels[s]}">+</button></div>`).join('')}</div>
-      <section class="coach" id="coach" hidden aria-labelledby="coach-title" aria-live="polite"><div class="coach-text"><b id="coach-title"></b> <span id="coach-body"></span> <em id="coach-example"></em></div><div class="coach-actions"><button class="primary" id="coach-ok">Got it</button><button class="secondary" id="coach-skip">Skip tips</button></div></section></main>`;
+      <div class="power-rail"><div class="power-budget" id="power-budget" role="img"><small>POWER</small><strong id="power-free">0</strong><small>spare</small></div>${SYSTEMS.map(s => `<div class="system" data-system="${s}"><button class="power-step" data-power="${s}" data-delta="-1" aria-label="Remove power from ${labels[s]}">−</button><button class="system-label" data-select-system="${s}" aria-label="${esc(systemLabel(battle!, s))}"><span class="sym">${symbols[s]}</span><strong><span class="long">${labels[s]}</span><span class="short">${shortLabels[s]}</span></strong><small><b id="system-value-${s}"></b><span class="unit" id="system-unit-${s}"></span></small><em class="system-cause" id="system-cause-${s}"></em><span class="power-pips" id="pips-${s}"></span></button><button class="power-step" data-power="${s}" data-delta="1" aria-label="Add power to ${labels[s]}">+</button></div>`).join('')}</div></main>`;
     // Restored names are text, never markup.
     const avatars = app.querySelectorAll<HTMLElement>('.crew-avatar');
     player.crew.forEach((p, i) => {
@@ -411,7 +410,7 @@ export function createApp(env: AppEnv): AppHandle {
       $('#coach-title')!.textContent = tip.title; $('#coach-body')!.textContent = tip.body; $('#coach-example')!.textContent = tip.example;
       el.dataset.dock = 'power';
     }
-    coach = kind; el.hidden = false;
+    coach = kind; coachSelected = ui.selectedId; el.hidden = false;
     if (kind === 'hook') {
       coachReturnFocus = doc.activeElement instanceof win.HTMLElement && app.contains(doc.activeElement) ? doc.activeElement : null;
       if (coachReturnFocus) $('#coach-ok')!.focus({ preventScroll: true });
@@ -517,8 +516,9 @@ export function createApp(env: AppEnv): AppHandle {
     $('#pause-banner')?.classList.toggle('hidden', !c.paused);
     const prompt = commandPrompt(c, ui);
     set('hint-primary', prompt.primary.text); set('hint-secondary', prompt.secondary);
-    // On phones the aim tip sits on the command line, so it steps aside while that line answers the captain.
-    $('#coach')?.classList.toggle('yields', coach === 'aim' && (!!ui.selectedId || ui.mode !== 'inspect' || !!ui.feedback));
+    // On phones a tip takes the command line, so it steps aside while that line answers the captain. A pirate
+    // already selected when the boarding tip paused the battle is no answer: that tip must still be seen.
+    $('#coach')?.classList.toggle('yields', !!coach && (!!ui.feedback || ui.mode === 'aim' || ui.mode === 'board' || (!!ui.selectedId && ui.selectedId !== coachSelected)));
     const hint = $('#command-hint'); if (hint && hint.dataset.tone !== prompt.primary.tone) hint.dataset.tone = prompt.primary.tone;
     // Only the hint gives way to All hands: Crew orders and Resume keep their place, so a second tap as it
     // leaves lands on the hint, never on Resume.

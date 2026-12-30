@@ -32,6 +32,7 @@ The seed fixes the chart and every battle's dice. The passages and orders matter
 | `victory` | 667×320, 844×390, 1440×900 | 22: `sea-1-0` drowned gold, `sea-2-0`, `sea-3-0` port, `sea-4-0`, `sea-5-0` drowned gold, Sovereign | Aim, power, boarding, retreat and All hands. Two recruits bought, with a reload between them. A reload mid-battle returns to the same opening. Three wins with a crew of five. Restart leaves nothing behind. |
 | `fog-defeat` | 667×320, 1440×900 | 2: `sea-1-2` haunted reef, `sea-2-2` in the fog, `sea-3-1` | The first contact costs 30 hull and can be survived. The warning outlives a reload. The second contact ends the voyage. Restart. |
 | `sunk` | 844×390 | 22: `sea-1-1` pay the dead, `sea-2-1` with guns, ward and sails unpowered | Losing a battle on its own ticks. The title offers no finished voyage. |
+| `tips` | 667×320, 667×375, 844×390 | 22: `sea-1-1` drowned gold, `sea-2-1` | The opening tip and the boarding tip can be read and dismissed. Neither lies over the crew, the power, Crew orders, All hands or Resume. Each gives way to an order's answer and comes back. |
 | `interrupted` | 667×320, 844×390 | 22: `sea-1-1` drowned gold, `sea-2-1` | Pause, a turn to portrait mid-battle and another over a dialog, on the ordinary browser clock. |
 | `keyboard` | 1440×900 | 22: `sea-1-1` pay the dead, `sea-2-1` | No mouse at all. Dialogs trap focus and return it. Escape cannot skip the captain's decision. |
 

@@ -42,12 +42,17 @@ body.in-battle .save-status:not(:empty){position:absolute;top:46px;right:max(8px
 .system-label small{font-size:11px;line-height:12px}
 .system-cause{font-size:10px;line-height:10px;letter-spacing:-.4px}
 
-/* ---- the aim tip takes the command line, which says the same thing; crew, power and Resume stay in reach ---- */
-.coach{font:11px/1.2 system-ui,sans-serif}
-.coach[data-dock="crew"]{bottom:calc(var(--rail-h) + var(--crew-h) + var(--safe-b));height:44px;left:max(8px,env(safe-area-inset-left));right:calc(max(1.5%,env(safe-area-inset-left)) + 111px);gap:8px;padding:0 0 0 8px;font:11px/1.2 system-ui,sans-serif;background:#15332f;box-shadow:none}
-.coach[data-dock="crew"].yields{display:none}
-.coach-actions{gap:4px}
-.coach-actions button{padding:0 10px;font-size:11px}
+/* ---- a tip stands in for the command line and its charge. It is laid out in that row, beside All hands, Crew
+   orders and Resume, so it cannot cover them, the crew or the power rail. A longer tip grows up over the hull. ---- */
+.command-strip .coach{position:relative;inset:auto;flex:1 1 0;min-width:0;min-height:44px;align-self:flex-end;gap:6px;padding:0 0 0 8px;border:0;outline:1px solid #9cc9a6;outline-offset:-1px;box-shadow:none;background:#15332f;font:11px/1.2 system-ui,sans-serif}
+.command-strip .coach:is([hidden],.yields){display:none}
+.coach:not([hidden],.yields)~:is(#command-hint,.charge-badge){display:none}
+.coach-text{padding:3px 0}
+.coach-actions{gap:4px;align-self:stretch}
+.coach-actions button{padding:0 6px;font-size:11px;line-height:1.2}
+.coach-actions #coach-skip{width:48px}
+/* The boarding tip is the last one: skipping the rest is the same as Got it, and its words need the width. */
+.coach[data-dock="power"] #coach-skip{display:none}
 }
 @media(max-width:700px) and (max-height:470px) and (orientation:landscape){.system-label strong{font-size:11px}}
 @media(max-height:374px) and (orientation:landscape){
@@ -55,6 +60,9 @@ body.in-battle .save-status:not(:empty){position:absolute;top:46px;right:max(8px
 .crew-card .crew-name{line-height:15px}
 .crew-card .crew-vitals{line-height:13px}
 .crew-roster .crew-card .health-track{height:4px}
+/* Only a strip of hull lies between the rooms and the command line here, so four lines must fit in it. */
+.coach-text{padding:1px 0}
+.command-strip .coach:has(~.all-hands:not([hidden])){font-size:10px;line-height:1.15}
 .system-label{gap:0}
 .power-budget strong{font-size:16px;line-height:16px}
 }
