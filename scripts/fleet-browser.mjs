@@ -182,6 +182,8 @@ async function play(browser, name, [id, cols, rows, crew]) {
   assert.equal(await tab.evaluate(key => JSON.parse(localStorage.getItem(key)).player.hullClass, KEY), id);
   await tab.tap(`dialog [data-ship="${other2}"]`); await tab.waitForTimeout(150);
   await tab.evaluate(() => dispatchEvent(new Event('pagehide')));
+  // WebKit tells the other tab about a write a moment later. What matters is what the old tab does once it knows.
+  await page.waitForFunction(([key, hull]) => JSON.parse(localStorage.getItem(key))?.player.hullClass === hull, [KEY, other2], { polling: 50 });
   assert.equal((await state()).player.hullClass, other2, 'An old tab wrote over a newer battle'); await tab.close();
   await tap('#help'); await tap('#reset'); await tap('#confirm'); await selected('#wide');
   assert.equal((await state()).elapsed, 0);
