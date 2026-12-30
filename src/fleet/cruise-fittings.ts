@@ -40,6 +40,8 @@ export const launchFittings = (hull: HullId): Loadout => ({
   oars: Object.fromEntries(benchesOf(hull).map(s => [s.id, false])),
 });
 
+/** The hull with what is really on it, for `spaceName`. A place is then called in harbour what it is called at sea. */
+export const asFitted = ({ hull, loadout }: Pick<Cruise, 'hull' | 'loadout'>) => ({ hullClass: hull, mounts: loadout.mounts, oars: loadout.oars });
 export function fittedAt({ loadout }: Pick<Cruise, 'loadout'>, bay: number): Item | null {
   const mount = loadout.mounts[bay];
   return loadout.oars[bay] ? 'oars' : mount && mount !== 'empty' ? mount : null;
