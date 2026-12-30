@@ -18,7 +18,7 @@ In harbour the ship lies on the left with her damage, fittings and crew as they 
 4. **Aim** points every gun at one enemy room. Pick a single gun first to give it a target of its own. The harpoon and the kind of shot are in the same row.
 5. **Harpoon** needs a pirate to load it. Fired, it holds the ships together and winds them closer until it is cut, let go or worn through. **Round shot** breaks hull and rooms. **Chain shot** tears sails and does half the damage to the hull. A single fight carries both; a voyage starts with round shot.
 6. **Board** sends the chosen crew over the rail to a room on the Black Fin. **Come home** brings them back.
-7. **Helm** sets the range: close in, hold, evade or pull away. It needs somebody at the wheel. **Sea** shows the distance and whether it is opening. Boarders cross only at close range. **Cut line** frees the ship from a hook at once, and from a harpoon after four seconds at the wheel. Two pirates at the oars keep a ship moving without sails, and get tired. Pull far enough away and the fight ends in an escape.
+7. **Helm** sets the range: close in, hold, evade or pull away. It needs somebody at the wheel. **Sea** shows the distance and whether it is opening. Boarders cross only at close range. The cut button says whose line it would cut. **Cut theirs** frees the ship from an enemy hook at once, and from a harpoon after four seconds at the wheel. Our own boarders stay on their line. **Cut ours** appears only when nothing of the enemy’s holds us, and calls our boarding off. Two pirates at the oars keep a ship moving without sails, and get tired. Pull far enough away and the fight ends in an escape.
 8. **Power** shares six points between the guns, ward, sails and pumps. Kestrel has guns only.
 
 Red warnings at the top left name the room in danger and count down. Tap one to go there.
@@ -31,7 +31,7 @@ Fire, water, holes, broken machinery and captured colours are drawn in the room 
 
 ## What the ships show
 
-Torn and lost canvas follows the health of the rigging that works it. Oars move only while somebody rows and the helm has a use for them. A struck pirate shows a star for a moment. When a battle ends the beaten ship goes down behind the waves; with reduced motion she is gone at once.
+Torn and lost canvas follows the health of the rigging that works it. Oars move only while somebody rows and the helm has a use for them. A harpoon’s iron lies on its mount only while it is loaded. A struck pirate shows a star for a moment. When a battle ends the beaten ship goes down behind the waves; with reduced motion she is gone at once.
 
 ## Save
 

@@ -33,8 +33,9 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const check = async () => {
     const issues = await page.evaluate(() => [...document.querySelectorAll('main button:not([data-bay])')].filter(b => {
       if (!b.getClientRects().length || b.closest('#guns')) return false;
+      // On a phone innerWidth grows with whatever sticks out, so ask for the screen itself.
       const r = b.getBoundingClientRect();
-      return r.width < 43.98 || r.height < 43.98 || r.left < -.1 || r.right > innerWidth + .1 || r.top < -.1 || r.bottom > innerHeight + .1
+      return r.width < 43.98 || r.height < 43.98 || r.left < -.1 || r.right > visualViewport.width + .1 || (b.closest('#helm') && b.scrollWidth > b.clientWidth) || r.top < -.1 || r.bottom > innerHeight + .1
         || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
     }).map(b => b.id || b.textContent));
     assert.deepEqual(issues, [], JSON.stringify(page.viewportSize()) + ' ' + id);
@@ -142,9 +143,9 @@ async function play(browser, name, [id, cols, rows, crew]) {
   for (let i = 0; i < 4 && !await page.isVisible(bay(0, 0)); i++) { const sea = await page.locator('#sea').boundingBox(); await drag([sea.x + 200, sea.y + 90], [sea.x + 440, sea.y + 90], 30); }
   await touch(bay(0, 0)); await tap('#clear'); await tap('#pause');
   await page.waitForFunction(() => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem('skeleton-crew.fleet-battle')).player.crew.find(p => p.id === 'kit').room === 0; }, null, { timeout: 15000 });
-  await tap('#wheel'); await page.waitForSelector('[data-helm="close"]:enabled'); await check(); await tap('[data-helm="evade"]'); await selected('[data-helm="evade"]');
+  await tap('#wheel'); await page.waitForSelector('[data-helm="close"]:enabled'); await tap('#pause'); await check(); await tap('[data-helm="evade"]'); await selected('[data-helm="evade"]');
   assert.equal((await state()).helm.orders.player, 'evade'); await snap('helm');
-  await tap('[data-helm="maintain"]'); await tap('#back'); await tap('#pause');
+  await tap('[data-helm="maintain"]'); await tap('#back');
 
   // A finger held on a room while the camera follows someone still means that room.
   await tap('#crew'); await tap('[data-mate="kit"]'); await tap('[data-deck="0"]');
@@ -200,13 +201,44 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await tap('#help'); await tap('#reset'); await tap('#confirm'); await selected('#wide');
   const fresh = await state(); assert.equal(fresh.elapsed, 0);
   // A loaded harpoon: change the shot, fire, hold the other ship and let her go.
-  fresh.player.harpoons[0].charge = 1;
+  // Her own hook is not ready, or a raid on a slow machine would put Cut line where Let go is.
+  fresh.player.harpoons[0].charge = 1; fresh.boarding.hooks.enemy.cooldown = 12;
   await page.evaluate(([key, save]) => { addEventListener('pagehide', e => e.stopImmediatePropagation(), { capture: true }); localStorage.setItem(key, save); }, [KEY, JSON.stringify(fresh)]);
   await page.reload(); await page.waitForSelector('#fleet svg'); await settled();
   await tap('#aim'); await tap('#load'); assert.equal((await state()).player.ammo, 'chain'); assert.match(await text('[data-iron]'), /Ready/);
   await tap('[data-iron]'); assert((await state()).player.harpoons[0].shot, 'The harpoon stayed aboard'); await tap('#cancel'); await tap('#pause');
   await page.waitForFunction(key => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem(key)).player.harpoons[0].line !== null; }, KEY); await tap('#pause');
   await tap('#wide'); await snap('harpoon'); await tap('#wheel'); await check(); await tap('#let-go'); assert.equal((await state()).player.harpoons[0].line, null); await tap('#back');
+  // Held by an enemy harpoon with our own hook out. Cutting leaves our party alone, and nothing can call them off meanwhile.
+  const load = async save => {
+    await page.evaluate(([key, save]) => { addEventListener('pagehide', e => e.stopImmediatePropagation(), { capture: true }); localStorage.setItem(key, save); }, [KEY, JSON.stringify(save)]);
+    await page.reload(); await page.waitForSelector('#fleet svg'); await settled();
+  };
+  const caught = structuredClone(fresh), hand = caught.player.crew.find(p => p.id === 'nell'), mate = caught.player.crew.find(p => p.id !== 'nell' && p.id !== 'kit'), rail = cols - 1;
+  Object.assign(caught.enemy.harpoons[0], { charge: 0, line: 1 }); caught.helm.gap = 300; caught.helm.wheel.player = 'kit'; caught.helm.steering.player = true;
+  for (const [p, room] of [[caught.player.crew.find(p => p.id === 'kit'), 0], [mate, 0], [hand, rail]]) Object.assign(p, { room, destination: room, travel: 0 });
+  hand.transit = { originShip: 'player', originRoom: rail, destinationShip: 'enemy', destinationRoom: 0, phase: 'attachment', remaining: 1.5, retreat: false };
+  Object.assign(caught.boarding.hooks.player, { queue: ['nell'], line: { by: 'nell', age: .5, next: 0 } });
+  await load(caught); assert.equal((await state()).boarding.hooks.player.line.by, 'nell', 'The edited save was refused');
+  await tap('#alerts [data-line="yes"]'); assert.equal(await text('#cut'), 'Cut theirs');
+  for (const [w, h] of [[568, 320], [667, 320], [844, 390]]) { await size(w, h); await check(); }
+  await tap('#cut'); assert.match(await text('#notice'), /Cutting their harpoon line/); assert.equal(await text('#cut'), 'Cutting 4s'); assert(await page.isDisabled('#cut'));
+  const out = await state(); assert.equal(out.enemy.harpoons[0].cut, 0); assert.equal(out.player.crew.find(p => p.id === 'nell').transit.phase, 'attachment', 'Our own party was called off'); await snap('cutting');
+  // The wheel changes hands in the pause. The new hand starts again at once, and keeps at it when the clock runs.
+  await tap('#back'); await tap('#crew'); await tap('[data-mate="kit"]'); await tap('#home'); await tap(`[data-deck="${rows - 1}"]`);
+  const below = await page.evaluate(n => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)).find(b => b >= n), cols * (rows - 1));
+  await touch(bay(0, below)); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, below));
+  await tap('#clear'); await tap('#wheel'); assert.equal(await text('#cut'), 'Cut theirs'); await tap('#cut'); await tap('#pause'); await page.waitForTimeout(700); await tap('#pause');
+  const worked = await state(); assert.equal(worked.helm.wheel.player, mate.id); assert(worked.enemy.harpoons[0].cut > 0, 'The cut was thrown away');
+  // With nothing of theirs left, the same button cuts our own line and says whose it is.
+  caught.enemy.harpoons[0].line = null; await load(caught);
+  await tap('#wheel'); assert.equal(await text('#cut'), 'Cut ours'); await tap('#cut'); assert.match(await text('#notice'), /Our line is cut · Nell turns back/);
+  assert.equal((await state()).player.crew.find(p => p.id === 'nell').transit, null);
+  // Those aboard the Black Fin did not go down with the ship that sank.
+  delete hand.transit; Object.assign(hand, { shipId: 'enemy', room: rail, destination: rail, transit: null }); caught.boarding.hooks.player = structuredClone(fresh.boarding.hooks.player);
+  Object.assign(caught.player, { hull: .5, ward: 0, power: { cannons: 0, ward: 0, sails: 0, pumps: 0 } }); for (const g of caught.enemy.guns) g.charge = .97; await load(caught);
+  assert.equal((await state()).player.hull, .5, 'The edited save was refused');
+  await tap('#pause'); await page.waitForSelector('#result:not([hidden])', { timeout: 40000 }); assert.equal(await text('#ashore'), 'Nell is lost aboard the Black Fin'); await snap('ashore');
   assert.equal(await page.evaluate(() => localStorage.getItem('skeleton-crew.voyage')), 'preserve');
   assert.deepEqual(errors, []);
   await context.close();
@@ -216,6 +248,6 @@ for (const name of engines) {
   const browser = await playwright[name].launch();
   try {
     await Promise.all(ships.map(ship => play(browser, name, ship)));
-    console.log(name, 'passed on all four ships: every space, orders, aiming, power, boarding, harpoons, rotation, reload and seven screen sizes');
+    console.log(name, 'passed on all four ships: every space, orders, aiming, power, boarding, harpoons, cutting lines, rotation, reload and seven screen sizes');
   } finally { await browser.close(); }
 }
