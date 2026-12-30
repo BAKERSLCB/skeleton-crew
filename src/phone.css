@@ -51,15 +51,17 @@ body.in-battle .save-status:not(:empty){position:absolute;top:46px;right:max(8px
 .system-label small{font-size:11px;line-height:12px}
 .system-cause{font-size:10px;line-height:10px;letter-spacing:-.4px}
 
-/* ---- the aim tip takes the command line, which says the same thing; crew, power, Crew orders and Resume stay in reach ---- */
-.orders-button:not(.all-hands){width:100px;padding-inline:4px}
-.coach{font:11px/1.2 system-ui,sans-serif}
-.coach[data-dock="crew"]{bottom:calc(var(--rail-h) + var(--crew-h) + var(--safe-b));height:44px;left:max(8px,env(safe-area-inset-left));right:calc(max(1.5%,env(safe-area-inset-left)) + 219px);gap:8px;padding:0 0 0 8px;font:11px/1.2 system-ui,sans-serif;background:#15332f;box-shadow:none}
-.coach[data-dock="crew"].yields{display:none}
-/* The boarding tip stays on the power rail, clear of the crew it asks for. */
-.coach[data-dock="power"]{padding-block:0}
-.coach-actions{gap:4px}
-.coach-actions button{padding:0 10px;font-size:11px}
+/* ---- a tip stands in for the command line and its charge. It is laid out in that row, beside All hands, Crew
+   orders and Resume, so it cannot cover them, the crew or the power rail. A longer tip grows up over the hull. ---- */
+.command-strip .coach{position:relative;inset:auto;flex:1 1 0;min-width:0;min-height:44px;align-self:flex-end;gap:6px;padding:0 0 0 8px;border:0;outline:1px solid #9cc9a6;outline-offset:-1px;box-shadow:none;background:#15332f;font:11px/1.2 system-ui,sans-serif}
+.command-strip .coach:is([hidden],.yields){display:none}
+.coach:not([hidden],.yields)~:is(#command-hint,.charge-badge){display:none}
+.coach-text{padding:3px 0}
+.coach-actions{gap:4px;align-self:stretch}
+.coach-actions button{padding:0 6px;font-size:11px;line-height:1.2}
+.coach-actions #coach-skip{width:48px}
+/* The boarding tip is the last one: skipping the rest is the same as Got it, and its words need the width. */
+.coach[data-dock="power"] #coach-skip{display:none}
 }
 @media(max-width:700px) and (max-height:470px) and (orientation:landscape){
 /* A notch on each side leaves the labels 44px between their buttons. */
@@ -69,8 +71,6 @@ body.in-battle .save-status:not(:empty){position:absolute;top:46px;right:max(8px
 .crew-roster[style*="--crew-count:5"] .crew-card .crew-vitals{font-size:10px}
 }
 @media(max-width:780px) and (max-height:470px) and (orientation:landscape){
-/* What the shots do is on the command line, so a narrow tip only says how to aim. */
-.coach[data-dock="crew"] #coach-body{display:none}
 /* "Salvage rig" is written over the ship; here it would be cut short. */
 .ship-kind{display:none}
 }
@@ -85,6 +85,9 @@ body.in-battle .save-status:not(:empty){position:absolute;top:46px;right:max(8px
 .crew-card .crew-vitals{line-height:13px}
 .crew-roster:is([style*="--crew-count:4"],[style*="--crew-count:5"]) .crew-card .crew-vitals{line-height:12px}
 .crew-roster .crew-card .health-track{height:4px}
+/* Only a strip of hull lies between the rooms and the command line here, so four lines must fit in it. */
+.coach-text{padding:1px 0}
+.command-strip .coach:has(~.all-hands:not([hidden])){font-size:10px;line-height:1.15}
 .system-label{gap:0}
 .power-budget strong{font-size:16px;line-height:16px}
 }

@@ -66,7 +66,7 @@
 /* ---- teaching tips (#14): docked over the crew roster or power rail, never over rooms ---- */
 .battle-screen{position:relative}
 .coach[hidden]{display:none}
-.coach{position:absolute;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));z-index:6;display:flex;align-items:center;gap:12px;padding:6px 10px;background:#15332fee;border:1px solid #9cc9a6;box-shadow:0 6px 30px #0008;font-size:13px;line-height:1.35}
+.coach{position:absolute;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));z-index:6;display:flex;align-items:center;gap:12px;padding:6px 10px;background:#15332fee;border:1px solid #9cc9a6;box-shadow:0 6px 30px #0008;color:#e5e6d2;font:13px/1.35 Georgia,'Times New Roman',serif}
 .coach[data-dock="crew"]{bottom:calc(var(--rail-h,61px) + var(--crew-h,51px) + 2px);transform:translateY(0)}
 .coach[data-dock="power"]{bottom:max(2px,env(safe-area-inset-bottom))}
 .coach-text{flex:1;min-width:0}

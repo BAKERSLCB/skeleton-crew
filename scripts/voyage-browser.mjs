@@ -16,7 +16,7 @@ const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage';
 const dist = resolve(root, process.env.DIST || 'dist'), failures = resolve(root, 'work/browser-failures'), captures = process.env.CAPTURES;
 const phone = (width, height) => ({ width, height, touch: true }), desktop = (width, height) => ({ width, height, touch: false });
 const LIMIT = 180_000, SETTLE = 500;
-const COMPACT = phone(667, 320), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
+const COMPACT = phone(667, 320), SMALL = phone(667, 375), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
 
 // ---- static server: dist/ at the Pages path, nothing anywhere else -------------------
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json' };
@@ -245,7 +245,7 @@ class Voyage {
       if (state === 'running') continue;
       assert.equal(state, 'tip', 'the battle paused without a reason');
       this.note('boarding tip');
-      await this.says('#coach', /hook|board/i); await this.reachable('#coach-ok'); await this.snap('tip');
+      if (this.size.touch) await this.tip(/hook|board/i, 'tip'); else { await this.says('#coach', /hook|board/i); await this.reachable('#coach-ok'); await this.snap('tip'); }
       await this.press('#coach-ok'); assert(!await this.$('#coach').isVisible());
       await this.resume();
     }
@@ -271,6 +271,23 @@ class Voyage {
     await this.press('#all-hands'); await this.says('#hint-primary', /^All hands: /);
     await this.resume();
   }
+  /** The whole tip can be read and dismissed, and no part of it lies over the crew, the power or another control. */
+  async tip(expected, name) {
+    await this.says('#coach', expected);
+    const { unseen, over } = await this.$('#coach').evaluate(e => {
+      const tip = e.getBoundingClientRect();
+      const over = [...document.querySelectorAll('#app header button, .battle-screen button, .power-budget')].filter(b => !e.contains(b) && b.getClientRects().length).filter(b => {
+        const r = b.getBoundingClientRect();
+        return Math.min(r.right, tip.right) - Math.max(r.left, tip.left) > 1 && Math.min(r.bottom, tip.bottom) - Math.max(r.top, tip.top) > 1.5;
+      });
+      return { unseen: window.voyageRead(e.querySelector('.coach-text')).unseen, over: over.map(b => b.getAttribute('aria-label') ?? b.textContent) };
+    });
+    await this.snap(name);
+    assert.deepEqual(unseen, [], 'part of the tip cannot be read'); assert.deepEqual(over, [], 'the tip lies over controls');
+    await this.allReachable();
+  }
+  /** The tip has given its place to the command line, which must be readable. */
+  async noTip(hint, name) { assert(!await this.$('#coach').isVisible(), 'the tip is still showing'); await this.says('#hint-primary', hint); await this.allReachable(); await this.snap(name); }
   // ---- port
   async buy(item, price) {
     this.note(`buy ${item}`);
@@ -362,6 +379,34 @@ async function sunk(v, url) {
   await v.press('#end-title', { scrolls: true });
   await v.reachable('#new-voyage'); assert.equal(await v.$('#continue').count(), 0);
   await v.newVoyage(9);
+}
+/** Seed 22: the opening tip and the boarding tip on a phone, through every order that could meet them. */
+async function tips(v, url) {
+  const opening = /^Sink the Black Fin\..*To aim: tap ✹ Cannons, then an enemy room\. Then Resume ▶\.Got itSkip tips$/;
+  await v.open(url); await v.newVoyage(22);
+  await v.sail('sea-1-1'); await v.answer(0, 25);
+  await v.sail('sea-2-1'); await v.opening(); await v.tip(opening, 'tip-opening');
+  // Each order takes the command line for its answer; the tip returns once that is done with.
+  await v.press('[data-crew="nell"]'); await v.noTip(/Nell/, 'tip-crew');
+  await v.press('[data-crew="nell"]'); await v.tip(opening, 'tip-crew-done');
+  await v.press('[data-select-system="cannons"]'); await v.noTip(/Aim|Cannons/, 'tip-aiming');
+  await v.press(v.room('enemy', 1)); await v.noTip(/^Target: enemy Ward-witch/, 'tip-aimed');
+  await v.power('sails', -1); await v.tip(opening, 'tip-power');
+  await v.press('#boarding-orders'); await v.press('#close'); await v.tip(opening, 'tip-orders-closed');
+  // With a pirate away from their post, All hands shares the row too.
+  await v.press('[data-crew="nell"]'); await v.press(v.room('player', 5)); await v.noTip(/Nell/, 'tip-moved');
+  if (await v.$('[data-crew="nell"]').getAttribute('aria-pressed') === 'true') await v.press('[data-crew="nell"]');
+  await v.power('sails', 1); await v.reachable('#all-hands'); await v.tip(opening, 'tip-all-hands');
+  // Resume is an answer too. A pirate selected beforehand must not hide the boarding tip that pauses the battle.
+  await v.press('[data-crew="rook"]'); await v.press('[data-select-system="cannons"]'); await v.resume(); assert(!await v.$('#coach').isVisible());
+  assert.equal(await v.page.evaluate(() => window.voyageAdvance(120)), 'tip');
+  const boarders = /^Boarders! A hook is on your .*Crew in the room fight back\..*Got it$/;
+  await v.tip(boarders, 'tip-boarders');
+  await v.press('[data-crew="vesper"]'); await v.noTip(/hook/i, 'tip-boarders-crew');
+  await v.press('[data-crew="vesper"]'); await v.tip(boarders, 'tip-boarders-again');
+  await v.press('#coach-ok'); assert(!await v.$('#coach').isVisible()); await v.allReachable();
+  const { tutorial } = await v.save(); assert.deepEqual([tutorial.aim, tutorial.hook], [true, true]);
+  await v.resume();
 }
 /** Seed 22 on the ordinary browser clock: pause, a turn to portrait mid-battle and one with a dialog open. */
 async function interrupted(v, url) {
@@ -522,6 +567,9 @@ const scenarios = [
   { name: 'fog-defeat', size: COMPACT, seeds: [2, 8], run: fogDefeat },
   { name: 'fog-defeat', size: DESKTOP, seeds: [2, 8], run: fogDefeat },
   { name: 'sunk', size: REGULAR, seeds: [22, 9], run: sunk },
+  { name: 'tips', size: REGULAR, seeds: [22], run: tips },
+  { name: 'tips', size: SMALL, seeds: [22], run: tips },
+  { name: 'tips', size: COMPACT, seeds: [22], run: tips },
   { name: 'interrupted', size: REGULAR, seeds: [22], run: interrupted, realTime: true },
   { name: 'interrupted', size: COMPACT, seeds: [22], run: interrupted, realTime: true },
   { name: 'still', size: REGULAR, seeds: [22], run: still, realTime: true },
