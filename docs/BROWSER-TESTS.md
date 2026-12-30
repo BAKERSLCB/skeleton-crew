@@ -35,7 +35,7 @@ The seed fixes the chart and every battle's dice. The passages and orders matter
 | `interrupted` | 667×320, 844×390 | 22: `sea-1-1` drowned gold, `sea-2-1` | Pause, a turn to portrait mid-battle and another over a dialog, on the ordinary browser clock. |
 | `still` | 667×320, 844×390 | 22: `sea-1-1` drowned gold, `sea-2-1` | A settled paused battle makes no canvas call and changes nothing on the page. A late painting, selection, order, dialog, resize, turn, pixel ratio, motion setting, return from the background or restored canvas each redraws it, then it settles again. One frame loop throughout, and no clock jump after a pause. |
 | `warned-once` | 667×320 | 22, with an uneasy crew: `sea-1-1` pay the dead | The mutiny warning stays silent after a reload and sounds on the next arrival. |
-| `insets` | 667×320, then 812×330, 844×340, 667×375, 844×390 | 22: `sea-1-1` drowned gold, `sea-2-1` | With a notch and a home indicator nothing scrolls and no button lies under either. Chromium only: WebKit cannot pretend to have insets. |
+| `insets` | 667×320, then 740×360, 812×330, 844×340, 667×375, 844×390 | 22: `sea-1-0` drowned gold, `sea-2-0`, `sea-3-0` port, `sea-4-0` | With a notch and a home indicator nothing scrolls and no button lies under either. With a crew of five and Rook aboard the enemy, no name or place on a crew card is cut short. Chromium only: WebKit cannot pretend to have insets. |
 | `keyboard` | 1440×900 | 22: `sea-1-1` pay the dead, `sea-2-1` | No mouse at all. Dialogs trap focus and return it. Escape cannot skip the captain's decision. |
 
 Purses, hulls and warnings are asserted at each step. When a rule changes, expect a route to need another look: run with `VERBOSE=1` and `CAPTURES`, then update the route here and in the script.

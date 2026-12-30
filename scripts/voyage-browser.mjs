@@ -90,6 +90,7 @@ function eyes() {
     if (!lines.length || style.visibility !== 'visible') return 'hidden';
     if (faint(e) || /^rgba\(.*, 0\)$/.test(style.color)) return 'transparent';
     if (!lines.every(inside)) return 'outside the screen';
+    if (style.textOverflow === 'ellipsis' && e.scrollWidth > e.clientWidth) return 'cut short';
     if (style.pointerEvents === 'none') return ''; // The page cannot be asked what lies over these.
     const shows = (x, y) => e.contains(document.elementFromPoint(x, y));
     return lines.every(r => { const edge = Math.min(3, r.width / 4); return [r.left + edge, (r.left + r.right) / 2, r.right - edge].every(x => shows(x, (r.top + r.bottom) / 2)); }) ? '' : 'covered or cut off';
@@ -471,19 +472,40 @@ async function insets(v, url) {
   const session = await page.context().newCDPSession(page).catch(() => null);
   if (!session) { v.note('no insets in this engine'); return; }
   await session.send('Emulation.setSafeAreaInsetsOverride', { insets: { ...edge, leftMax: edge.left, rightMax: edge.right, topMax: edge.top, bottomMax: edge.bottom } });
+  const everySize = async (name, check) => {
+    for (const [width, height] of [[667, 320], [740, 360], [812, 330], [844, 340], [667, 375], [844, 390]]) {
+      await page.setViewportSize({ width, height }); await page.waitForTimeout(150);
+      const outside = await page.evaluate(({ left, right, bottom }) => [
+        ...document.documentElement.scrollHeight > innerHeight ? [`the page is ${document.documentElement.scrollHeight}px tall`] : [],
+        ...[...document.querySelectorAll('header button, .battle-screen button')].filter(b => b.getClientRects().length).filter(b => {
+          const r = b.getBoundingClientRect(); return r.left < left - 1 || r.right > innerWidth - right + 1 || r.bottom > innerHeight - bottom + 1;
+        }).map(b => b.id || b.ariaLabel || b.className)], edge);
+      assert.deepEqual(outside, [], `at ${width}×${height}`);
+      await v.allReachable(); await check?.(`at ${width}×${height}`); await v.snap(`${name}-${width}x${height}`);
+    }
+    await page.setViewportSize({ width: v.size.width, height: v.size.height });
+  };
   await v.open(url); await v.newVoyage(22);
-  await v.sail('sea-1-1'); await v.answer(0, 25);
-  await v.sail('sea-2-1'); await v.opening(); await v.press('#coach-skip');
-  for (const [width, height] of [[667, 320], [812, 330], [844, 340], [667, 375], [844, 390]]) {
-    await page.setViewportSize({ width, height }); await page.waitForTimeout(150);
-    const outside = await page.evaluate(({ left, right, bottom }) => [
-      ...document.documentElement.scrollHeight > innerHeight ? [`the page is ${document.documentElement.scrollHeight}px tall`] : [],
-      ...[...document.querySelectorAll('header button, .battle-screen button')].filter(b => b.getClientRects().length).filter(b => {
-        const r = b.getBoundingClientRect(); return r.left < left - 1 || r.right > innerWidth - right + 1 || r.bottom > innerHeight - bottom + 1;
-      }).map(b => b.id || b.ariaLabel || b.className)], edge);
-    assert.deepEqual(outside, [], `at ${width}×${height}`);
-    await v.allReachable(); await v.snap(`insets-${width}x${height}`);
-  }
+  await v.sail('sea-1-0'); await v.answer(0, 25);
+  await v.sail('sea-2-0'); await v.opening(); await v.press('#coach-skip'); await everySize('insets');
+  await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume(); await v.win(35);
+  await v.sail('sea-3-0'); await v.buy('recruit-gunner', 40); await v.buy('recruit-mender', 40); await v.press('.port-leave'); await v.charted(0);
+  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); assert.equal(await v.$('.crew-card').count(), 5);
+  await v.raid('rook', 3);
+  await everySize('insets-five', async at => {
+    await v.says('[data-crew="rook"] .crew-location', 'Enemy Bilge pumps');
+    // Every other place a card can name, on every card. The battle is paused, so nothing writes over them.
+    const cut = await page.evaluate(places => [...document.querySelectorAll('.crew-location')].flatMap(e => {
+      const own = e.textContent, long = places.filter(place => { e.textContent = place; return e.scrollWidth > e.clientWidth; });
+      e.textContent = own; return long;
+    }), [...ROOMS.flatMap(room => [`Enemy ${room}`, `→ ${room}`]), 'Retreat queued', 'Retreating', '✚ Healing']);
+    assert.deepEqual(cut, [], `cut short ${at}`);
+    const names = await page.evaluate(() => [...document.querySelectorAll('.crew-card')].filter(card => {
+      const own = card.className, name = card.querySelector('.crew-name'); card.classList.add('selected');
+      const long = name.scrollWidth > name.clientWidth; card.className = own; return long;
+    }).map(card => card.dataset.crew));
+    assert.deepEqual(names, [], `the name of a selected pirate is cut short ${at}`);
+  });
 }
 const scenarios = [
   { name: 'victory', size: REGULAR, seeds: [22, 7], run: victory },
