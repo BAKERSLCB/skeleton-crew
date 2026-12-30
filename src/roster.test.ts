@@ -10,7 +10,8 @@ import {
 } from './crew-memory';
 import { deriveModifiers } from './equipment';
 import { pirateMark } from './identity';
-import { HELM, RAIL, RIGGING, validLocation } from './locations';
+import { HELM, RAIL, RIGGING } from './locations';
+import { validLocation } from './plans';
 import { createPortStock, isPortStock, purchase, quotePurchase } from './port';
 import { crewCapacity, makeExpandedShip } from './roster';
 import { commitJump, completeVisit, createExpandedRun, createRun, initializePort } from './run';

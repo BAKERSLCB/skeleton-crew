@@ -7,9 +7,10 @@
  * moves them; that, and the gap between the "start" and "done" levels in `UPKEEP`, is what stops dithering.
  */
 import { conscious, occupants } from './boarding';
-import { postOf, stationWorker, SYSTEMS, type Combat, type Pirate, type Room } from './combat';
+import { isStation, postOf, stationWorker, type Combat, type Pirate, type Room } from './combat';
 import { AVOID, roomDistance } from './movement';
-import { DECK_STATIONS, isDeck, LOCATION_NAMES } from './locations';
+import { DECK_STATIONS, LOCATION_NAMES } from './locations';
+import { hasSystem, planOf } from './plans';
 
 export type Duty = 'repel' | 'fire' | 'breach' | 'repair' | 'post';
 /** `rest` has no weight: it is what a badly hurt pirate does when their post is burning or flooded. */
@@ -24,6 +25,8 @@ export const UPKEEP = {
   fire: .25, breach: .2,
   /** A system room below `broken` needs hands, and gets them until it is back to `mended`. */
   broken: 50, mended: 90,
+  /** Hulls without pumps: water worth sending someone to bail, until only a puddle is left. It counts as a repair. */
+  flooded: .2, puddle: .05,
   /** Below this health a pirate does not walk into a room that would hurt them. */
   hurt: 30, drowning: .7,
 } as const;
@@ -33,10 +36,10 @@ const byId = (a: Pirate, b: Pirate) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const same = (a: Job, b: Job | undefined) => a.kind === b?.kind && a.room === b.room;
 
 /** Whether a room needs this upkeep. Work under way goes on until it is finished. */
-function needed(duty: 'fire' | 'breach' | 'repair', r: Room, room: number, underWay: boolean): boolean {
+function needed(duty: 'fire' | 'breach' | 'repair', r: Room, machinery: boolean, underWay: boolean, pumps: boolean): boolean {
   if (duty === 'fire') return underWay ? r.fire > 0 : r.fire >= UPKEEP.fire;
   if (duty === 'breach') return underWay ? r.breach > 0 : r.breach >= UPKEEP.breach;
-  return room < SYSTEMS.length && r.health < (underWay ? UPKEEP.mended : UPKEEP.broken);
+  return (machinery && r.health < (underWay ? UPKEEP.mended : UPKEEP.broken)) || (!pumps && r.water > (underWay ? UPKEEP.puddle : UPKEEP.flooded));
 }
 
 /**
@@ -44,22 +47,22 @@ function needed(duty: 'fire' | 'breach' | 'repair', r: Room, room: number, under
  * unless they are the best one to meet a boarder.
  */
 export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<Pirate, Job> {
-  const aboard = occupants(c, 'enemy').filter(conscious), rooms = c.enemy.rooms;
+  const aboard = occupants(c, 'enemy').filter(conscious), rooms = c.enemy.rooms, plan = planOf(c.enemy);
   const crew = aboard.filter(p => p.faction === 'enemy').sort(byId), jobs = new Map<Pirate, Job>();
   const invaded = new Set(aboard.filter(p => p.faction === 'player').map(p => p.room));
   const current = new Map(crew.filter(p => !p.transit).map((p): [Pirate, Job] => [p, p.job ?? { kind: 'post', room: postOf(p) }]));
 
-  const open: (Job & { kind: Duty; owner?: Pirate })[] = [];
+  const open: (Job & { kind: Duty; owner?: Pirate })[] = [], pumps = hasSystem(c.enemy, 'pumps');
   rooms.forEach((r, room) => {
     // A room with a boarder in it is a fight first; nobody can work there until it is won.
     if (invaded.has(room)) { open.push({ kind: 'repel', room }); return; }
     // One pirate sees to everything in a room, so it asks for one: for its heaviest need, or the one in hand.
     const inHand = (kind: Duty) => [...current.values()].some(job => same({ kind, room }, job));
-    const needs = (['fire', 'breach', 'repair'] as const).filter(kind => needed(kind, r, room, inHand(kind)))
+    const needs = (['fire', 'breach', 'repair'] as const).filter(kind => needed(kind, r, plan.machinery.has(room), inHand(kind), pumps))
       .sort((a, b) => weights[b] - weights[a] || Number(inHand(b)) - Number(inHand(a)));
     if (needs.length) open.push({ kind: needs[0], room });
   });
-  if (c.enemy.expanded) for (const { id } of DECK_STATIONS) {
+  if (c.enemy.expanded && !plan.vessel) for (const { id } of DECK_STATIONS) {
     if (invaded.has(id)) open.push({ kind: 'repel', room: id });
   }
   for (const p of crew) open.push({ kind: 'post', room: postOf(p), owner: p });
@@ -67,9 +70,9 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
   const hurt = (p: Pirate) => p.health < UPKEEP.hurt;
   const can = (p: Pirate, job: typeof open[number]) => (!job.owner || job.owner === p)
     && (!p.transit || job.kind === 'repel')
-    && (job.kind === 'repel' || !hurt(p) || p.room === job.room || isDeck(job.room) || !harmful(rooms[job.room]));
+    && (job.kind === 'repel' || !hurt(p) || p.room === job.room || !rooms[job.room] || !harmful(rooms[job.room]));
   // The hurt meet a boarder only when nobody fitter is free. Then the nearest, then whoever has no hook to drop.
-  const order = (p: Pirate, job: Job) => [job.kind === 'repel' && hurt(p) ? 1 : 0, roomDistance(p.room, job.room), p.transit ? 1 : 0];
+  const order = (p: Pirate, job: Job) => [job.kind === 'repel' && hurt(p) ? 1 : 0, roomDistance(p.room, job.room, plan), p.transit ? 1 : 0];
   for (const weight of [...new Set(open.map(job => weights[job.kind]))].sort((a, b) => b - a)) {
     const tier = open.filter(job => weights[job.kind] === weight);
     const take = (p: Pirate, job: Job) => { jobs.set(p, { kind: job.kind, room: job.room }); tier.splice(tier.indexOf(job as typeof open[number]), 1); };
@@ -91,8 +94,8 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
   // Nothing they can safely do: wait here, or in the nearest room that will not hurt them.
   for (const p of crew) if (!jobs.has(p) && !p.transit) {
     const safe = rooms.map((_, room) => room).filter(room => !harmful(rooms[room]));
-    if (c.enemy.expanded) for (const { id } of DECK_STATIONS) if (!invaded.has(id)) safe.push(id);
-    safe.sort((a, b) => roomDistance(p.room, a) - roomDistance(p.room, b) || a - b);
+    if (c.enemy.expanded && !plan.vessel) for (const { id } of DECK_STATIONS) if (!invaded.has(id)) safe.push(id);
+    safe.sort((a, b) => roomDistance(p.room, a, plan) - roomDistance(p.room, b, plan) || a - b);
     jobs.set(p, { kind: 'rest', room: safe[0] ?? p.room });
   }
   return jobs;
@@ -103,8 +106,8 @@ export function jobOf(p: Pirate): Job | null {
   return p.faction !== 'enemy' || p.shipId !== 'enemy' || p.transit || !conscious(p) ? null : p.job ?? { kind: 'post', room: postOf(p) };
 }
 /** "putting out a fire in Ward-witch". */
-export function jobText({ kind, room }: Job): string {
-  const where = LOCATION_NAMES[room];
+export function jobText({ kind, room }: Job, name: (room: number) => string = id => LOCATION_NAMES[id]): string {
+  const where = name(room);
   switch (kind) {
     case 'repel': return `fighting boarders in ${where}`;
     case 'fire': return `putting out a fire in ${where}`;
@@ -119,7 +122,7 @@ export function openPosts(c: Combat): { pirate: Pirate; post: number; job: Job }
   const manned = new Set(occupants(c, 'enemy').filter(p => p.faction === 'enemy' && conscious(p)).map(p => p.room));
   return c.enemy.crew.flatMap(p => {
     const job = jobOf(p), post = postOf(p);
-    const staffed = isDeck(post) ? stationWorker(c, 'enemy', post) : manned.has(post);
+    const staffed = isStation(c.enemy, post) ? stationWorker(c, 'enemy', post) : manned.has(post);
     return job && job.room !== post && !staffed ? [{ pirate: p, post, job }] : [];
   });
 }

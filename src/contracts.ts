@@ -1,6 +1,6 @@
 import { moveCrew, type Combat, type Ship } from './combat';
 import type { Chart } from './chart';
-import { isDeck, validLocation } from './locations';
+import { validLocation } from './plans';
 import type { CrewMemory, MutinyState } from './crew-memory';
 
 // C owns concrete equipment identifiers/definitions. These structural slots allow
@@ -52,7 +52,7 @@ export function ownedCrewId(ship: Ship, index: number): string {
   return (ship.crew[index] as Ship['crew'][number] & { id?: string }).id || `initial-${index}`;
 }
 export function routeRoomOrder(combat: Combat, mode: CommandMode, selectedCrewId: string | null, shipId: 'player' | 'enemy', room: number, features: FeatureAdapters): CommandResult {
-  if (combat.result || !validLocation(combat[shipId], room) || (isDeck(room) && mode !== 'move')) return { ok: false, reason: 'Order unavailable' };
+  if (combat.result || !validLocation(combat[shipId], room) || (!combat[shipId].rooms[room] && mode !== 'move')) return { ok: false, reason: 'Order unavailable' };
   if (!combat.paused) { combat.paused = true; return { ok: false, reason: 'Paused. Give an order now.' }; }
   if (mode === 'aim' && shipId === 'enemy') { combat.target = room; return { ok: true }; }
   if (!selectedCrewId) return { ok: false, reason: 'Select a pirate first' };
