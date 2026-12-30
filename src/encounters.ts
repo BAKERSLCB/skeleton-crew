@@ -17,7 +17,7 @@ export { encounters, type Choice, type Requirement } from './catalog';
 
 /** What satisfies a special answer: the pirates who help (none for equipment) and how to say so. */
 export interface Unlock { helpers: Pirate[]; who: string; reason: string }
-const TRAIT_ICON: Record<Exclude<Trait, 'None'>, string> = { Gunner: '✹', Mender: '✚', 'Witch-touched': '◇' };
+const TRAIT_ICON: Record<Exclude<Trait, 'None'>, string> = { Gunner: '✹', Mender: '✚', 'Witch-touched': '◇', Cutthroat: '†' };
 type CrewState = Pick<RunState, 'player' | 'memory' | 'equipment'>;
 
 /** Checks a choice's requirement against the ship as it is now. Null when unmet (or when there is none to meet). */

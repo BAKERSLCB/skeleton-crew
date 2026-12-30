@@ -16,6 +16,8 @@ A fantasy pirate, FTL-style real-time-with-pause roguelite for **landscape iPhon
 
 **The crew:** Rook / Gunner reloads faster when stationed at Cannons. Nell / Mender extinguishes, seals, and repairs faster. Vesper / Witch-touched strengthens ward recharge when stationed at Ward-witch. Their roster shows morale (MRL), health (HP), and destination. Morale below 35 slows movement and work; fire can incapacitate crew. Crew recover health after a win.
 
+**A second crew:** these three are the Old Watch, and they always sail first. Break the curse once and the **Red Watch** will sail too: Grist / Gunner, Hazel / Mender and Juno / Cutthroat, who hits twice as hard aboard an enemy ship. They have nobody to hurry the ward, so the enemy's shots cost them more. Same ship, same gold, same number of hands. From then on a new voyage shows both crews side by side and asks who sails. The first victory is remembered on this device, apart from the saved voyage and the past voyages, so clearing those does not take it away. It also earns a small mark on the title screen, which does nothing.
+
 **The ship:** Green ward absorbs cannon damage and recharges after five seconds without a hit. Sails increase dodge chance. Lower-deck breaches admit water; pumps drain every room. Orange flames spread and hurt crew, rooms and hull; blue water slows crew and harms systems. Send crew to damaged rooms. Room health bars show system condition. Hull, gold and morale carry between battles; hazards and room damage clear between them.
 
 A typical battle lasts **3–5 active minutes**, excluding tactical pauses. The game saves your voyage in this browser. If you reload during combat, **Continue** restores the start of that battle, paused.

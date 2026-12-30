@@ -6,10 +6,12 @@
  *   --json             print machine-readable JSON instead of the text table
  *   --no-targets       leave out the TARGETING COMPARISON (single fights, one per enemy room aimed at)
  *   --no-sickbay       leave out the SICK BAY COMPARISON (hiding in Quarters, and resting the badly hurt)
+ *   --crews            only the CREW COMPARISON: both starting crews, by post (see src/benchmark-crews.ts)
  *   --items            also run the clearly labelled ISOLATED ITEM comparison
  * Output format and recorded baselines: docs/BENCHMARK.md.
  */
 import { BENCHMARK, POLICIES, formatSickBay, formatSummaries, formatTargeting, runBenchmark, runIsolatedItems, runSickBay, runTargeting, seedRange } from '../src/benchmark';
+import { compareCrews, formatCrews, type CrewPolicyId } from '../src/benchmark-crews';
 
 declare const process: { argv: string[]; exitCode?: number };
 const args = process.argv.slice(2);
@@ -19,8 +21,11 @@ const ids = option('--policy')?.split(',');
 const policies = ids ? POLICIES.filter(p => ids.includes(p.id)) : POLICIES;
 const repeat = Math.max(1, Number(option('--repeat') ?? 2));
 const seeds = seedRange(first, last ?? first);
-if (!policies.length || seeds.some(s => !Number.isInteger(s))) { console.error('Unknown policy or bad seed range'); process.exitCode = 2; }
-else {
+if ((!policies.length && !args.includes('--crews')) || seeds.some(s => !Number.isInteger(s))) { console.error('Unknown policy or bad seed range'); process.exitCode = 2; }
+else if (args.includes('--crews')) {
+  const cutlasses = option('--kept') ? [option('--kept') === 'cutlasses'] : undefined;
+  console.log(formatCrews(compareCrews(seeds, ids as CrewPolicyId[] | undefined, cutlasses)));
+} else {
   const started = Date.now();
   const runs = Array.from({ length: repeat }, () => ({ summaries: runBenchmark(seeds, policies), targeting: args.includes('--no-targets') ? null : runTargeting(seeds), sickBay: args.includes('--no-sickbay') ? null : runSickBay(seeds) }));
   const identical = runs.every(r => JSON.stringify(r) === JSON.stringify(runs[0]));

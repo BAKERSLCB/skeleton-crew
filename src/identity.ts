@@ -71,8 +71,8 @@ export type MarkShape = LetterShape | number;
 export const MARK_SHAPES: readonly MarkShape[] = ['triangle', 'circle', 'diamond', 'square', 'star'];
 export const MARK_GLYPH: Readonly<Record<LetterShape, string>> = { triangle: '▲', circle: '●', diamond: '◆', square: '■', star: '★' };
 export const MARK_NAME: Readonly<Record<LetterShape, string>> = { triangle: 'triangle', circle: 'circle', diamond: 'diamond', square: 'square', star: 'star' };
-/** The original crew keep their marks; recruits take the first free one. */
-export const HOME_MARKS: Readonly<Record<string, MarkShape>> = { rook: 'triangle', nell: 'circle', vesper: 'diamond', kit: 'square' };
+/** Both starting crews keep their marks; recruits take the first free one. */
+export const HOME_MARKS: Readonly<Record<string, MarkShape>> = { rook: 'triangle', nell: 'circle', vesper: 'diamond', grist: 'square', hazel: 'star', juno: 'triangle', kit: 'square' };
 const RECRUIT_ORDER: readonly MarkShape[] = ['square', 'star', 'circle', 'triangle', 'diamond'];
 export interface PirateMark { shape: LetterShape | 'shield'; initial: string; glyph: string; label: string }
 

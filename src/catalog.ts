@@ -58,6 +58,7 @@ export const encounters: Record<EncounterId, Encounter> = {
     { title: 'Bring it aboard', gold: 35, hull: 0, morale: 0, later: { by: 'Idol wakes', gold: 0, hull: 0, morale: -20, log: 'The weeping idol found its voice. Nobody slept, and by dawn it was gone.' }, log: 'Brought the weeping idol aboard. It is quiet, for now.' },
     { title: 'Row in and sink it', gold: 0, hull: -8, morale: 12, log: 'Rowed in close and sank the idol. The rock scraped us. The crew cheered all the same.', fatal: 'The idol’s rock opened the Wayward from below' },
     { title: 'Study it through the {who}', gold: 25, hull: 0, morale: -6, requires: { kind: 'item', item: 'witchglass' }, log: 'Saw through the {who} where the idol was hollow. We took what was inside and left it weeping.' },
+    { title: 'Let {who} take a blade to it', gold: 20, hull: 0, morale: 0, toll: 20, requires: { kind: 'trait', trait: 'Cutthroat' }, log: '{who} cut the weeping idol up where it sat. We kept the gold and dropped the eyes over the side. They stung.' },
   ] },
   'dead-mans-table': { place: 'Dead Man’s Table', short: 'Dead Man', depths: [1, 3, 4], title: 'The dead captain deals', text: 'A dead captain sits at a card table on a sandbar. He keeps a chair free. “One hand, captain. I always pay my debts.”', choices: [
     { title: 'Lose with good grace', gold: -15, hull: 0, morale: 0, later: { by: 'Dead captain repays', gold: 0, hull: 35, morale: 0, log: 'The dead captain’s divers came up under our keel with hammers and tar. He pays his debts.', gain: 'The dead captain repaid his debt' }, log: 'Lost to the dead captain and thanked him for the game. He tipped his hat.' },
@@ -68,6 +69,7 @@ export const encounters: Record<EncounterId, Encounter> = {
     { title: 'Open the casks', gold: 0, hull: -12, morale: 18, log: 'Opened the casks and sang all night. Nobody saw the tavern swing round and rake our side.', fatal: 'A drifting tavern stove in the Wayward' },
     { title: 'Empty the till', gold: 20, hull: 0, morale: -8, log: 'Emptied the till and left the casks. The crew looked back for a long time.' },
     { title: 'Send {who} in quietly', gold: 12, hull: 0, morale: 8, toll: 15, requires: { kind: 'bond' }, log: '{who} slipped in together and came back with coins, a cask and matching bruises. Somebody was home.' },
+    { title: 'Have {who} clear the taproom', gold: 26, hull: 0, morale: 0, toll: 25, requires: { kind: 'trait', trait: 'Cutthroat' }, log: '{who} went into the drifting tavern alone. There was shouting, then there was none. The till came back, with a few new scars.' },
   ] },
   'bone-shoal': { place: 'Bone Shoal', short: 'Bone Shoal', depths: [3, 4, 5], title: 'Where the whales go', text: 'The ribs of a hundred whales stand out of the shallows like a ruined church. The bone is hard as oak. The wind in it sings.', choices: [
     { title: 'Patch the hull with bone', gold: 0, hull: 26, morale: -10, log: 'Patched the hull with whalebone. It hums at night.' },

@@ -28,7 +28,8 @@ import { routeRoomOrder, type FeatureAdapters } from './contracts';
 import type { RunState } from './contracts';
 import { finalizeBoarding, moveCrewById, occupants, queueBoard, queueRetreat, stationary, stepBoarding } from './boarding';
 import { UPKEEP } from './enemy-crew';
-import { deriveModifiers } from './equipment';
+import type { CrewId } from './crews';
+import { voyageModifiers } from './spoils';
 import { roomDistance as distance } from './movement';
 import { createPortStock, purchase, type ItemId } from './port';
 
@@ -183,11 +184,11 @@ export function runFight(c: Combat, policy: Policy, seed: number, stage: Stage, 
 }
 const round = (n: number) => Math.round(n * 10) / 10;
 
-export interface VoyageOptions { features?: FeatureAdapters; prepare?(run: RunState): void }
+export interface VoyageOptions { features?: FeatureAdapters; crew?: CrewId; prepare?(run: RunState): void }
 /** One complete voyage: real transitions, no forced results, no edited edges, no added gold. */
 export function runVoyage(seed: number, policy: Policy, options: VoyageOptions = {}): VoyageMetrics {
   const features = options.features ?? benchmarkFeatures;
-  const run = createRun(seed), rng = seeded(seed), fights: FightMetrics[] = [];
+  const run = createRun(seed, options.crew), rng = seeded(seed), fights: FightMetrics[] = [];
   options.prepare?.(run);
   let guard = 0;
   while (!run.terminalOutcome && guard++ < 20) {
@@ -202,7 +203,7 @@ export function runVoyage(seed: number, policy: Policy, options: VoyageOptions =
       completeVisit(run, visitId, { kind: 'port' }, features);
     } else if (run.screen === 'battle') {
       const boss = node.kind === 'boss';
-      const c = createCombat(run.player, boss, rng, deriveModifiers(run.equipment));
+      const c = createCombat(run.player, boss, rng, voyageModifiers(run));
       const metrics = runFight(c, policy, seed, stageOf(run, fights.length), features);
       fights.push(metrics);
       if (!c.result) return { seed, policy: policy.id, outcome: 'timeout', endedAt: metrics.stage, fights };

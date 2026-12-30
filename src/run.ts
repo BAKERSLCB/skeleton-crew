@@ -1,4 +1,5 @@
 import { clamp, makeShip, type Combat } from './combat';
+import { shipFor, type CrewId } from './crews';
 import { makeExpandedShip } from './roster';
 import { generateChart, nodeAt, reachableFrom, START } from './chart';
 import type { FeatureAdapters, RunState } from './contracts';
@@ -15,8 +16,9 @@ export { encounters } from './encounters';
 function baseRun(seed: number, player = makeShip()): RunState {
   return { seed, player, gold: 25, equipment: { weapon: 'roundshot', charms: [] }, chart: generateChart(seed), currentNode: START, activeVisit: null, clearedNodeIds: [START], journal: [], terminalOutcome: null, terminalReason: '', fogFront: FOG.initialFront, fogContacts: 0, screen: 'map', arrival: 0, pendingTransition: false, tutorial: { aim: false, hook: false }, memory: createCrewMemory(), mutiny: createMutinyState(), spoils: { pending: null, taken: null }, tale: createTale() };
 }
-export function createRun(seed: number): RunState {
-  const run = baseRun(seed); ensureRecords(run); return run;
+/** The Old Watch sails unless the captain chose another crew (#34). */
+export function createRun(seed: number, crew?: CrewId): RunState {
+  const run = baseRun(seed, shipFor(crew)); ensureRecords(run); return run;
 }
 /** Opt-in playtest only. Hydration restores the recorded roster verbatim. */
 export function createExpandedRun(seed: number, count = 4): RunState {

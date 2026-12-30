@@ -66,7 +66,7 @@ export type LoadResult =
   | { status: 'invalid'; reason: string }
   | { status: 'unavailable'; reason: string };
 
-const TRAITS: Trait[] = ['Gunner', 'Mender', 'Witch-touched', 'None'];
+const TRAITS: Trait[] = ['Gunner', 'Mender', 'Witch-touched', 'Cutthroat', 'None'];
 const SOLD_ITEMS: ItemId[] = ['recruit-gunner', 'recruit-mender', 'chainshot', 'shipwrights-knot', 'witchglass'];
 
 const savedPost = (p: { post?: number }) => (p.post === undefined ? {} : { post: p.post });

@@ -14,8 +14,11 @@ import vesperPortrait from './assets/hollow-sea/portrait-vesper.webp';
 import raiderPortrait from './assets/hollow-sea/portrait-raider.webp';
 import gunnerPortrait from './assets/hollow-sea/portrait-recruit-gunner.webp';
 import menderPortrait from './assets/hollow-sea/portrait-recruit-mender.webp';
+import gristPortrait from './assets/hollow-sea/portrait-grist.webp';
+import hazelPortrait from './assets/hollow-sea/portrait-hazel.webp';
+import junoPortrait from './assets/hollow-sea/portrait-juno.webp';
 
-const portraits = [rookPortrait, nellPortrait, vesperPortrait, raiderPortrait, gunnerPortrait, menderPortrait];
+const portraits = [rookPortrait, nellPortrait, vesperPortrait, raiderPortrait, gunnerPortrait, menderPortrait, gristPortrait, hazelPortrait, junoPortrait];
 const images = new Map<string, HTMLImageElement>();
 let arrived = 0;
 /** How many paintings have finished loading. Until one has, a plain drawing stands in for it. */
@@ -28,6 +31,9 @@ function crewSlot(pirate: Pirate) {
     case 'rook': return 0;
     case 'nell': return 1;
     case 'vesper': return 2;
+    case 'grist': return 6;
+    case 'hazel': return 7;
+    case 'juno': return 8;
   }
   switch (pirate.trait) {
     case 'Gunner': return 4;

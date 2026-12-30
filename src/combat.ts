@@ -18,7 +18,7 @@ import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLoca
 import { sailCondition, sailLosses } from './sails';
 export { ROOM_NAMES } from './locations';
 export type System = 'cannons' | 'ward' | 'sails' | 'pumps';
-export type Trait = 'Gunner' | 'Mender' | 'Witch-touched' | 'None';
+export type Trait = 'Gunner' | 'Mender' | 'Witch-touched' | 'Cutthroat' | 'None';
 export const SYSTEMS: System[] = ['cannons', 'ward', 'sails', 'pumps'];
 export interface Room { health: number; fire: number; water: number; breach: number }
 export interface Pirate { id: string; faction: Faction; shipId: ShipId; transit: Transit | null; name: string; trait: Trait; room: number; destination: number; travel: number; morale: number; health: number;
@@ -84,8 +84,8 @@ export const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max
 /** `state()` is where the sequence has got to; `seeded(state)` carries on from there. */
 export type Rng = (() => number) & { state?: () => number };
 export function seeded(seed: number): Rng { return Object.assign(() => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }, { state: () => seed | 0 }); }
-/** Stable home stations for the original crew and for enemy crews; recruits start in Quarters. */
-export const HOME_STATIONS: Readonly<Record<string, number>> = { rook: 0, nell: 3, vesper: 1, kit: HELM, 'enemy-0': 4, 'enemy-1': 0, 'enemy-2': 1, 'enemy-helm': HELM };
+/** Stable home stations for both starting crews (`crews.ts`) and for enemy crews; recruits start in Quarters. */
+export const HOME_STATIONS: Readonly<Record<string, number>> = { rook: 0, nell: 3, vesper: 1, grist: 0, hazel: 3, juno: 4, kit: HELM, 'enemy-0': 4, 'enemy-1': 0, 'enemy-2': 1, 'enemy-helm': HELM };
 export const RECRUIT_STATION = 5;
 export function homeStation(p: Pick<Pirate, 'id'>): number { return Object.hasOwn(HOME_STATIONS, p.id) ? HOME_STATIONS[p.id] : RECRUIT_STATION; }
 /** Where a pirate belongs: the post the captain gave them, or their home station. */

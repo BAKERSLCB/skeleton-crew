@@ -10,6 +10,7 @@ npm run benchmark -- --repeat 1 --json > out.json  # machine-readable
 npm run benchmark -- --items                       # adds the ISOLATED ITEM comparison
 npm run benchmark -- --no-targets                  # leaves out the TARGETING COMPARISON
 npm run benchmark -- --no-sickbay                  # leaves out the SICK BAY COMPARISON
+npm run benchmark -- --crews                       # only the CREW COMPARISON; --kept nothing or cutlasses for half of it
 ```
 
 `npm test` only runs a two-seed slice (`src/benchmark.test.ts`) to keep the runner
@@ -351,3 +352,46 @@ Single fights against the Pale Sovereign, seeds 1–100, a fresh ship, nothing f
 The raid rows without cutlasses equal the stations rows. In seeds 1–30, checked fight by fight, only the number of orders differs: Nell leaves at 20 s with 29 health and her opponent at 30, nobody falls, and she is home at 26 s, before the earliest fire at 33 s. With cutlasses her opponent falls, and the Sovereign fights on a pirate short.
 
 The voyage benchmark takes no spoils: rules-only harnesses never open the offer, as with mutinies. Its figures are unchanged.
+
+## The two starting crews (#34)
+
+`npm run benchmark -- --crews`, seeds 1–100, both crews over the same full voyages and dice. The voyage table names Rook, Nell and Vesper, so these orders go by post instead (`src/benchmark-crews.ts`). "Defend" sends a free pirate, a Mender first, to each threat in sight. A raider boards the enemy Cannons, comes home when losing below 30 health, heals in Quarters and goes again, while the others defend. Nothing is bought. "Early" is hull lost before the Sovereign, "worst tenth from" the hull nine voyages in ten stay at or under, "down" pirates knocked out in the last fight.
+
+| Orders | Crew | Won | Hull lost early | Hull lost to the Sovereign | Worst tenth from | Seconds | Down |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Everyone at their post | The Old Watch | 100/100 | 0 | 61.8 | 77.1 | 300.3 | 0 |
+| Everyone at their post | The Red Watch | 92/100 | 39.5 | 109.7 | 141.8 | 299.8 | 0 |
+| Posts + defend visible threats | The Old Watch | 100/100 | 0 | 48.1 | 61.2 | 302.5 | 0 |
+| Posts + defend visible threats | The Red Watch | 100/100 | 28.8 | 90.3 | 107.6 | 303.4 | 0 |
+| Posts + defend + power 3 Cannons / 3 Ward | The Old Watch | 100/100 | 0 | 0 | 0 | 185 | 0 |
+| Posts + defend + power 3 Cannons / 3 Ward | The Red Watch | 100/100 | 0 | 24.5 | 30.9 | 185.3 | 0 |
+| One raider, the Mender or the Cutthroat | The Old Watch | 100/100 | 0 | 36.3 | 64.4 | 295.1 | 0.2 |
+| One raider, the Mender or the Cutthroat | The Red Watch | 100/100 | 0 | 23.2 | 32.2 | 289.6 | 1 |
+| One raider, the third pirate | The Old Watch | 100/100 | 3.1 | 57.5 | 80.2 | 299.9 | 0.2 |
+| One raider, the third pirate | The Red Watch | 100/100 | 0 | 23.2 | 32.2 | 289.6 | 1 |
+| Two raiders, the gunner stays | The Old Watch | 100/100 | 0 | 44 | 89.2 | 297.3 | 1.6 |
+| Two raiders, the gunner stays | The Red Watch | 100/100 | 0 | 15.6 | 39 | 282.8 | 2 |
+| Two raiders + power 3 Cannons / 3 Ward | The Old Watch | 100/100 | 0 | 1.3 | 3.8 | 184 | 1.2 |
+| Two raiders + power 3 Cannons / 3 Ward | The Red Watch | 100/100 | 0 | 0.1 | 0 | 182.2 | 1.9 |
+
+With the cutlasses aboard from the start only the raids change:
+
+| Orders | Crew | Won | Hull lost early | Hull lost to the Sovereign | Worst tenth from | Seconds | Down |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| One raider, the Mender or the Cutthroat | The Old Watch | 100/100 | 0 | 14.1 | 28.2 | 293.4 | 0.6 |
+| One raider, the Mender or the Cutthroat | The Red Watch | 100/100 | 0 | 3.3 | 7.3 | 283.6 | 1 |
+| One raider, the third pirate | The Old Watch | 100/100 | 0.8 | 29.1 | 46.6 | 293.4 | 0.7 |
+| One raider, the third pirate | The Red Watch | 100/100 | 0 | 3.3 | 7.3 | 283.6 | 1 |
+| Two raiders, the gunner stays | The Old Watch | 100/100 | 0 | 25.5 | 56.3 | 287 | 2 |
+| Two raiders, the gunner stays | The Red Watch | 100/100 | 0 | 0 | 0 | 275.2 | 2 |
+| Two raiders + power 3 Cannons / 3 Ward | The Old Watch | 100/100 | 0 | 0.6 | 1.4 | 182.8 | 1.9 |
+| Two raiders + power 3 Cannons / 3 Ward | The Red Watch | 100/100 | 0 | 0 | 0 | 177.1 | 2 |
+
+What it says:
+
+- **The Old Watch is better at home.** With the same orders and nobody boarding, the Red Watch loses 78–88% more hull to the Sovereign, loses hull early where the Old Watch loses none, and sinks in 8 voyages of 100 if nobody ever leaves their post. "Posts + defend + 3/3" suits the Old Watch best: no hull lost and nobody down.
+- **The Red Watch is better aboard the enemy.** One raider costs them a third less hull than the Old Watch's best raider, two raiders 65% less. "Two raiders" suits them best. They pay in people: Juno goes down in nearly every voyage, and is carried home after the win.
+- **Neither is a strict upgrade.** Each beats the other with the orders that suit it, and an Old Watch that never boards is not made better by swapping crews.
+- **Three power each in Cannons and Ward still beats everything**, for both crews, as in every table above. It hides most of the difference in a raid (1.3 against 0.1) but not at home (0 against 24.5).
+
+How the crew was chosen: five rosters were measured first, on twelve seeds. Two Gunners and a Mender, or a Gunner and two Menders, lost more hull at home than the Old Watch and saved some in a few raids, with nobody a captain could point at as the reason. A Gunner, a Witch-touched and a Cutthroat lost about as much at home and far less in a raid, close to a strict upgrade. A Gunner, a Mender and a Cutthroat was the one real trade. At 50% more damage instead of twice, a raid saved the Red Watch 7 to 12 hull (seeds 1–40) against the 40 to 50 they lose at home, too little to choose them for.

@@ -22,6 +22,9 @@ import { recapOf } from './recap';
 import { endScreen, pastVoyages } from './end-view';
 import { openVoyage, VoyageHistory } from './history';
 import { ignoreLeftovers } from './leftover';
+import { mountCrewChoice, victoryMark } from './crew-choice';
+import { skillsText, type CrewId } from './crews';
+import { Logbook } from './logbook';
 import { allHands, awayFromPost, chooseBoard, chooseCancel, chooseRetreat, commandPrompt, createCommandUI, makePost, roomLabel, selectCrew, selectSystem, syncCommands, tapRoom, type CommandUI, type Outcome } from './commands';
 import { firstVisibleHook, hookTipText } from './threats';
 import { systemLabel, systemReadout } from './readouts';
@@ -81,6 +84,9 @@ export function createApp(env: AppEnv): AppHandle {
   const cancelFrame = env.cancelFrame ?? (id => win.cancelAnimationFrame(id));
   const store = new VoyageStore(env.storage ?? (() => win.localStorage));
   const history = new VoyageHistory(env.storage ?? (() => win.localStorage));
+  const logbook = new Logbook(env.storage ?? (() => win.localStorage));
+  /** This voyage brought the second crew. */
+  let unlocked = false;
   const listeners = new AbortController();
   const on = (target: EventTarget, type: string, handler: (event: Event) => void) => target.addEventListener(type, handler, { signal: listeners.signal });
 
@@ -115,7 +121,8 @@ export function createApp(env: AppEnv): AppHandle {
   /** One logical transition → one checkpoint. A finished voyage joins the past ones before its save is retired. */
   function checkpoint() {
     if (!run) return;
-    history.record(recapOf(run));
+    const recap = recapOf(run);
+    history.record(recap); unlocked = logbook.note(recap) || unlocked;
     showSaved(store.checkpoint(run) || !!run.terminalOutcome);
   }
   function showSaved(ok: boolean) {
@@ -160,10 +167,11 @@ export function createApp(env: AppEnv): AppHandle {
     disposeView(); closeModalSilently(); screen = 'start'; battle = null; run = null; coach = null;
     doc.body.classList.remove('in-battle');
     const loaded = openVoyage(store, history), past = history.list();
+    logbook.adopt(past);
     const save = loaded.status === 'ok' ? describeSave(loaded.data) : null;
     const warning = loaded.status === 'invalid' ? `Your saved voyage couldn’t be read (${loaded.reason}). Start a new voyage; the damaged save will be replaced.`
       : loaded.status === 'unavailable' ? 'Saving is unavailable in this browser, so progress won’t survive a reload. You can still play.' : '';
-    app.innerHTML = `<main class="start-screen"><section class="start-copy"><p class="eyebrow">THE HOLLOW SEA · A CURSED VOYAGE</p><h1>Skeleton <em>Crew</em></h1><p class="start-goal"><b>Your goal:</b> sail east across six depths and defeat the <b>Pale Sovereign</b> before the ghost armada’s fog catches the Wayward.</p><p class="start-note">Progress is saved on this device after every arrival, choice, purchase and battle. A hard reload during a battle restarts that battle from its opening, paused. Switching tabs or rotating only pauses.</p></section><section class="start-actions" aria-label="Voyage">
+    app.innerHTML = `<main class="start-screen"><section class="start-copy"><p class="eyebrow">THE HOLLOW SEA · A CURSED VOYAGE</p><h1>Skeleton <em>Crew</em></h1><p class="start-goal"><b>Your goal:</b> sail east across six depths and defeat the <b>Pale Sovereign</b> before the ghost armada’s fog catches the Wayward.</p><p class="start-note">Progress is saved on this device after every arrival, choice, purchase and battle. A hard reload during a battle restarts that battle from its opening, paused. Switching tabs or rotating only pauses.</p>${victoryMark(logbook.firstVictory())}</section><section class="start-actions" aria-label="Voyage">
       ${save ? `<button class="primary start-continue" id="continue"><span class="start-button-text"><strong>Continue voyage →</strong><small id="save-where"></small><small id="save-detail"></small></span></button>` : ''}
       <button class="${save ? 'secondary' : 'primary'}" id="new-voyage"><strong>New voyage</strong></button>
       ${save ? '<button class="text-button" id="abandon">Abandon saved voyage</button>' : ''}
@@ -173,8 +181,8 @@ export function createApp(env: AppEnv): AppHandle {
     if (save) { $('#save-where')!.textContent = save.where; $('#save-detail')!.textContent = save.detail + (save.battle ? ' · restarts paused' : ''); }
     $('#start-warning')!.textContent = notice || warning;
     $('#new-voyage')!.addEventListener('click', event => {
-      if (save) confirmDialog(event.currentTarget as HTMLElement, 'Start a new voyage?', `This replaces your saved voyage (${save.where}). It can’t be undone.`, 'Keep my voyage', 'Start new voyage', () => startNew());
-      else startNew();
+      if (save) confirmDialog(event.currentTarget as HTMLElement, 'Start a new voyage?', `This replaces your saved voyage (${save.where}). It can’t be undone.`, 'Keep my voyage', 'Start new voyage', () => chooseCrew($('#new-voyage')));
+      else chooseCrew(event.currentTarget as HTMLElement);
     });
     $('#continue')?.addEventListener('click', () => continueVoyage(loaded));
     $('#abandon')?.addEventListener('click', event => confirmDialog(event.currentTarget as HTMLElement, 'Abandon this voyage?', `The saved voyage (${save!.where}) will be deleted.`, 'Keep voyage', 'Abandon voyage', () => { store.clear(); renderStart('Saved voyage abandoned.'); }));
@@ -191,11 +199,18 @@ export function createApp(env: AppEnv): AppHandle {
       confirmDialog(opener, 'Clear past voyages?', 'The list will be deleted from this device. A voyage under way is not touched.', 'Keep them', 'Clear them', () => renderStart(history.clear() ? 'Past voyages cleared.' : 'They couldn’t be cleared in this browser.'));
     });
   }
-  function startNew() {
-    closeModalSilently();
+  /** After a first victory the captain picks who sails (#34). Until then, and without storage, the Old Watch does. Backing out changes nothing. */
+  function chooseCrew(opener: HTMLElement | null) {
+    if (modal) return;
+    if (!logbook.firstVictory()) { startNew(); return; }
+    overlay('', opener, 'crew-choice'); ignoreLeftovers($('#modal')!);
+    mountCrewChoice($('.modal')!, startNew, closeModal);
+  }
+  function startNew(crew?: CrewId) {
+    closeModalSilently(); unlocked = false;
     // Drop the previous voyage first, so a failed write can never leave the old save to Continue.
     store.clear();
-    run = createRun(newSeed()); run.tale.begun = Date.now(); ui = createCommandUI(); restoredBattle = false;
+    run = createRun(newSeed(), crew); run.tale.begun = Date.now(); ui = createCommandUI(); restoredBattle = false;
     checkpoint();
     renderMap();
   }
@@ -383,7 +398,7 @@ export function createApp(env: AppEnv): AppHandle {
   function showHelp(opener?: HTMLElement) {
     if (modal) return;
     pause();
-    overlay(`<p class="eyebrow">A CAPTAIN’S FIELD GUIDE</p><h2 id="dialog-title">Command the chaos.</h2><div class="help-grid"><div><b>01 / Goal</b><p>Sail east and sink the Pale Sovereign at depth 6. Fog advances only when you sail. The first time it catches you costs 30 hull, then you slip one depth clear. A second contact ends the voyage.</p></div><div><b>02 / Pause & orders</b><p>Battles open paused. Tap the battlefield while running to pause; taps never give orders while running. Select a pirate, then one of your rooms. They walk room by room, so fires and boarders on the way hurt them. All hands appears when someone is off their post and sends everyone free back. Resume ▶ to act. Space also pauses.</p></div><div><b>03 / Aim</b><p>Tap ✹ Cannons, then an enemy room. Cannons fire there every time they charge. Only an aim order changes the target.</p></div><div><b>04 / Boarders</b><p>A lone boarder captures a room in 3s and stops its system. Send crew to the threatened room; control returns when no boarder remains. Crew orders lets your pirates board and retreat.</p></div><div><b>05 / Broadsides</b><p>The gauge over the enemy Cannons shows their charge. For the last 4s the target room is marked AIMED. A pirate standing there braces it, halving the fire and breach risk. Power Sails before it lands to dodge.</p></div><div><b>06 / Power</b><p>Six power total. Use − then +. The rail shows what each system really does and the main thing slowing it; tap it for the fix.</p></div><div><b>07 / Chart key</b><p>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Fog · ┄ Treacherous +2 fog, with a wreck (◈) to pick over on the way. A pirate, charm or bond aboard can open a third answer in an encounter. A last shipwright waits at depth 5.</p></div><div><b>08 / Enemy crew</b><p>They leave their posts for trouble aboard, so your aim can empty a room before a raid. Their symbols: ${(Object.keys(JOB_LEGEND) as JobKind[]).map(kind => `<span class="job-key">${jobSvg(kind)} ${JOB_LEGEND[kind]}</span>`).join(' · ')}.</p></div><div><b>09 / Quarters</b><p>Your sick bay. Hurt crew standing there heal 3 health a second, less with morale below 35. Fighting, fire, deep water or capture stops it. The fallen stay down. Enemy crew do not heal in theirs.</p></div></div><p class="story help-traits">Rook reloads faster at Cannons, Nell repairs faster, Vesper boosts the Ward-witch. Each battle starts with them at those posts, recruits in Quarters; Crew orders → Make this their post gives anyone another room. Every pirate wears one mark (▲ ● ◆ ■ ★ with an initial) on their card and on the ship. Pirates remember fires, wounds, wins and hard choices: low loyalty and low morale breed mutiny, shown on the chart. Open Crew there to see bonds (∞) and grudges (⚔).</p><div class="dialog-actions"><button id="close" class="primary">Aye, captain →</button>${run ? `<button class="secondary" id="to-title">Save &amp; return to title</button>` : ''}</div>${screen === 'battle' ? '<p class="modal-foot">Returning to the title keeps this battle’s opening: Continue restarts it paused.</p>' : ''}`, opener);
+    overlay(`<p class="eyebrow">A CAPTAIN’S FIELD GUIDE</p><h2 id="dialog-title">Command the chaos.</h2><div class="help-grid"><div><b>01 / Goal</b><p>Sail east and sink the Pale Sovereign at depth 6. Fog advances only when you sail. The first time it catches you costs 30 hull, then you slip one depth clear. A second contact ends the voyage.</p></div><div><b>02 / Pause & orders</b><p>Battles open paused. Tap the battlefield while running to pause; taps never give orders while running. Select a pirate, then one of your rooms. They walk room by room, so fires and boarders on the way hurt them. All hands appears when someone is off their post and sends everyone free back. Resume ▶ to act. Space also pauses.</p></div><div><b>03 / Aim</b><p>Tap ✹ Cannons, then an enemy room. Cannons fire there every time they charge. Only an aim order changes the target.</p></div><div><b>04 / Boarders</b><p>A lone boarder captures a room in 3s and stops its system. Send crew to the threatened room; control returns when no boarder remains. Crew orders lets your pirates board and retreat.</p></div><div><b>05 / Broadsides</b><p>The gauge over the enemy Cannons shows their charge. For the last 4s the target room is marked AIMED. A pirate standing there braces it, halving the fire and breach risk. Power Sails before it lands to dodge.</p></div><div><b>06 / Power</b><p>Six power total. Use − then +. The rail shows what each system really does and the main thing slowing it; tap it for the fix.</p></div><div><b>07 / Chart key</b><p>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Fog · ┄ Treacherous +2 fog, with a wreck (◈) to pick over on the way. A pirate, charm or bond aboard can open a third answer in an encounter. A last shipwright waits at depth 5.</p></div><div><b>08 / Enemy crew</b><p>They leave their posts for trouble aboard, so your aim can empty a room before a raid. Their symbols: ${(Object.keys(JOB_LEGEND) as JobKind[]).map(kind => `<span class="job-key">${jobSvg(kind)} ${JOB_LEGEND[kind]}</span>`).join(' · ')}.</p></div><div><b>09 / Quarters</b><p>Your sick bay. Hurt crew standing there heal 3 health a second, less with morale below 35. Fighting, fire, deep water or capture stops it. The fallen stay down. Enemy crew do not heal in theirs.</p></div></div><p class="story help-traits">${esc(skillsText(run?.player.crew))} Crew orders → Make this their post gives anyone another room. Every pirate wears one mark (▲ ● ◆ ■ ★ with an initial) on their card and on the ship. Pirates remember fires, wounds, wins and hard choices: low loyalty and low morale breed mutiny, shown on the chart. Open Crew there to see bonds (∞) and grudges (⚔).</p><div class="dialog-actions"><button id="close" class="primary">Aye, captain →</button>${run ? `<button class="secondary" id="to-title">Save &amp; return to title</button>` : ''}</div>${screen === 'battle' ? '<p class="modal-foot">Returning to the title keeps this battle’s opening: Continue restarts it paused.</p>' : ''}`, opener);
     $('#close')!.addEventListener('click', closeModal);
     $('#to-title')?.addEventListener('click', () => { closeModalSilently(); renderStart(); });
   }
@@ -637,9 +652,9 @@ export function createApp(env: AppEnv): AppHandle {
     disposeView(); screen = 'end'; battle = null; modal = false; coach = null;
     store.clear(); audio.setLoop('fire', false);
     if (!victory) audio.play('defeat', `defeat:${run.seed}:${run.arrival}`);
-    app.innerHTML = header() + endScreen(recapOf(run)!, run.journal);
+    app.innerHTML = header() + endScreen(recapOf(run)!, run.journal, unlocked);
     bindHeader(); ignoreLeftovers($('.end-screen')!);
-    $('#restart')!.addEventListener('click', startNew);
+    $('#restart')!.addEventListener('click', event => chooseCrew(event.currentTarget as HTMLElement));
     $('#end-title')!.addEventListener('click', () => renderStart());
   }
 
