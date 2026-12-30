@@ -1,6 +1,7 @@
 import './style.css';
 import './round3.css';
 import './polish.css';
+import './phone.css';
 import { portraitUrl } from './battle-art';
 import ferrymanUrl from './assets/hollow-sea/ferryman.webp';
 import { allocate, createCombat, healingRate, ROOM_NAMES, seeded, step, SYSTEMS, type Combat, type Pirate, type System } from './combat';
@@ -24,7 +25,7 @@ import { createAudio, type AudioController, type Sfx } from './audio';
 import { CueReader } from './cues';
 import { soundFor } from './sound';
 import { VfxState } from './vfx';
-import type { JobKind } from './enemy-crew';
+import { UPKEEP, type JobKind } from './enemy-crew';
 import { emblemSvg, enemyIdentity, jobSvg, markSvg, pirateMark, SHIPS, type MarkShape, type ShipIdentityId } from './identity';
 import { checkMutiny, createLedger, crewMarks, crewRisk, loyaltyOf, MEMORY_TEXT, mutinyOptions, observeBattle, pirateRisk, recordOf, resolveMutiny, riskLevel, riskWarning, tiesOf, type BattleLedger, type MutinyChoiceId } from './crew-memory';
 
@@ -53,7 +54,8 @@ export interface AppHandle {
 
 const symbols: Record<System, string> = { cannons: '✹', ward: '◇', sails: '≋', pumps: '⚓' };
 const labels: Record<System, string> = { cannons: 'Cannons', ward: 'Ward-witch', sails: 'Sails', pumps: 'Bilge pumps' };
-const shortLabels: Record<System, string> = { cannons: 'Guns', ward: 'Ward', sails: 'Sails', pumps: 'Pumps' };
+/** The phone rail. Tips and the command line say "✹ Cannons", so this must too. */
+const shortLabels: Record<System, string> = { cannons: '✹ Cannons', ward: 'Ward', sails: 'Sails', pumps: 'Pumps' };
 /** Heaviest duty first, as in `DUTY_WEIGHTS`. */
 const JOB_LEGEND: Record<JobKind, string> = { repel: 'fighting', fire: 'fire', breach: 'breach', repair: 'repairs', post: 'at their post', rest: 'badly hurt' };
 const crewColors = ['#e3b474', '#91d6af', '#82b8cf', '#d5a4ce', '#b6cc79'];
@@ -352,8 +354,8 @@ export function createApp(env: AppEnv): AppHandle {
       <div class="battle-status"><div class="ship-status"><span class="status-label">${emblemSvg(SHIPS.wayward.emblem, 12)} WAYWARD</span><span class="hull-bar"><i id="player-hull-bar"></i></span><b id="player-hull"></b><span class="ward-label" id="player-ward"></span></div><div class="time-label" id="battle-time">00:00</div><div class="ship-status enemy-status"><span class="status-label">${emblemSvg(enemyShip.emblem, 12)} ${enemyShip.label.replace(/^THE /, '')}</span><span class="hull-bar"><i id="enemy-hull-bar"></i></span><b id="enemy-hull"></b><span class="ward-label" id="enemy-ward"></span></div></div>
       <div class="battlefield" id="battlefield"><canvas id="battle-canvas" aria-label="Side-on cutaway view of your ship on the left and the enemy ship on the right"></canvas><div id="room-controls"></div><div class="pause-banner" id="pause-banner" aria-hidden="true"><span>Ⅱ PAUSED</span></div></div>
       <div class="command-strip"><p id="command-hint" aria-live="polite"><b id="hint-primary"></b><span id="hint-secondary"></span></p><span class="charge-badge" id="charge-badge"></span><span class="last-event" id="last-event"></span><button class="orders-button all-hands" id="all-hands" hidden>All hands</button><button class="orders-button" id="boarding-orders" aria-haspopup="dialog">Crew orders</button><button class="resume" id="pause">Resume ▶</button></div>
-      <div class="crew-roster" style="--crew-count:${player.crew.length}" aria-label="Crew">${player.crew.map((p, i) => `<button class="crew-card" data-crew="${esc(p.id)}" data-mark="${marks.get(p.id) ?? ''}" aria-pressed="false" style="--crew-color:${crewColors[i % 5]}"><span class="crew-avatar" aria-hidden="true"><span class="crew-mark">${markSvg(pirateMark(p.name, marks.get(p.id) ?? 'circle'), 18)}</span></span><span class="crew-name" id="crew-name-${i}"></span><span class="crew-trait" id="crew-trait-${i}"></span><span class="crew-location" id="crew-location-${i}"></span><span class="crew-vitals"><span class="crew-hp" id="crew-health-${i}"></span><span class="crew-morale" id="crew-morale-${i}"></span></span><span class="morale-track"><i id="morale-${i}"></i></span></button>`).join('')}</div>
-      <div class="power-rail"><div class="power-budget"><small>POWER</small><strong id="power-free">0<span>/6</span></strong></div>${SYSTEMS.map(s => `<div class="system" data-system="${s}"><button class="power-step" data-power="${s}" data-delta="-1" aria-label="Remove power from ${labels[s]}">−</button><button class="system-label" data-select-system="${s}" aria-label="${esc(systemLabel(battle!, s))}"><span class="sym">${symbols[s]}</span><strong><span class="long">${labels[s]}</span><span class="short">${shortLabels[s]}</span></strong><small><b id="system-value-${s}"></b><span class="unit" id="system-unit-${s}"></span></small><em class="system-cause" id="system-cause-${s}"></em><span class="power-pips" id="pips-${s}"></span></button><button class="power-step" data-power="${s}" data-delta="1" aria-label="Add power to ${labels[s]}">+</button></div>`).join('')}</div>
+      <div class="crew-roster" style="--crew-count:${player.crew.length}" aria-label="Crew">${player.crew.map((p, i) => `<button class="crew-card" data-crew="${esc(p.id)}" data-mark="${marks.get(p.id) ?? ''}" aria-pressed="false" style="--crew-color:${crewColors[i % 5]}"><span class="crew-avatar" aria-hidden="true"><span class="crew-mark">${markSvg(pirateMark(p.name, marks.get(p.id) ?? 'circle'), 18)}</span></span><span class="crew-name" id="crew-name-${i}"></span><span class="crew-trait" id="crew-trait-${i}"></span><span class="crew-location" id="crew-location-${i}"></span><span class="crew-vitals"><span class="crew-hp" id="crew-health-${i}"></span><span class="crew-morale" id="crew-morale-${i}"></span></span><span class="health-track"><i id="health-bar-${i}"></i></span></button>`).join('')}</div>
+      <div class="power-rail"><div class="power-budget" id="power-budget" role="img"><small>POWER</small><strong id="power-free">0</strong><small>spare</small></div>${SYSTEMS.map(s => `<div class="system" data-system="${s}"><button class="power-step" data-power="${s}" data-delta="-1" aria-label="Remove power from ${labels[s]}">−</button><button class="system-label" data-select-system="${s}" aria-label="${esc(systemLabel(battle!, s))}"><span class="sym">${symbols[s]}</span><strong><span class="long">${labels[s]}</span><span class="short">${shortLabels[s]}</span></strong><small><b id="system-value-${s}"></b><span class="unit" id="system-unit-${s}"></span></small><em class="system-cause" id="system-cause-${s}"></em><span class="power-pips" id="pips-${s}"></span></button><button class="power-step" data-power="${s}" data-delta="1" aria-label="Add power to ${labels[s]}">+</button></div>`).join('')}</div>
       <section class="coach" id="coach" hidden aria-labelledby="coach-title" aria-live="polite"><div class="coach-text"><b id="coach-title"></b> <span id="coach-body"></span> <em id="coach-example"></em></div><div class="coach-actions"><button class="primary" id="coach-ok">Got it</button><button class="secondary" id="coach-skip">Skip tips</button></div></section></main>`;
     // Restored names are text, never markup.
     const avatars = app.querySelectorAll<HTMLElement>('.crew-avatar');
@@ -401,8 +403,8 @@ export function createApp(env: AppEnv): AppHandle {
     const el = $('#coach')!;
     if (kind === 'aim') {
       $('#coach-title')!.textContent = `Sink the ${battle.ghost ? 'Pale Sovereign' : 'Black Fin'}.`;
-      $('#coach-body')!.textContent = `Your cannons fire again every time they charge, always at the target room (now: enemy ${ROOM_NAMES[battle.target]}).`;
-      $('#coach-example')!.textContent = 'To aim: tap ✹ Cannons below, then an enemy room. Press Resume ▶ when ready.';
+      $('#coach-body')!.textContent = `Your cannons fire every time they charge, at one room (now: enemy ${ROOM_NAMES[battle.target]}).`;
+      $('#coach-example')!.textContent = 'To aim: tap ✹ Cannons, then an enemy room. Then Resume ▶.';
       el.dataset.dock = 'crew';
     } else {
       const hook = firstVisibleHook(battle)!; const tip = hookTipText(battle, hook);
@@ -515,6 +517,8 @@ export function createApp(env: AppEnv): AppHandle {
     $('#pause-banner')?.classList.toggle('hidden', !c.paused);
     const prompt = commandPrompt(c, ui);
     set('hint-primary', prompt.primary.text); set('hint-secondary', prompt.secondary);
+    // On phones the aim tip sits on the command line, so it steps aside while that line answers the captain.
+    $('#coach')?.classList.toggle('yields', coach === 'aim' && (!!ui.selectedId || ui.mode !== 'inspect' || !!ui.feedback));
     const hint = $('#command-hint'); if (hint && hint.dataset.tone !== prompt.primary.tone) hint.dataset.tone = prompt.primary.tone;
     // Only the hint gives way to All hands: Crew orders and Resume keep their place, so a second tap as it
     // leaves lands on the hint, never on Resume.
@@ -529,17 +533,20 @@ export function createApp(env: AppEnv): AppHandle {
     player.crew.forEach((p, i) => {
       set(`crew-location-${i}`, shortLocation(p));
       set(`crew-morale-${i}`, `☺ ${Math.round(p.morale)}`); set(`crew-health-${i}`, `♥ ${Math.ceil(p.health)}`);
-      const bar = doc.getElementById(`morale-${i}`); if (bar) { bar.style.width = `${p.morale}%`; bar.style.background = p.morale < 35 ? '#ee936e' : crewColors[i % 5]; }
+      // The bar is health, the thing that ends a pirate's fight; morale keeps its number, which warns once it slows them.
+      const bar = doc.getElementById(`health-bar-${i}`); if (bar) bar.style.width = `${Math.max(0, p.health)}%`;
       const card = [...app.querySelectorAll<HTMLButtonElement>('.crew-card')].find(b => b.dataset.crew === p.id);
       if (card) {
         const label = `${p.name} (${cardIdentity(p)}), ${p.trait}: ${Math.ceil(p.health)} health, ${Math.round(p.morale)} morale, ${shortLocation(p).replace('✚ Healing', 'healing in Quarters')}${ui.selectedId === p.id ? ', selected' : ''}`;
         if (card.getAttribute('aria-label') !== label) card.setAttribute('aria-label', label);
         card.setAttribute('aria-pressed', String(ui.selectedId === p.id));
         card.classList.toggle('selected', ui.selectedId === p.id); card.classList.toggle('down', p.health <= 0);
+        card.classList.toggle('hurt', p.health > 0 && p.health < UPKEEP.hurt); card.classList.toggle('low-morale', p.morale < 35);
       }
     });
     boardingView?.render?.();
-    const used = Object.values(player.power).reduce((a, b) => a + b, 0); set('power-free', `${6 - used}/6`);
+    const used = Object.values(player.power).reduce((a, b) => a + b, 0); set('power-free', String(6 - used));
+    const budget = $('#power-budget'), spare = `Power: ${6 - used} of 6 spare`; if (budget && budget.getAttribute('aria-label') !== spare) budget.setAttribute('aria-label', spare);
     for (const s of SYSTEMS) {
       const n = player.power[s];
       const el = doc.getElementById(`pips-${s}`);
