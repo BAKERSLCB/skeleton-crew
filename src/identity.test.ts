@@ -162,12 +162,14 @@ describe('combat effects, persistence and reduced motion (#31)', () => {
     const c = battle(), vfx = new VfxState();
     c.player.ward = 0; c.player.rooms[3].fire = .6; c.boarding.capture.player[1] = { progress: 3, captured: true };
     const boarder = c.enemy.crew[0]; boarder.shipId = 'player'; boarder.room = 1;
+    c.boarding.capture.enemy[2] = { progress: 3, captured: true };
     emitCue(c, { kind: 'captured', ship: 'player', room: 1 }); vfx.update(c);
     c.elapsed += 10; vfx.update(c); expect(vfx.popups).toHaveLength(0);
     for (const reducedMotion of [false, true]) {
       const { canvas, texts, calls } = recordingCanvas(844, 160);
       drawBattle(canvas, c, null, false, c.elapsed, { reducedMotion, vfx });
       expect(texts()).toEqual(expect.arrayContaining(['⚑ CAPTURED', 'CAPTURED · WARD OFF']));
+      expect(texts().filter(t => t === '⚑ CAPTURED')).toHaveLength(1); // Theirs. Ours says it on the tab, clear of the pirates.
       expect(calls.some(k => k.op === 'setLineDash' && (k.args[0] as number[]).join() === '5,9')).toBe(true); // broken-ward arc
     }
   });
