@@ -17,3 +17,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+  browser:
+    uses: ./.github/workflows/browser.yml
+    with:
+      engines: '["chromium", "webkit"]'

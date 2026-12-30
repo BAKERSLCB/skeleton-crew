@@ -33,4 +33,4 @@ Run `npm test` and `npm run build`. Serve the Ink output with `python3 -m http.s
 node scripts/horizon-browser.mjs http://127.0.0.1:4972/horizon.html
 ```
 
-Set `PLAYWRIGHT_CORE` to an external Playwright entry module if needed. Set `CAPTURES` to a screenshot directory for comparison. The script covers rotation, controls, all four hulls, crew orders, manual pause, return fire, aiming, swiping and boarding. Check real phone performance, safe areas and pinch gestures on device.
+Set `PLAYWRIGHT_CORE` to an external Playwright entry module if needed. Set `BROWSERS=chromium` or `BROWSERS=webkit` to use one engine. Set `CAPTURES` to a screenshot directory for comparison. The script covers rotation, controls, all four hulls, crew orders, manual pause, return fire, aiming, swiping and boarding. Check real phone performance, safe areas and pinch gestures on device.
