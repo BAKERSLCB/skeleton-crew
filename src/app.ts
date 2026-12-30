@@ -19,7 +19,7 @@ import { allHands, awayFromPost, chooseBoard, chooseCancel, chooseRetreat, comma
 import { firstVisibleHook, hookTipText } from './threats';
 import { systemLabel, systemReadout } from './readouts';
 import { describeSave, hydrateRun, VoyageStore, type LoadResult, type StorageLike } from './save';
-import { escapeHtml as esc } from './text';
+import { escapeHtml as esc, hullText } from './text';
 import { createAudio, type AudioController, type Sfx } from './audio';
 import { CueReader, type Cue } from './cues';
 import { VfxState } from './vfx';
@@ -278,7 +278,7 @@ export function createApp(env: AppEnv): AppHandle {
     const e = encounters[encounterId];
     const answers = encounterAnswers(run);
     // The answers stay put; only the story scrolls when space runs out.
-    const content = `<div class="encounter-text"><p class="eyebrow">CAPTAIN’S DECISION</p><h2 id="dialog-title">${esc(e.title)}</h2><p class="story">${esc(e.text)}</p></div><div class="choices" data-count="${answers.length}">${answers.map(a => `<button data-choice="${a.index}" class="choice${a.unlock ? ' special' : ''}" ${a.affordable ? '' : 'disabled'}>${a.unlock ? `<span class="choice-reason">${esc(a.unlock.reason)}</span>` : ''}<strong>${esc(a.title)}</strong><small>${esc(a.effect)}${a.affordable ? '' : ' · Not enough gold'}</small></button>`).join('')}</div>`;
+    const content = `<div class="encounter-text"><p class="eyebrow">CAPTAIN’S DECISION</p><h2 id="dialog-title">${esc(e.title)}</h2><p class="story">${esc(e.text)}</p></div><div class="choices" data-count="${answers.length}">${answers.map(a => `<button data-choice="${a.index}" class="choice${a.unlock ? ' special' : ''}" ${a.short ? 'disabled' : ''}>${a.unlock ? `<span class="choice-reason">${esc(a.unlock.reason)}</span>` : ''}${a.short ? `<span class="choice-reason">Need ${a.short} more gold</span>` : ''}<strong>${esc(a.title)}</strong><small>${esc(a.effect)}</small></button>`).join('')}</div>`;
     if (encounterId === 'widows-passage') {
       overlay(`<div class="passage-art"><img src="${ferrymanUrl}" alt="A hooded ferryman raises a lantern from his boat."></div><div class="passage-story">${content}</div>`, undefined, 'encounter widows-passage');
     } else overlay(content, undefined, 'encounter');
@@ -516,7 +516,7 @@ export function createApp(env: AppEnv): AppHandle {
     syncCommands(c, ui);
     const set = (id: string, text: string) => { const e = doc.getElementById(id); if (e && e.textContent !== text) e.textContent = text; };
     for (const [side, ship] of [['player', c.player], ['enemy', c.enemy]] as const) {
-      set(`${side}-hull`, `${Math.ceil(ship.hull)}/${ship.maxHull}`);
+      set(`${side}-hull`, `${hullText(ship.hull, ship.maxHull)}/${ship.maxHull}`);
       const bar = doc.getElementById(`${side}-hull-bar`); if (bar) bar.style.width = `${ship.hull / ship.maxHull * 100}%`;
       // A broken ward stays labelled until it recharges, after the shatter effect has gone.
       set(`${side}-ward`, ship.ward < 1 ? '◇ 0 BROKEN' : `◇ ${Math.floor(ship.ward)}`);
@@ -582,7 +582,7 @@ export function createApp(env: AppEnv): AppHandle {
     store.clear(); audio.setLoop('fire', false);
     if (!victory) audio.play('defeat', `defeat:${run.seed}:${run.arrival}`);
     const player = run.player;
-    app.innerHTML = header() + `<main class="end-screen"><p class="eyebrow">VOYAGE 01 · ${victory ? 'THE CURSE BREAKS' : 'LOST TO THE HOLLOW SEA'}</p><div class="end-skull">☠</div><h1>${victory ? 'The living<br><em>have the last word.</em>' : 'The sea keeps<br><em>her secrets.</em>'}</h1><p class="intro-copy">${esc(run.terminalReason)}</p><div class="end-stats"><span><b>${run.gold}</b> GOLD</span><span><b>${Math.ceil(player.hull)}</b> HULL</span><span><b>${player.crew.filter(p => p.health > 0).length}/${player.crew.length}</b> CREW</span></div><h3>THE SHIP’S LOG</h3><ol class="log">${run.journal.map(l => `<li>${esc(l)}</li>`).join('')}</ol><div class="dialog-actions"><button id="restart" class="primary">Sail another day ↻</button><button id="end-title" class="secondary">Title screen</button></div></main>`;
+    app.innerHTML = header() + `<main class="end-screen"><p class="eyebrow">VOYAGE 01 · ${victory ? 'THE CURSE BREAKS' : 'LOST TO THE HOLLOW SEA'}</p><div class="end-skull">☠</div><h1>${victory ? 'The living<br><em>have the last word.</em>' : 'The sea keeps<br><em>her secrets.</em>'}</h1><p class="intro-copy">${esc(run.terminalReason)}</p><div class="end-stats"><span><b>${run.gold}</b> GOLD</span><span><b>${hullText(player.hull, player.maxHull)}</b> HULL</span><span><b>${player.crew.filter(p => p.health > 0).length}/${player.crew.length}</b> CREW</span></div><h3>THE SHIP’S LOG</h3><ol class="log">${run.journal.map(l => `<li>${esc(l)}</li>`).join('')}</ol><div class="dialog-actions"><button id="restart" class="primary">Sail another day ↻</button><button id="end-title" class="secondary">Title screen</button></div></main>`;
     bindHeader();
     $('#restart')!.addEventListener('click', startNew);
     $('#end-title')!.addEventListener('click', () => renderStart());

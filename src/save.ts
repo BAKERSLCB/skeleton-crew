@@ -25,6 +25,7 @@ import { crewCapacity, VOYAGE_CAPACITY } from './roster';
 import { isDeck } from './locations';
 import { validLocation } from './plans';
 import { pirateMark, MARK_SHAPES, type MarkShape } from './identity';
+import { hullText } from './text';
 
 export const SAVE_KEY = 'skeleton-crew.voyage';
 /** Opt-in store only. No implicit migration or fallback to the public voyage. */
@@ -298,7 +299,7 @@ export function describeSave(data: SaveData): { where: string; detail: string; b
   const crew = data.ship.crew.length;
   return {
     where: `${data.mutiny?.pending ? 'Facing a mutiny' : SCREEN_LABEL[data.screen]} · ${node.name}`,
-    detail: `Depth ${node.depth} of 6 · Hull ${Math.ceil(data.ship.hull)}/${data.ship.maxHull} · ${data.gold} gold · ${crew} crew`,
+    detail: `Depth ${node.depth} of 6 · Hull ${hullText(data.ship.hull, data.ship.maxHull)}/${data.ship.maxHull} · ${data.gold} gold · ${crew} crew`,
     battle: data.screen === 'battle',
   };
 }

@@ -13,11 +13,12 @@
  * To add an encounter: append special answers after the ordinary ones. Indexes
  * identify a choice, so keep the order of existing entries.
  */
-import { clamp, type Pirate, type Trait } from './combat';
+import { clamp, moraleRate, type Pirate, type Trait } from './combat';
 import { nodeAt, type EncounterId } from './chart';
 import type { RunState } from './contracts';
 import { encounterMemory, LOYALTY_DELTA, tiesOf } from './crew-memory';
 import { CHARMS, WEAPONS, type CharmId, type WeaponId } from './equipment';
+import { hullGainText } from './text';
 
 export type Requirement =
   | { kind: 'trait'; trait: Exclude<Trait, 'None'> }
@@ -77,7 +78,9 @@ export function unlockFor(run: CrewState, choice: Pick<Choice, 'requires' | 'tol
   return null;
 }
 
-export interface Answer { index: number; choice: Choice; unlock: Unlock | null; title: string; effect: string; log: string; affordable: boolean }
+export interface Answer { index: number; choice: Choice; unlock: Unlock | null; title: string; effect: string; log: string; affordable: boolean;
+  /** Gold still missing; 0 when affordable. */
+  short: number }
 /** The answers this captain has at the encounter they are facing: the two ordinary ones, then at most one special. */
 export function encounterAnswers(run: RunState): Answer[] {
   const id = run.activeVisit && nodeAt(run.chart, run.activeVisit.nodeId)?.encounterId;
@@ -90,20 +93,38 @@ export function encounterAnswers(run: RunState): Answer[] {
 }
 function describe(run: RunState, choice: Choice, index: number, unlock: Unlock | null): Answer {
   const fill = (text: string) => text.replace(/\{who\}/g, () => unlock?.who ?? '');
-  return { index, choice, unlock, title: fill(choice.title), log: fill(choice.log), effect: effectText(run, choice, unlock), affordable: run.gold + choice.gold >= 0 };
+  return { index, choice, unlock, title: fill(choice.title), log: fill(choice.log), effect: effectText(run, choice, unlock), affordable: run.gold + choice.gold >= 0, short: Math.max(0, -(run.gold + choice.gold)) };
 }
 /** The hull after a choice, within the ship's limits. */
 export const hullAfter = (run: Pick<RunState, 'player'>, choice: Pick<Choice, 'hull'>) => clamp(run.player.hull + choice.hull, 0, run.player.maxHull);
 const signed = (n: number) => `${n < 0 ? '−' : '+'}${Math.abs(n)}`;
-/** Worded from the numbers the rules apply, including a repair cut short by a full hull. */
+/** Below this, `moraleRate` slows work, walking and healing. */
+const SLOW_MORALE = 35;
+/** The morale after a choice, within a pirate's limits. */
+export const moraleAfter = (p: Pick<Pirate, 'morale'>, change: number) => clamp(p.morale + change, 0, 100);
+/** What the crew really gains or loses, and who starts or stops working slowly because of it. */
+function moraleText(crew: Pirate[], change: number): string[] {
+  // Whole numbers, as every screen shows morale.
+  const changes = crew.map(p => Math.round(moraleAfter(p, change)) - Math.round(p.morale)).sort((a, b) => Math.abs(a) - Math.abs(b));
+  const least = changes[0] ?? 0, most = changes.at(-1) ?? 0, cut = Math.abs(least) < Math.abs(change);
+  const parts = [!most ? `morale already ${change > 0 ? 'full' : '0'}`
+    : `${least === most ? signed(most) : least ? `${signed(least)} to ${signed(most)}` : `up to ${signed(most)}`} morale${cut && least === most ? ` (then ${change > 0 ? 'full' : '0'})` : ''}`];
+  const crossed = crew.filter(p => moraleRate(p) !== moraleRate({ ...p, morale: moraleAfter(p, change) }));
+  if (crossed.length) {
+    const one = crossed.length === 1, who = one ? crossed[0].name : crossed.length === crew.length ? 'all crew' : `${crossed.length} crew`;
+    parts.push(change < 0 ? `${who} below ${SLOW_MORALE}: slower work` : `${who} back to ${SLOW_MORALE}: full speed`);
+  }
+  return parts;
+}
+/** Worded from the numbers the rules apply, including gains cut short by a full hull or full morale. */
 function effectText(run: RunState, choice: Choice, unlock: Unlock | null): string {
   const parts: string[] = [], after = hullAfter(run, choice), memory = encounterMemory(choice);
   if (choice.gold) parts.push(`${signed(choice.gold)} gold`);
   if (choice.hull > 0) {
-    const gain = Math.round((after - run.player.hull) * 10) / 10;
-    parts.push(gain <= 0 ? 'hull already full' : `+${gain} hull${gain < choice.hull ? ' (then full)' : ''}`);
+    const { hull, maxHull } = run.player;
+    parts.push(after <= hull ? 'hull already full' : `${hullGainText(hull, after, maxHull)}${after - hull < choice.hull ? ' (then full)' : ''}`);
   } else if (choice.hull < 0) parts.push(`${signed(choice.hull)} hull${after <= 0 ? ' (sinks the Wayward)' : ''}`);
-  if (choice.morale) parts.push(`${signed(choice.morale)} morale`);
+  if (choice.morale) parts.push(...moraleText(run.player.crew, choice.morale));
   if (choice.toll && unlock) parts.push(`${unlock.who} −${choice.toll} health${unlock.helpers.length > 1 ? ' each' : ''}`);
   if (memory) parts.push(`${LOYALTY_DELTA[memory] < 0 ? '−' : '+'}loyalty`);
   return parts.join(' · ');

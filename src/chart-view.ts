@@ -4,6 +4,7 @@ import { previewJump } from './run';
 import type { MountedView, RunState } from './contracts';
 import { emblemSvg, enemyIdentity, SHIPS } from './identity';
 import { riskWarning } from './crew-memory';
+import { hullText } from './text';
 /** Battle and boss nodes show the enemy ship's emblem (shape, not colour) beside the name. */
 function nodeIcon(n: ChartNode) {
   const id = enemyIdentity(n.kind, n.depth);
@@ -18,7 +19,7 @@ export function mountChart(root: HTMLElement, read: () => RunState, commands: { 
   const controller = new AbortController();
   root.className = 'chart-r2';
   const warning = run.memory ? riskWarning(run) : null;
-  root.innerHTML = `<div class="status-strip"><span>WAYWARD ${Math.ceil(run.player.hull)}/${run.player.maxHull} hull · ${run.player.crew.length} crew · ${Math.round(run.player.crew.reduce((n,p) => n + p.morale,0) / (run.player.crew.length || 1))} morale<br><small>Fog advances on sailing · Front ${run.fogFront} · Separation ${nodeAt(run.chart, run.currentNode)!.depth - run.fogFront}${run.fogContacts ? ' · CAUGHT: next jump fatal' : ''}</small>${warning ? `<br><b class="mutiny-risk" data-level="${warning.level}" role="status"></b>` : ''}</span><span class="strip-actions">${commands.crew ? '<button data-crew-roster aria-haspopup="dialog">Crew</button>' : ''}<button data-log>Ship’s log</button></span></div>
+  root.innerHTML = `<div class="status-strip"><span>WAYWARD ${hullText(run.player.hull, run.player.maxHull)}/${run.player.maxHull} hull · ${run.player.crew.length} crew · ${Math.round(run.player.crew.reduce((n,p) => n + p.morale,0) / (run.player.crew.length || 1))} morale<br><small>Fog advances on sailing · Front ${run.fogFront} · Separation ${nodeAt(run.chart, run.currentNode)!.depth - run.fogFront}${run.fogContacts ? ' · CAUGHT: next jump fatal' : ''}</small>${warning ? `<br><b class="mutiny-risk" data-level="${warning.level}" role="status"></b>` : ''}</span><span class="strip-actions">${commands.crew ? '<button data-crew-roster aria-haspopup="dialog">Crew</button>' : ''}<button data-log>Ship’s log</button></span></div>
     <div class="chart-nav"><button data-scroll="-1" aria-label="Previous chart section">←</button><span>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Covered fog<br>— Normal +1 · ┄ Treacherous +2 · Depth 5 → final approach</span><button data-scroll="1" aria-label="Next chart section">→</button></div>
     <div class="chart-scroll" tabindex="0" aria-label="Three lane sea chart"><div class="chart-map">
     <div class="fog-bank" style="width:${Math.max(0, Math.min(1050, 150 * run.fogFront + 140))}px" aria-hidden="true"></div>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createRun, completeVisit, initializePort } from './run';
+import { hullText } from './text';
 import { createPortStock, purchase, quotePurchase, type ItemId } from './port';
 
 function atPort(seed = 42) {
@@ -45,6 +46,23 @@ describe('Lantern Cay transactions', () => {
     expect(purchase(run, stock, 'repair')).toEqual({ ok: false, reason: 'Hull full' }); expect(run).toEqual(full);
     run.player.maxHull = 200;
     expect(quotePurchase(run, stock, 'repair')).toMatchObject({ ok: true, hullGain: 20 });
+  });
+  // #19: 179.6 hull once read 180/180 beside an offer of 0.399999999997499 hull.
+  it.each([
+    [179.6, '+0.4 hull (179.6 → 180/180). Fixed price: 15 gold.', '179.6'],
+    [179.600000000002501, '+0.4 hull (179.6 → 180/180). Fixed price: 15 gold.', '179.6'],
+    [179.96, '+0.1 hull or less (179.9 → 180/180). Fixed price: 15 gold.', '179.9'],
+    [160.05, '+20 hull (160 → 180/180). Fixed price: 15 gold.', '160'],
+    [120.25, '+30 hull (120.2 → 150.2/180). Fixed price: 15 gold.', '120.2'],
+    [0.04, '+29.9 hull (0.1 → 30/180). Fixed price: 15 gold.', '0.1'],
+  ])('quotes the real repair at %s hull, and the journal and balance say the same', (hull, effect, shown) => {
+    const { run, stock } = atPort(); run.gold = 15; run.player.hull = hull;
+    expect(hullText(run.player.hull, run.player.maxHull)).toBe(shown);
+    expect(quotePurchase(run, stock, 'repair')).toMatchObject({ ok: true, price: 15, effect });
+    expect(purchase(run, stock, 'repair')).toEqual({ ok: true });
+    expect(run.gold).toBe(0); expect(run.player.hull).toBeCloseTo(Math.min(180, hull + 30));
+    expect(effect).toContain(` → ${hullText(run.player.hull, run.player.maxHull)}/180`);
+    expect(run.journal.at(-1)).toBe(`Lantern Cay: bought Oak & pitch for 15 gold. ${effect}`);
   });
   it('sells each recruit once and counts incapacitated crew at capacity', () => {
     const { run, stock } = atPort(); run.gold = 200;

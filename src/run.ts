@@ -3,7 +3,7 @@ import { makeExpandedShip } from './roster';
 import { generateChart, nodeAt, START } from './chart';
 import type { FeatureAdapters, RunState } from './contracts';
 import { createCrewMemory, createMutinyState, ensureRecords, recordBattle, recordEncounter, recordFogContact, recordLowMorale, type BattleLedger } from './crew-memory';
-import { encounterAnswers, hullAfter } from './encounters';
+import { encounterAnswers, hullAfter, moraleAfter } from './encounters';
 export const FOG = { initialFront: -2, damage: 30, fatalContacts: 2 } as const;
 export const REWARDS = { battle: 35, boss: 65, morale: 8 } as const;
 export { encounters } from './encounters';
@@ -66,7 +66,7 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     if (!answer?.affordable) return false;
     const { choice, unlock } = answer;
     run.gold += choice.gold; run.player.hull = hullAfter(run, choice);
-    run.player.crew.forEach(p => p.morale = clamp(p.morale + choice.morale, 0, 100)); run.journal.push(answer.log);
+    run.player.crew.forEach(p => p.morale = moraleAfter(p, choice.morale)); run.journal.push(answer.log);
     for (const p of unlock?.helpers ?? []) p.health -= choice.toll ?? 0;
     recordEncounter(run, choice);
   } else if (outcome.kind === 'battle') {
