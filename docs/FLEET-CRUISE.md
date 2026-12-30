@@ -113,7 +113,7 @@ People who are held and kept at work can stand up together in a battle, and so c
 | --- | --- | --- |
 | `peaceful` | Free, or still held after a promise of rest | They were heard |
 | `contested` | Still held, with one more thing against us | They were turned back, but not somebody who had been set free by then |
-| `faded`: too few of them were left, and it was not us who put them down | Still held, except for whoever was set free | They stood together, if they had stopped work |
+| `faded`: too few of them were left, because of her guns or because one was set free | Still held, except for whoever was set free. One more thing against us only if they had come to blows with us | They stood together, if they had stopped work. Those we had beaten back were turned back |
 | `boat` | Gone, with any crew who went along | The rest saw people take the boat to get away |
 | `wheel` | Free | The rest saw the wheel change hands |
 | `ashore`: the guns stopped while they were taking the ship | Whoever was in it is free | They stood together |

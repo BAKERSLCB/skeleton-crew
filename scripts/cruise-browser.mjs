@@ -270,8 +270,8 @@ const slips = {
     // Unanswered, they stop and then take the pumps by walking there. The wheel is given only on a second tap, and neither half of a double tap nor a key held down is one.
     await rise(667, 320); await t.leave(); const s = await t.saved(LEG); s.revolt.clock = .2; await t.put(LEG, s); await t.reload(); await t.run(700); await t.tap('#pause'); assert.match(await t.text('#uneasy'), /have stopped work.*Next: the/);
     await t.tap('#uneasy'); await t.check(); const wheel = '[data-answer="wheel"]', asked = async how => { await t.settled(); assert(await t.page.isVisible('dialog'), `${how} gave the wheel away`); assert.equal(await t.text(wheel), 'Tap again to give it'); };
-    await t.page.waitForTimeout(650); await t.twice(wheel); await asked('A double tap'); await t.tap('#done'); await t.page.waitForTimeout(650); await t.tap('#uneasy');
-    await t.page.focus(wheel); for (let i = 0; i < 4; i++) await t.page.keyboard.down('Enter'); await t.page.keyboard.up('Enter'); await asked('A key held down');
+    await t.page.waitForTimeout(650); await t.twice(wheel); await asked('A double tap'); await t.tap('#done'); await t.page.waitForTimeout(650); await t.tap('#uneasy'); await t.page.waitForTimeout(650); { const b = await t.page.locator(wheel).boundingBox(); for (const x of [.2, .7]) await t.page.touchscreen.tap(b.x + b.width * x, b.y + b.height / 2); } await asked('Two thumbs'); await t.tap('#done'); await t.page.waitForTimeout(650); await t.tap('#uneasy');
+    await t.page.focus(wheel); for (let i = 0; i < 4; i++) await t.page.keyboard.down('Enter'); await t.page.keyboard.up('Enter'); await asked('A key held down'); await t.page.waitForTimeout(650);
     await t.tap(wheel); assert.match(await t.text('#uneasy'), /has the wheel/);
     await t.tap('#wheel'); const order = t.page.locator('[data-helm="close"]'); if (await order.isEnabled()) { await order.tap(); await t.settled(); assert.match(await t.text('#notice'), /takes no orders/); }
   },

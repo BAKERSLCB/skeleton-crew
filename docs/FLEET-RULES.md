@@ -181,7 +181,7 @@ A cut costs the 12 seconds, and so does losing a line that had caught. A hook st
 | They take the oars, then the pumps | They walk there and capture it like boarders do | 20 s from when they have it |
 | They go for the wheel, or for the boat at the rail if they want to go home | The same | 10 s from when they have it |
 
-A ship without benches starts at the pumps, and one with neither at the hold. One person alone takes nothing. One stays at each place taken while two are left to go on. It also ends when too few of them are left, because they are hurt or because one of them was set free. Nobody holds that against us unless we came to blows with them.
+A ship without benches starts at the pumps, and one with neither at the hold. One person alone takes nothing. One stays at each place taken while two are left to go on. It also ends when too few of them are left, because they are hurt or because one of them was set free. Nobody holds that against us unless we came to blows with them. Once the wheel is lost, the line at the top says what the captain still has to do: fight a boarder for the helm, call our people home or make more sail.
 
 **What the captain can do**
 

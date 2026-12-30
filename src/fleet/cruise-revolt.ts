@@ -50,11 +50,11 @@ export function recordRevolt(cruise: Cruise, c: Combat) {
   cruise.revolts.push({ leg: cruise.leg, demand: r.demand, ending, ...(r.answer ? { answer: r.answer } : {}), people });
   note(cruise, aftermath(c)!, true);
   const all = (ids: string[], kind: MemoryKind) => { for (const id of ids) remember(run, id, kind); };
-  if (r.stage !== 'warned') for (const a of were) for (const b of were) if (a !== b) remember(run, a, 'stood-together', b);
+  if (r.stopped) for (const a of were) for (const b of were) if (a !== b) remember(run, a, 'stood-together', b);
   for (const pair of r.blows) { const [a, b] = pair.split('|'); if (here.includes(a) && here.includes(b)) { remember(run, a, 'came-to-blows', b); remember(run, b, 'came-to-blows', a); } }
   if (ending === 'peaceful') { all(were, 'heard'); if (r.answer === 'boat' && !c.player.crew.some(p => p.captivity?.state === 'freed')) all(rest, 'saw-freed'); }
   // Whoever had been set free by then was not put down. Everybody held who was has it in their story.
-  if (ending === 'contested') all(partOf(c).filter(p => !isBound(p) || p.captivity!.story.some(d => d.kind === 'turned' && d.leg === cruise.leg)).map(p => p.id), 'turned-back');
+  if (ending === 'contested' || ending === 'faded') all(partOf(c).filter(p => (ending === 'contested' && !isBound(p)) || !!p.captivity?.story.some(d => d.kind === 'turned' && d.leg === cruise.leg)).map(p => p.id), 'turned-back');
   if (ending === 'boat') all(rest, 'lost-boat');
   if (ending === 'wheel') all(rest, 'lost-wheel');
 }

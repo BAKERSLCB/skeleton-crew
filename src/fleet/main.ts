@@ -507,10 +507,10 @@ let tapped = { x: 0, y: 0, at: -1e9, on: '' };
 /**
  * The rest of a double tap is not for whatever has taken the button's place: a row that pays, New voyage or the deck
  * behind the crew list. Nor is it a second thought, where one is asked for. Nothing at that spot answers until the
- * thumb has rested, so a third tap waits too.
+ * thumb has rested, so a third tap waits too. Two thumbs on a wide button do not count as a second thought either.
  */
-function slipped(x: number, y: number, at: number, wait = 600, near = 24, sure = false): boolean {
-  const slip = at - tapped.at < wait && Math.hypot(x - tapped.x, y - tapped.y) < near && (sure || screenName() !== tapped.on);
+function slipped(x: number, y: number, at: number, wait = 600, near = 24, again = false): boolean {
+  const slip = at - tapped.at < wait && Math.hypot(x - tapped.x, y - tapped.y) < near && (again || screenName() !== tapped.on);
   if (slip) tapped.at = at;
   return slip;
 }
@@ -518,7 +518,7 @@ document.addEventListener('click', e => {
   const b = (e.target as Element).closest('button');
   if (b && e.detail) {
     // Pause lies beside Done on a small phone and is wanted in a hurry, so only a true double tap misses it.
-    if (b.id === 'pause' ? slipped(e.clientX, e.clientY, e.timeStamp, 280, 9) : slipped(e.clientX, e.clientY, e.timeStamp, 600, 24, !!(b.dataset.free || b.dataset.sure))) return;
+    if (b.id === 'pause' ? slipped(e.clientX, e.clientY, e.timeStamp, 280, 9) : slipped(e.clientX, e.clientY, e.timeStamp, 600, b.dataset.sure ? Infinity : 24, !!(b.dataset.free || b.dataset.sure))) return;
     tapped = { x: e.clientX, y: e.clientY, at: e.timeStamp, on: screenName() };
   }
   if (b && e.detail === 0 && !dialog.contains(b)) pressed = b;

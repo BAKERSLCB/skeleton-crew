@@ -22,7 +22,7 @@ import { kindAt, planOf, spaceName } from './plans';
 /** `warned`: they have said what they want. `stopped`: nobody in it works. `rising`: they are taking the ship from us, place by place. */
 export const STAGES = ['warned', 'stopped', 'rising', 'over'] as const;
 export const DEMANDS = ['rest', 'freedom', 'home'] as const;
-/** `contested`: we stood in their way until they gave it up. `faded`: too few were left to go on, and nobody had put them down. `boat`: they left in ours without asking. `wheel`: the captain lost it. */
+/** `contested`: we stood in their way until they gave it up. `faded`: too few were left to go on, because of her guns or because somebody was set free. `boat`: they left in ours without asking. `wheel`: the captain lost it. */
 export const OUTCOMES = ['peaceful', 'contested', 'faded', 'boat', 'wheel'] as const;
 /** What the captain said to end it. */
 export const ANSWERS = ['freed', 'rest', 'boat', 'wheel'] as const;
@@ -56,6 +56,8 @@ export interface Revolt {
   /** Shipmates who struck each other: two ids in order, with `|` between. */
   blows: string[];
   gone: Gone[];
+  /** They have stopped work together. */
+  stopped?: true;
   outcome?: Outcome; answer?: Answer;
   /** Who has had the wheel since the captain lost it. */
   steward?: string;
@@ -198,10 +200,12 @@ function close(c: Combat, outcome: Outcome, said: string, more: Partial<Revolt> 
   say(c, said);
   for (const p of back) send(c, p, postOf(p));
 }
+/** Whether somebody in it came to blows with a shipmate. */
+const struck = (r: Revolt, id: string) => r.blows.some(x => x.split('|').includes(id));
 /** They give it up and are still held. Only being put down is one more thing against us. */
 function giveUp(c: Combat, outcome: 'contested' | 'faded', said: string) {
   const held = partOf(c).filter(isHeld);
-  if (outcome === 'contested') for (const p of held) tell(p, 'turned', { leg: legOf(p), at: now(c) });
+  for (const p of held) if (outcome === 'contested' || struck(c.revolt!, p.id)) tell(p, 'turned', { leg: legOf(p), at: now(c) });
   close(c, outcome, said);
   for (const p of held) if (aboard(p)) send(c, p, planOf(c.player).haven);
 }
@@ -335,7 +339,7 @@ function downWithTools(c: Combat, p: Pirate) { if (isHeld(p)) refuseWork(c, p, '
 function stop(c: Combat, more: Pirate[]) {
   const before = c.revolt!.stage;
   join(c, more);
-  set(c, { stage: 'stopped', clock: null });
+  set(c, { stage: 'stopped', stopped: true, clock: null });
   const them = membersOf(c), first = nextPlace(c);
   if (first !== null) set(c, { clock: REVOLT.stopped });
   if (before === 'warned') for (const p of them) downWithTools(c, p);
@@ -397,7 +401,7 @@ export function readMinds(value: unknown, crew: readonly string[]): Mind[] | nul
 }
 /** The strict reader for one of these. Null when it could not be so aboard this ship. */
 export function readRevolt(c: Pick<Combat, 'player'>, value: unknown): Revolt | null {
-  if (!value || typeof value !== 'object' || !keys(value, ['stage', 'demand', 'members', 'spent', 'clock', 'place', 'balked', 'blows', 'gone', 'outcome', 'answer', 'steward'])) return null;
+  if (!value || typeof value !== 'object' || !keys(value, ['stage', 'demand', 'members', 'spent', 'clock', 'place', 'balked', 'blows', 'gone', 'stopped', 'outcome', 'answer', 'steward'])) return null;
   const v = value as Revolt, crew = c.player.crew.map(p => p.id), plan = planOf(c.player), over = v.stage === 'over';
   if (!STAGES.includes(v.stage) || !DEMANDS.includes(v.demand)) return null;
   if (!Array.isArray(v.gone) || v.gone.length > MOST || !v.gone.every(g => g && typeof g === 'object' && keys(g, ['id', 'name', 'story']) && said(g.id) && /^[\w:.-]+$/.test(g.id) && !g.id.startsWith('enemy-') && said(g.name) && !crew.includes(g.id))) return null;
@@ -412,13 +416,14 @@ export function readRevolt(c: Pick<Combat, 'player'>, value: unknown): Revolt | 
   if (!clock || !Number.isInteger(v.balked) || v.balked < 0 || v.balked >= REVOLT.tries) return null;
   if (!Array.isArray(v.blows) || v.blows.length > MOST ** 2 || new Set(v.blows).size !== v.blows.length || !v.blows.every(x => { const [a, b, more] = String(x).split('|'); return more === undefined && a < b && everyone.includes(a) && everyone.includes(b); })) return null;
   if ((v.stage === 'rising') !== (v.place !== null) || (v.place !== null && ![...plan.banks, ...plan.stations.pumps, plan.haven, plan.rail, plan.helm].includes(v.place))) return null;
+  if ((v.stopped !== undefined && v.stopped !== true) || (!over && !!v.stopped !== (v.stage !== 'warned'))) return null;
   // How it ended is known exactly when it is over, and nobody is gone or steering before that.
   if (over !== OUTCOMES.includes(v.outcome!) || (!over && (v.outcome !== undefined || gone.length || !v.members.length || v.members.some(id => !crew.includes(id))))) return null;
   if (v.answer !== undefined && !(ANSWERS.includes(v.answer) && v.outcome === (v.answer === 'wheel' ? 'wheel' : 'peaceful'))) return null;
   if ((v.outcome === 'peaceful' && !v.answer) || (over && v.clock !== null && v.answer !== 'rest')) return null;
   if ((v.outcome === 'wheel') !== (v.steward !== undefined) || (v.steward !== undefined && !crew.includes(v.steward))) return null;
   if (gone.length > 0 !== (v.outcome === 'boat' || v.answer === 'boat')) return null;
-  return { stage: v.stage, demand: v.demand, members: [...v.members], spent: [...v.spent], clock: v.clock, place: v.place, balked: v.balked, blows: [...v.blows], gone: gone as Gone[],
+  return { stage: v.stage, demand: v.demand, members: [...v.members], spent: [...v.spent], clock: v.clock, place: v.place, balked: v.balked, blows: [...v.blows], gone: gone as Gone[], ...(v.stopped ? { stopped: true as const } : {}),
     ...(v.outcome === undefined ? {} : { outcome: v.outcome }), ...(v.answer === undefined ? {} : { answer: v.answer }), ...(v.steward === undefined ? {} : { steward: v.steward }) };
 }
 /** Whether what happened and the stories of everybody it happened to say the same. A voyage could not be read again if they did not. */
@@ -426,7 +431,7 @@ export function agrees(c: Pick<Combat, 'player' | 'revolt'>): boolean {
   const r = c.revolt, them = new Set([...r?.members ?? [], ...r?.spent ?? []]), bound = c.player.crew.filter(isBound), begun = r?.stage === 'rising' || r?.stage === 'over';
   const did = (p: Pirate, kind: 'rose' | 'turned') => p.captivity!.story.some(d => d.kind === kind && d.leg === legOf(p));
   for (const p of bound) {
-    const put = r?.outcome === 'contested' && them.has(p.id);
+    const put = them.has(p.id) && (r!.outcome === 'contested' || (r!.outcome === 'faded' && struck(r!, p.id)));
     if ((did(p, 'rose') && !(begun && them.has(p.id))) || (did(p, 'turned') && !put) || (put && isHeld(p) && !did(p, 'turned'))) return false;
   }
   if (!r) return true;

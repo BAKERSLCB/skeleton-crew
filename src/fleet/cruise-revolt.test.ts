@@ -138,8 +138,8 @@ describe('while our people are over there (#79)', () => {
     until(c, () => !!stewardOf(c));
     expect(c.revolt).toMatchObject({ stage: 'over', outcome: 'wheel' }); expect(c.player.crew.some(isHeld)).toBe(false);
     expect(setHelm(c, 'close')).toMatchObject({ ok: false, reason: expect.stringMatching(/has the wheel and takes no orders/) });
-    until(c, () => c.helm!.wheel.player === stewardOf(c)!.id && c.helm!.orders.player === 'maintain'); expect(warning(c)!.detail).toBe('Waiting for our people over there');
-    home(c);
+    until(c, () => c.helm!.wheel.player === stewardOf(c)!.id && c.helm!.orders.player === 'maintain'); expect(warning(c)!.detail).toBe('Call our people home');
+    home(c); expect(warning(c)!.detail).toBe('Waiting for our people over there');
     for (let i = 0; i < 6000 && !c.result; i++) advance(c);
     expect(c.result).toBe('escaped'); expect(settle(cruise, c).ok).toBe(true);
     expect(cruise.revolts).toEqual([{ leg: 2, demand: 'rest', ending: 'wheel', people: expect.arrayContaining(BOTH) }]);
@@ -213,6 +213,25 @@ describe('when nobody stood in their way (#79)', () => {
       expect(c.revolt!.outcome).toBe('faded'); expect(aftermath(c)).toBe(`${from === 'warned' ? 'Keel and Orrin' : 'Orrin and Keel'} wanted rest. They were hurt before they had an answer.`);
       finish(c); settle(cruise, c); expect(reload(cruise)).toEqual(cruise); for (const id of BOTH) { expect(turned(cruise, id)).toBe(false); expect(kinds(cruise, id)).not.toContain('turned-back'); }
     }
+  });
+  it('still holds it against us when it had come to blows first', () => {
+    const { cruise, c } = rising(); comeToBlows(c, [{ by: who(c, 'rook'), on: who(c, ORRIN), amount: 200 }]); expect(c.revolt!.blows).toHaveLength(1);
+    expect(applyOrder(c, [KEEL], { kind: 'free' })[0].ok).toBe(true); expect(aftermath(c)).toBe('Keel and Orrin wanted rest. You set Keel free, and it went no further. It had come to blows.');
+    expect(c.revolt!.outcome).toBe('faded'); expect(restoreBattle(snapshotBattle(c)).status).toBe('ok');
+    finish(c); settle(cruise, c); expect(turned(cruise, ORRIN)).toBe(true); expect(turned(cruise, KEEL)).toBe(false); expect(kinds(cruise, ORRIN)).toContain('turned-back'); expect(reload(cruise)).toEqual(cruise);
+  });
+  it('leaves no bond when they never stopped work together', () => {
+    for (const from of ['warned', 'stopped']) {
+      const { cruise, c } = held(); chase(c); until(c, stage(c, from)); for (const id of BOTH) who(c, id).health = 0; tick(c); expect(c.revolt!.outcome).toBe('faded'); expect(restoreBattle(snapshotBattle(c)).status).toBe('ok');
+      finish(c); settle(cruise, c); for (const id of BOTH) expect(kinds(cruise, id).includes('stood-together'), from).toBe(from === 'stopped');
+    }
+  });
+  it('says what the captain has to do when the wheel alone does not end the fight', () => {
+    const { c } = held(); chase(c); until(c, stage(c, 'stopped')); expect(choose(c, 'wheel').ok).toBe(true); const steward = stewardOf(c)!, helm = planOf(c.player).helm!;
+    until(c, () => c.helm!.wheel.player === steward.id && c.helm!.orders.player === 'disengage'); c.player.power.sails = 0; expect(warning(c)!.detail).toBe('Cannot get away: more sail');
+    c.player.power.sails = 3; c.enemy.power.sails = 0; expect(warning(c)!.detail).toBe('Leaving this fight');
+    const boarder = c.enemy.crew[0]; Object.assign(boarder, { shipId: 'player', room: helm, destination: helm, travel: 0, transit: null, health: 100 }); c.boarding.capture.player[helm] = { progress: 3, captured: true };
+    expect(warning(c)).toMatchObject({ title: 'A boarder has the helm', detail: 'Send somebody to fight for it', room: helm });
   });
   it('is not over for the one who is still held when the other is hurt and somebody free stands by them', () => {
     const { c } = held(3); chase(c); until(c, stage(c, 'stopped')); who(c, ORRIN).health = 0; tick(c); expect(c.revolt!.spent).toContain(ORRIN);

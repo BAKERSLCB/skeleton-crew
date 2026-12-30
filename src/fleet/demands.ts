@@ -6,7 +6,7 @@
 import { conscious, engaged } from '../boarding';
 import { isBound, isHeld, naming, warningOf, type Why } from '../captives';
 import type { Combat, Pirate } from '../combat';
-import { helmsman } from '../helm';
+import { helmsman, motion } from '../helm';
 import { planDistance, planOf } from '../plans';
 import { complaint, concede, defiance, isFreed, loyalTo, membersOf, nextPlace, oursAway, partOf, place, refusal, REVOLT, standoff, stewardOf, wants, type Answer, type Outcome } from '../revolt';
 import { safe } from './crew-list';
@@ -71,6 +71,13 @@ export interface Warning { title: string; detail: string;
   spoken: string;
   /** Somebody who speaks for themselves only: there is nothing to answer yet, and they can be seen to. */
   who?: string }
+/** How the fight goes on once the wheel is lost. It says so when it cannot end without the captain. */
+function adrift(c: Combat, steward: Pirate): [title: string, detail: string] {
+  const title = `${labelOf(c, steward)} has the wheel`, { helm } = planOf(c.player), way = motion(c);
+  if (helmsman(c, 'player') !== steward && c.boarding.capture.player[helm!].captured) return ['A boarder has the helm', 'Send somebody to fight for it'];
+  if (oursAway(c)) return [title, !c.player.crew.some(p => conscious(p) && p.transit?.retreat) ? 'Call our people home' : c.helm!.orders.player === 'close' ? 'Going back for our people' : 'Waiting for our people over there'];
+  return [title, helmsman(c, 'player') === steward && c.helm!.orders.player === 'disengage' && !way.held && way.net <= 0 ? 'Cannot get away: more sail' : 'Leaving this fight'];
+}
 /** The one line for the top of the screen, whichever ship the captain is looking at. Null while nobody is about to stop. */
 export function warning(c: Combat): Warning | null {
   const r = c.revolt, steward = stewardOf(c);
@@ -82,7 +89,7 @@ export function warning(c: Combat): Warning | null {
     return { title, detail, room: p.room, seconds: null, spoken: `${title}. ${detail}`, who: p.id };
   }
   const line = (title: string, detail: string, room: number | null = null, seconds: number | null = null): Warning => ({ title, detail, room, seconds, spoken: `${title}. ${detail}` });
-  if (steward) return line(`${labelOf(c, steward)} has the wheel`, !oursAway(c) ? 'Leaving this fight' : c.helm!.orders.player === 'close' ? 'Going back for our people' : 'Waiting for our people over there', planOf(c.player).helm);
+  if (steward) return line(...adrift(c, steward), planOf(c.player).helm);
   if (r.stage === 'over') return null;
   const them = membersOf(c), who = them.length > 2 ? `${labelOf(c, them[0])} and ${them.length - 1} others` : labels(c, them), many = them.length > 1, next = nextPlace(c), soon = next === null ? '' : `Next: ${place(c, next)}`;
   if (r.stage === 'warned') return line(`${who} ${many ? 'want' : 'wants'} ${wants(r.demand)}`, `${many ? 'They stop' : 'Stops'} work next`, null, r.clock);
@@ -126,7 +133,7 @@ export function aftermath(c: Combat): string | null {
   switch (end) {
     case 'peaceful': return r.answer === 'freed' && c.player.crew.some(isHeld) ? `You listened to ${names(people)}, and ${names(freed)} went free.` : SETTLED[r.answer!](names(people));
     case 'contested': return `${why}. We stood in their way until they gave it up.${also}`;
-    case 'faded': return freed.length ? `${why}. You set ${names(freed)} free, and it went no further.` : `${why}. They were hurt before they had an answer.`;
+    case 'faded': return freed.length ? `${why}. You set ${names(freed)} free, and it went no further.${r.blows.length ? ' It had come to blows.' : ''}` : `${why}. They were hurt before they had an answer.`;
     case 'boat': return `${why}. ${r.gone.length === people.length ? 'They' : naming(r.gone.map(g => g.name))} took the boat and rowed away.${also}`;
     case 'wheel': return r.answer ? SETTLED.wheel(names(people)) : `${why} and took the wheel from us. Nobody is held aboard now.`;
     case 'ashore': return `${why} and held part of the ship when the guns stopped. Nobody will stop them going ashore.${also}`;
