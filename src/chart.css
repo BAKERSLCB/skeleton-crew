@@ -31,3 +31,11 @@
 @media(max-height:470px) and (orientation:landscape){.chart-r2{padding-top:0}.chart-r2 .status-strip{font-size:12px}.chart-r2 .status-strip small{font-size:11px}}
 
 @media(max-height:380px) and (orientation:landscape){.chart-r2 .chart-details{font-size:12px;line-height:1.35}}
+
+/* ---- what a stop pays (#23) and the last shipwright (#26) ---- */
+.chart-r2 .stop-pays{color:#f0dba5;font:12px var(--mono);white-space:nowrap}
+.chart-r2 .stop-offers{color:#f0dba5}
+.chart-r2 .stop-offers i{color:#d7e0c7;margin:0 5px}
+.chart-r2 .chart-details>div{flex:1;min-width:0}
+.chart-r2 .chart-details .secondary{padding:0 14px}
+@media(max-height:380px) and (orientation:landscape){.chart-r2{padding-bottom:max(2px,env(safe-area-inset-bottom))}.chart-r2 .chart-details{line-height:1.25}.chart-r2 .stop-pays{font-size:11px}}

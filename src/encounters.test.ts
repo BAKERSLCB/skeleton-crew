@@ -27,6 +27,10 @@ function moor(run: RunState, nodeId: string) {
   run.arrival = node.depth; run.currentNode = nodeId; run.screen = 'encounter';
   run.activeVisit = { id: `${run.seed}:${run.arrival}:${nodeId}`, nodeId };
 }
+/** A chart never tells a story twice, so this puts the bell at depth 3 by hand. */
+function moorAtBell(run: RunState) {
+  const node = run.chart.nodes.find(n => n.depth === 3 && n.encounterId)!; node.encounterId = BELL; moor(run, node.id);
+}
 const keep = (...ids: string[]) => (run: RunState) => { run.player.crew = run.player.crew.filter(p => ids.includes(p.id)); };
 const bond = (run: RunState, a: string, b: string) => { remember(run, a, 'side-by-side', b); remember(run, b, 'side-by-side', a); };
 const special = (run: RunState) => encounterAnswers(run).find(a => a.unlock);
@@ -53,10 +57,10 @@ describe('encounter catalog (#48)', () => {
       expect(e.choices.slice(0, 2).some(c => c.gold >= 0)).toBe(true);
     }
     const needs = entries.flatMap(([, e]) => e.choices.flatMap(c => c.requires ? [c.requires.kind === 'trait' ? c.requires.trait : c.requires.kind] : []));
-    expect(needs.sort()).toEqual(['Gunner', 'Mender', 'Witch-touched', 'bond', 'item']);
+    expect([...new Set(needs)].sort()).toEqual(['Gunner', 'Mender', 'Witch-touched', 'bond', 'item']);
   });
   it('special answers trade differently: none matches or beats an ordinary choice on every count, nor loses on every count', () => {
-    const counts = (c: Choice) => [c.gold, c.hull, c.morale, -(c.toll ?? 0)];
+    const counts = (c: Choice) => [c.gold + (c.later?.gold ?? 0), c.hull + (c.later?.hull ?? 0), c.morale + (c.later?.morale ?? 0), -(c.toll ?? 0)];
     const covers = (a: Choice, b: Choice) => counts(a).every((n, i) => n >= counts(b)[i]);
     for (const [, e] of entries) for (const s of e.choices.slice(2)) for (const o of e.choices.slice(0, 2)) {
       expect(covers(s, o), `${s.title} beats ${o.title}`).toBe(false);
@@ -151,7 +155,7 @@ describe('desertion', () => {
   }
   it('a deserter no longer unlocks a trait or bond answer, and the rules refuse both', () => {
     const run = deserted('vesper');
-    moor(run, run.chart.nodes.find(n => n.depth === 3 && n.encounterId === BELL)!.id);
+    moorAtBell(run);
     expect(special(run)!.unlock!.who).toBe('Rook'); // the bond and the Witch-touched answer left with Vesper
     refused(run, WITCH); refused(run, BOND);
     keep('nell')(run);
@@ -160,7 +164,7 @@ describe('desertion', () => {
   });
   it('a trait someone else aboard still has keeps its answer', () => {
     const run = deserted('rook'); run.player.crew.push(recruit(7, 'Gunner')); keep('nell', run.player.crew.at(-1)!.id)(run);
-    moor(run, run.chart.nodes.find(n => n.depth === 3 && n.encounterId === BELL)!.id);
+    moorAtBell(run);
     expect(special(run)).toMatchObject({ index: GUNNER, unlock: { who: run.player.crew.at(-1)!.name } });
   });
 });

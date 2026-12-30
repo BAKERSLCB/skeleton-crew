@@ -104,7 +104,7 @@ type EncounterDeal = { gold: number; hull: number; morale: number };
 /** How the whole crew will remember an encounter choice, if at all. */
 export function encounterMemory(choice: EncounterDeal): MemoryKind | null {
   if (choice.morale < 0) return choice.gold > 0 ? 'unpaid' : 'harsh';
-  return choice.hull < 0 ? 'harsh' : choice.morale > 0 ? 'heartened' : null;
+  return choice.morale > 0 ? 'heartened' : choice.hull < 0 ? 'harsh' : null;
 }
 export function recordEncounter(run: RunState, choice: EncounterDeal) {
   const kind = encounterMemory(choice);

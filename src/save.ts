@@ -12,13 +12,14 @@
  * state as optional, additive fields within version 1: a checkpoint written
  * before they existed still loads, with every pirate at default loyalty and
  * no mutiny pending. A checkpoint that carries them must carry valid ones.
- * Custom crew posts (#45) work the same way: absent means the default station.
+ * Custom crew posts (#45) and promises (#23) work the same way: absent means none.
  */
-import { generateChart, nodeAt, START, type Chart } from './chart';
+import { firstEditionChart, generateChart, nodeAt, START, type Chart } from './chart';
 import { nodeName } from './identity';
 import { legalPower, makeShip, postOf, SYSTEMS, type Pirate, type System, type Trait } from './combat';
 import type { RunState, Screen, TutorialState } from './contracts';
 import { CHARMS, WEAPONS, type CharmId, type WeaponId } from './equipment';
+import { readOwed, type Owed } from './owed';
 import { createPortStock, isPortStock, type ItemId } from './port';
 import { createRun, FOG, visitSeed } from './run';
 import { CAPTAIN, completeRecords, createMutinyState, ensureRecords, MEMORY_KINDS, memoryLimit, type CrewMemory, type MemoryKind, type MutinyState } from './crew-memory';
@@ -48,6 +49,8 @@ export interface SaveData {
   /** Optional for checkpoints written before crew memory existed; always written now. */
   memory?: CrewMemory;
   mutiny?: MutinyState;
+  /** Written only while a story's promise is open (#23). */
+  owed?: Owed[];
 }
 export interface StorageLike { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
 export type LoadResult =
@@ -76,6 +79,7 @@ export function snapshotRun(run: RunState): SaveData | null {
     tutorial: { aim: !!run.tutorial?.aim, hook: !!run.tutorial?.hook },
     memory: { crew: completeRecords(run).map(r => ({ id: r.id, loyalty: r.loyalty, mark: r.mark, memories: r.memories.map(m => ({ kind: m.kind, arrival: m.arrival, ...(m.with ? { with: m.with } : {}) })) })) },
     mutiny: { pending: run.mutiny.pending ? { ...run.mutiny.pending, mutineers: [...run.mutiny.pending.mutineers] } : null, lastArrival: run.mutiny.lastArrival, quietUntil: run.mutiny.quietUntil, count: run.mutiny.count },
+    ...(run.owed?.length ? { owed: run.owed.map(o => ({ ...o })) } : {}),
   };
 }
 
@@ -91,7 +95,8 @@ export function validateSave(value: unknown): SaveData | string {
   if (value.version !== SAVE_VERSION) return `incompatible version ${String(value.version).slice(0, 12)}`;
   const v = value;
   if (!isInt(v.seed, 0, 0xffffffff)) return 'bad seed';
-  const chart = generateChart(v.seed);
+  // A voyage begun before #23 keeps the chart and the two stories it was drawn with.
+  const chart = isObject(v.chart) && v.chart.edition === undefined ? firstEditionChart(v.seed) : generateChart(v.seed);
   if (JSON.stringify(v.chart) !== JSON.stringify(chart)) return 'chart does not match seed';
   const ids = new Set(chart.nodes.map(n => n.id));
   if (typeof v.currentNode !== 'string' || !ids.has(v.currentNode)) return 'bad current node';
@@ -153,6 +158,8 @@ export function validateSave(value: unknown): SaveData | string {
   if (typeof memory === 'string') return memory;
   const mutiny = v.mutiny === undefined ? undefined : validateMutiny(v.mutiny, crewIds, v.seed, v.arrival, screen);
   if (typeof mutiny === 'string') return mutiny;
+  const owed = v.owed === undefined ? undefined : readOwed(v.owed, chart, cleared, current.depth);
+  if (owed === null) return 'bad promise';
   return {
     version: SAVE_VERSION, seed: v.seed, chart, currentNode: v.currentNode, clearedNodeIds: [...cleared], arrival: v.arrival, screen, visit,
     gold: v.gold, fogFront: v.fogFront, fogContacts: v.fogContacts, journal: [...v.journal] as string[],
@@ -160,6 +167,7 @@ export function validateSave(value: unknown): SaveData | string {
     equipment: { weapon: v.equipment.weapon as WeaponId, charms: [...v.equipment.charms] as CharmId[] },
     tutorial: { aim: v.tutorial.aim, hook: v.tutorial.hook },
     ...(memory ? { memory } : {}), ...(mutiny ? { mutiny } : {}),
+    ...(owed ? { owed } : {}),
   };
 }
 const PIRATE_ID = /^[\w:.-]+$/;
@@ -195,6 +203,8 @@ function validateMutiny(value: unknown, crewIds: string[], seed: number, arrival
 /** Rebuilds the canonical run: one ship object, one active stock object, regenerated chart. */
 export function hydrateRun(data: SaveData): RunState {
   const run = createRun(data.seed);
+  run.chart = structuredClone(data.chart);
+  if (data.owed) run.owed = data.owed.map(o => ({ ...o }));
   run.currentNode = data.currentNode; run.clearedNodeIds = [...data.clearedNodeIds]; run.arrival = data.arrival; run.screen = data.screen;
   run.gold = data.gold; run.fogContacts = data.fogContacts; run.journal = [...data.journal];
   // Before #20 a first contact left the fog on top of the ship and every next jump fatal. Such a voyage slips clear on loading.
