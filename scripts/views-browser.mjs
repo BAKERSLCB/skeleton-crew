@@ -188,7 +188,7 @@ async function run(engine, deviceScaleFactor) {
     }
     await tap('#close');
     await tap('#pause');
-    await advance(423000);
+    await advance(436000);
     assert.equal(await read('#heading'), 'Defeat');
     await tap('#retry');
     assert.equal(await read('#time'), '0:00');
