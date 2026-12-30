@@ -20,7 +20,7 @@ and policies deterministic.
 ## Setup (identical for every voyage)
 
 - `createRun(seed)` for seeds **1–100**, plus one separate `seeded(seed)` stream shared by
-  all of that voyage's battles (`createCombat(run.player, boss, rng, deriveModifiers(run.equipment))`).
+  all of that voyage's battles (`createCombat(run.player, boss, rng, voyageModifiers(run))`).
 - Route: the **first-listed passage** from every node (`passages(chart, node)[0]`, always a
   normal +1 jump). Encounters: the **first affordable choice**. Port: leave with **no purchases**.
 - Battles: the initial Cannons target is kept, the enemy boarding AI is on, policy orders go
@@ -343,6 +343,9 @@ fight with a call unanswered.
 
 ## Fire shot and a shorter Black Fin (#16)
 
+These tables hold for the game with the stories, spoils and last shipwright too. The voyages on seeds 1–100 were run again there; every
+other table of this benchmark was compared on seeds 1–4 and is identical.
+
 Seeds 1–100, against 72c60bb (**before**). Every earlier figure in this file for the opening, the second fight or a raider was
 measured with her old 130 hull and without fire shot; read those as history. The Pale Sovereign's rules did not change: every
 boss single fight is identical, digit for digit, and so is its fixed-seed fingerprint.
@@ -362,7 +365,7 @@ Every policy wins all 100 voyages, before and now. Hull lost per fight in those 
 | Orders | Opening before → now | Second before → now | Boss before → now |
 | --- | --- | --- | --- |
 | Original stations | 0 → 21.9 | 0 → 23.1 | 61.8 → 63.3 |
-| Rook + Nell at Cannons | 0 → 22.2 | 0 → 23.1 | 70.0 → 74.2 |
+| Rook + Nell at Cannons | 0 → 22.2 | 0 → 23.1 | 70.0 → 74.3 |
 | Rook + Nell at Cannons + power 3 / 3 | 0 → 12.4 | 0 → 12.4 | 0 → 0 |
 | Rook at Cannons + defend visible threats | 0 → 14.1 | 0 → 13.6 | 53.8 → 56.1 |
 | Original stations + brace the marked room | 0 → 0 | 0 → 0 | 44.9 → 45.3 |
@@ -375,9 +378,8 @@ Every policy wins all 100 voyages, before and now. Hull lost per fight in those 
 - **No fixed setup clears everything untouched any more.** 3 / 3 loses 12.4 hull to every Black Fin. It still beats the Pale
   Sovereign without a scratch: that is a boss question, left alone here.
 - **Boss rows moved in voyages only** because all of a voyage's battles share one stream of dice, and the fight before is shorter.
-- **How much harder a voyage is.** One-off, seeds 1–50: hull left at the end was 118 for original stations and is 106 (lowest
-  95 → 64); for the answering captain 135 both times; for 3 / 3, 180 → 176. Started on a wrecked ship, 100 hull of 180, original
-  stations now lose 7 of 50 voyages, defending visible threats 2, only following the tips 5, answering and 3 / 3 none. Before, none lost.
+- **How much harder a voyage is** is measured on the whole game further down, under *Whole voyages with their gains*. Nobody who sails
+  with a sound ship loses. A captain who only keeps the stations now ends with 107 hull, not 116.
 - **The 180–300 s expectation** is gone for the first fight, 90–150 s now, because nothing in the old one filled the time. 3 / 3 is
   just under it at 88 s. The boss keeps 180–300 s.
 - **No 2× speed.** It was to be tried only if waiting was still the main problem. The longest wait in the opening fell from the
@@ -489,25 +491,69 @@ shots: broadsides and fire shots the enemy fired. down%: share of the fight the 
 
 ## The eight stories and the last shipwright (#23, #26)
 
-**No change at all** on seeds 1–12: every row is identical. The voyages now meet all eight stories, but places, passages and dice are as before, no policy buys anything at the final approach, and on seeds 1–100 morale at a fight never falls below 41, so nobody works slowly. What the stories and routes are worth is measured by `scripts/voyage-paths.ts` instead; see [the specification](SPEC.md).
+**No change at all** on seeds 1–12, against the game before the stories: every row was identical. The voyages now meet all eight stories, but places, passages and dice are as before, no policy buys anything at the final approach, and on seeds 1–100 morale at a fight never falls below 41, so nobody works slowly. What the stories and routes are worth is measured by `scripts/voyage-paths.ts` instead; see [the specification](SPEC.md).
 
 ## Spoils of the first Black Fin (#24)
 
-Single fights against the Pale Sovereign, seeds 1–100, a fresh ship, nothing from Lantern Cay except the Knot where named. "Stations" is `original-stations`. In "raid" Nell also boards the enemy Cannons once, retreats below 30 health and goes back to the pumps. All 1,000 fights are won. `src/spoils.test.ts` plays the first four seeds of the rows that matter.
+`npx vite-node scripts/voyage-gains.ts fights`. Single fights with a fresh ship, Roundshot, seeds 1–100, nothing from Lantern Cay. "Stations" is `original-stations`, "answer" is `brace-broadside`. In "raid" Nell also boards the enemy Cannons once, retreats below 30 health and goes back to the pumps. All 1,800 fights are won. `src/spoils.test.ts` and `src/fire-shot.test.ts` play the first seeds of the rows that matter.
 
-| Orders | Kept | Seconds | Hull lost | Worst | Enemies down | Room-seconds on fire |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Stations | nothing | 302.9 | 61.8 | 107.4 | 1.00 | 348.8 |
-| Stations | cutlasses | 302.9 | 61.8 | 107.4 | 1.00 | 348.8 |
-| Stations | drowned hands | 300.7 | 45.0 | 66.7 | 1.00 | 33.2 |
-| Stations | Knot | 302.7 | 61.7 | 107.4 | 1.00 | 345.8 |
-| Stations | drowned hands and Knot | 300.5 | 45.1 | 66.7 | 1.00 | 32.6 |
-| Raid | nothing | 302.9 | 61.8 | 107.4 | 1.00 | 348.8 |
-| Raid | cutlasses | 298.5 | 9.6 | 40.2 | 2.00 | 134.8 |
-| Raid | drowned hands | 300.7 | 45.0 | 66.7 | 1.00 | 33.2 |
-| Raid | Knot | 302.7 | 61.7 | 107.4 | 1.00 | 345.8 |
-| Raid | drowned hands and Knot | 300.5 | 45.1 | 66.7 | 1.00 | 32.6 |
+| Enemy | Orders | Kept | Seconds | Hull lost | Worst | Enemies down | Room-seconds on fire |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Black Fin | Stations | nothing | 144.7 | 21.9 | 26.4 | 1.0 | 220.6 |
+| Black Fin | Stations | cutlasses | 144.7 | 21.9 | 26.4 | 1.0 | 220.6 |
+| Black Fin | Stations | drowned hands | 144.7 | 15.1 | 16.2 | 1.0 | 79.0 |
+| Black Fin | Answer | nothing | 144.7 | 0.0 | 0.0 | 1.0 | 0.0 |
+| Black Fin | Answer | cutlasses | 144.7 | 0.0 | 0.0 | 1.0 | 0.0 |
+| Black Fin | Answer | drowned hands | 144.7 | 0.0 | 0.0 | 1.0 | 0.0 |
+| Black Fin | Raid | nothing | 144.7 | 21.9 | 26.4 | 1.0 | 220.6 |
+| Black Fin | Raid | cutlasses | 141.7 | 6.5 | 12.8 | 2.0 | 78.9 |
+| Black Fin | Raid | drowned hands | 144.7 | 15.1 | 16.2 | 1.0 | 79.0 |
+| Sovereign | Stations | nothing | 302.9 | 61.8 | 107.4 | 1.0 | 348.8 |
+| Sovereign | Stations | cutlasses | 302.9 | 61.8 | 107.4 | 1.0 | 348.8 |
+| Sovereign | Stations | drowned hands | 300.7 | 45.0 | 66.7 | 1.0 | 33.2 |
+| Sovereign | Answer | nothing | 300.7 | 44.4 | 66.7 | 1.0 | 2.8 |
+| Sovereign | Answer | cutlasses | 300.7 | 44.4 | 66.7 | 1.0 | 2.8 |
+| Sovereign | Answer | drowned hands | 300.7 | 44.4 | 66.7 | 1.0 | 2.8 |
+| Sovereign | Raid | nothing | 302.9 | 61.8 | 107.4 | 1.0 | 348.8 |
+| Sovereign | Raid | cutlasses | 298.5 | 9.6 | 40.2 | 2.0 | 134.8 |
+| Sovereign | Raid | drowned hands | 300.7 | 45.0 | 66.7 | 1.0 | 33.2 |
 
-The raid rows without cutlasses equal the stations rows. In seeds 1–30, checked fight by fight, only the number of orders differs: Nell leaves at 20 s with 29 health and her opponent at 30, nobody falls, and she is home at 26 s, before the earliest fire at 33 s. With cutlasses her opponent falls, and the Sovereign fights on a pirate short.
+- **Against the Pale Sovereign nothing moved**: the stations and raid rows are the figures from before fire shot, digit for digit. The spoils with the Shipwright's Knot aboard were measured too and stay within 0.2 hull of the rows above.
+- **Against the second Black Fin both used to be worth nothing**, because she did no damage. Now, on a fresh ship, the drowned hands save 6.8 of 21.9 hull and the cutlasses 15.4 for a captain who boards.
+- **The hands are no answer to fire shot.** Each one still costs its 5 hull at once, and its fire burns for half a minute. A pirate in the marked room costs nothing. For a captain who answers every shot the hands save nothing against either ship, as before.
+- **The cutlasses do nothing for a crew that stays at home**, as before.
 
-The voyage benchmark takes no spoils: rules-only harnesses never open the offer, as with mutinies. Its figures are unchanged.
+The raid rows without cutlasses equal the stations rows. Against the Sovereign on seeds 1–30, checked fight by fight, only the number of orders differs: Nell leaves at 20 s with 29 health and her opponent at 30, nobody falls, and she is home at 26 s, before the earliest fire at 33 s. With cutlasses her opponent falls, and the enemy fights on a pirate short.
+
+The voyage benchmark takes no spoils: rules-only harnesses never open the offer, as with mutinies.
+
+## Whole voyages with their gains (#16, #24, #26)
+
+`npx vite-node scripts/voyage-gains.ts voyages`. The benchmark's route, answers and dice, seeds 1–100, no purchases. The spoils are taken after the first Black Fin. The last shipwright's 30 gold is paid at the final approach. Each cell is the mean hull left after a won voyage and, in brackets, the lowest. Every voyage is won unless the cell says how many of 100 were lost. "Before" is the game with stories, spoils and shipwright but without fire shot (e84649f). A dash was not run: the tips policy is newer, and cutlasses do nothing without a raid.
+
+Started with a sound ship, 180 hull:
+
+| Orders | Before fire shot, nothing | Nothing | Drowned hands | Cutlasses | Mended | Planking | Hands and mended |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Stations | 116.4 (93.0) | 107.3 (54.5) | 127.9 (78.6) | - | 116.0 (86.9) | 126.3 (74.5) | 134.8 (118.0) |
+| Only the tips | - | 108.5 (41.8) | 130.0 (75.3) | - | 115.0 (79.6) | 127.5 (61.8) | 134.9 (115.3) |
+| Defend visible threats | 124.4 (81.1) | 118.9 (64.6) | 129.3 (87.9) | - | 123.8 (78.6) | 137.9 (84.6) | 134.2 (113.7) |
+| Answer | 133.3 (113.9) | 132.9 (116.3) | 132.9 (116.3) | - | 134.7 (117.7) | 151.9 (129.7) | 134.7 (117.7) |
+| Race 3 / 3 | 178.2 (168.0) | 175.6 (143.1) | 175.9 (145.0) | - | 180.0 (180.0) | 194.6 (163.1) | 180.0 (180.0) |
+| Raid | 116.4 (93.0) | 107.3 (54.5) | 127.9 (78.6) | 161.3 (119.3) | 116.0 (86.9) | 126.3 (74.5) | 134.8 (118.0) |
+
+Started on a wrecked ship, 100 hull of 180. No voyage begins like this; it shows how much room is left for bad luck and dear stories:
+
+| Orders | Before fire shot, nothing | Nothing | Drowned hands | Cutlasses | Mended | Planking | Hands and mended |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Stations | 80.6 (20.0) | 52.2 (5.6), **5 lost** | 70.9 (1.2), **1 lost** | - | 85.3 (14.5) | 68.6 (3.2), **1 lost** | 106.7 (38.6) |
+| Only the tips | - | 60.1 (0.1), **5 lost** | 79.8 (10.8), **1 lost** | - | 91.2 (1.8) | 76.3 (2.8), **1 lost** | 113.8 (35.3) |
+| Defend visible threats | 88.5 (19.1) | 68.1 (8.9), **1 lost** | 77.4 (7.9) | - | 102.3 (24.6) | 86.2 (4.6) | 112.5 (47.9) |
+| Answer | 97.4 (37.4) | 97.0 (36.3) | 97.0 (36.3) | - | 125.5 (76.3) | 116.0 (56.3) | 125.5 (76.3) |
+| Race 3 / 3 | 142.3 (88.0) | 125.5 (63.1) | 126.2 (65.0) | - | 160.3 (103.1) | 144.5 (83.1) | 161.0 (105.0) |
+| Raid | 80.6 (20.0) | 52.2 (5.6), **5 lost** | 70.9 (1.2), **1 lost** | 104.9 (39.3) | 85.3 (14.5) | 68.6 (3.2), **1 lost** | 106.7 (38.6) |
+
+- **No policy loses a voyage from a sound ship.** The lowest hull at the end is 41.8, for the captain who only follows the tips.
+- **From 100 hull, 5 of 100 are lost by keeping the stations and by only following the tips**, and 1 by defending visible threats. Before, none were. Answering the marked room and racing still lose none. The drowned hands bring 5 down to 1, and mending the hull to none.
+- **Both spoils are worth about what they were.** The hands add 20.6 hull to a voyage at the stations (16.5 before), the cutlasses 54.0 to a raid (47.3 before).
+- **The last shipwright matters more.** With a sound ship, mending adds 8.7 hull at the stations (1.8 before, when the ship arrived nearly whole and most of the job was wasted). Planking adds 19.0, as before. From 100 hull mending is the better job, 33.1 against 16.4 over the voyages won, and it saves all five voyages, planking four.
