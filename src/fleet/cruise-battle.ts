@@ -15,7 +15,7 @@ import { done, note, PRICES, recorder, refuse, sailor, type Cruise, type Done, t
 import { LEGS, rivalAt, waters } from './cruise-chart';
 import type { Loadout, Spares } from './cruise-fittings';
 
-/** A checkpoint of a cruise battle has a place of its own, away from the single fleet battle's. */
+/** A checkpoint of a cruise battle has a place of its own, away from the single fleet battle's. Clear it when a cruise starts and when a battle is settled. */
 export const CRUISE_BATTLE_KEY = 'skeleton-crew.fleet-cruise-battle';
 
 /** What is found aboard her after a win, by leg. Everything else a win brings is the same each time. */
@@ -54,8 +54,8 @@ export function resumeBattle(cruise: Cruise, checkpoint: string | null): Combat 
   const saved = restoreBattle(checkpoint);
   return saved.status === 'ok' && saved.combat.battleId === cruise.battle!.id && manned(cruise, saved.combat) ? saved.combat : opening;
 }
-/** The same hull with the same people aboard. */
-const manned = (cruise: Cruise, c: Combat) => c.player.hullClass === cruise.hull && c.player.crew.map(p => p.id).join() === cruise.player.crew.map(p => p.id).join();
+/** The same hull, as whole as she sailed, with the same people aboard. */
+const manned = (cruise: Cruise, c: Combat) => c.player.hullClass === cruise.hull && c.ledger?.startHull === cruise.player.hull && c.player.crew.map(p => p.id).join() === cruise.player.crew.map(p => p.id).join();
 
 /** Everyone down, in crew order, whom nobody was left to carry. */
 function fallen(aboard: Pirate[]): Pirate[] {
@@ -87,12 +87,13 @@ export function settle(cruise: Cruise, c: Combat): Done {
   const aboard = c.player.crew.filter(p => !gone.has(p.id)), dead = fallen(aboard);
   if (c.result === 'lose' || c.player.hull <= 0) return finish(cruise, 'lost', `The ${ship(cruise)} went down in ${place} with all hands.`);
 
-  recordBattle(recorder(cruise), c, c.ledger, won);
+  const { player } = cruise, spoils = won ? SPOILS[leg - 1] : null, lift = won ? REWARDS.morale : 0;
+  // Only her surgeon's chest heals anyone here, so only then is it remembered.
+  recordBattle(recorder(cruise), c, c.ledger, won, !!spoils?.heal);
   if (!won) for (const p of aboard) remember(recorder(cruise), p.id, 'harsh');
   const lost = (people: Pirate[], how: Lost['how']) => people.map(({ id, name }): Lost => ({ id, name, leg, how }));
   cruise.lost.push(...lost(c.player.crew.filter(p => gone.has(p.id)), 'left behind'), ...lost(dead, 'dead'));
 
-  const { player } = cruise, spoils = won ? SPOILS[leg - 1] : null, lift = won ? REWARDS.morale : 0;
   player.crew = aboard.filter(p => !dead.includes(p)).map(p =>
     sailor({ ...p, health: spoils?.heal ? 100 : p.health > 0 ? whole(p.health, 1, 100) : CARRY.health, morale: whole(p.morale + lift, 0, 100) }, p.post!));
   cruise.memory.crew = cruise.memory.crew.filter(r => player.crew.some(p => p.id === r.id));
@@ -106,8 +107,8 @@ export function settle(cruise: Cruise, c: Combat): Done {
   if (ammo && cruise.loadout.ammunition) cruise.loadout.ammunition = ammo;
 
   const buried = () => {
-    if (gone.size) note(cruise, `Left behind on the Black Fin: ${names(c.player.crew.filter(p => gone.has(p.id)))}.`);
-    if (dead.length) note(cruise, `Buried at sea: ${names(dead)}.`);
+    if (gone.size) note(cruise, `Left behind on the Black Fin: ${names(c.player.crew.filter(p => gone.has(p.id)))}.`, true);
+    if (dead.length) note(cruise, `Buried at sea: ${names(dead)}.`, true);
   };
   if (!player.crew.length) { buried(); return finish(cruise, 'lost', `Nobody was left to sail the ${ship(cruise)}.`); }
   if (spoils) {
@@ -116,8 +117,8 @@ export function settle(cruise: Cruise, c: Combat): Done {
     cruise.gold += gold;
     if (spoils.spare) cruise.spares[spoils.spare]++;
     if (spoils.chain) cruise.loadout.ammunition ??= 'round';
-    note(cruise, `Won in ${place}. ${spoils.name} and ${gold} gold. ${spare ? 'We had chain shot already and sold hers.' : spoils.text}`);
-  } else note(cruise, `${escapeText(c).split('.')[0]} in ${place}. No plunder.`);
+    note(cruise, `Won in ${place}. ${spoils.name} and ${gold} gold. ${spare ? 'We had chain shot already and sold hers.' : spoils.text}`, true);
+  } else note(cruise, `${escapeText(c).split('.')[0]} in ${place}. No plunder.`, true);
   buried();
   cruise.settled[battle.id] = won ? 'won' : 'escaped';
   if (leg === LEGS) return finish(cruise, won ? 'won' : 'away', won ? 'The Black Fin is on the bottom, and we are not.' : 'The Black Fin still sails. So do we.');
@@ -128,7 +129,7 @@ const ship = (cruise: Cruise) => HULL_PLANS[cruise.hull].vessel!.name;
 function finish(cruise: Cruise, ending: NonNullable<Cruise['ending']>, text: string): Done {
   if (ending === 'lost') cruise.settled[cruise.battle!.id] = 'lost';
   cruise.phase = 'over'; cruise.ending = ending; cruise.battle = null;
-  note(cruise, text);
+  note(cruise, text, true);
   return done;
 }
 /** One fixed step, for anything that plays a cruise battle without a page. The ledger keeps itself. */

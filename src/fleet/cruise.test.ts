@@ -173,6 +173,17 @@ describe('taking people on (#71)', () => {
     expect(hire(paid, m.id)).toEqual({ ok: false, reason: 'We took the salvage instead' });
     expect(takeSalvage(start, people(createCruise(start.seed, 'sloop'))[0].id).ok).toBe(false);
   });
+  it('still offers the cargo of a wreck when every berth is taken', () => {
+    const cruise = find(3, 'wreck', 'sloop'), { id, salvage } = people(cruise).find(m => m.stop === 'wreck')!, gold = cruise.gold;
+    const wreck = () => harbourView(cruise)!.stops.find(s => s.kind === 'wreck')!.offers[0];
+    expect(wreck()).toMatchObject({ available: true, canSalvage: { available: true, reason: '' } });
+    for (let i = 0; spaceLeft(cruise); i++) cruise.player.crew.push({ ...cruise.player.crew[0], id: `spare-${i}`, name: `Spare ${i}` });
+    expect(wreck()).toMatchObject({ available: false, reason: 'No berth free: all 8 are taken', salvage, canSalvage: { available: true, reason: '' } });
+    expect(takeSalvage(cruise, id)).toEqual({ ok: true });
+    expect(cruise.gold).toBe(gold + salvage);
+    expect(wreck().canSalvage).toEqual({ available: false, reason: 'We took the salvage instead' });
+    expect(takeSalvage(cruise, id)).toEqual({ ok: false, reason: 'We took the salvage instead' });
+  });
   it('gives newcomers a post of their own, with a gun for a gunner', () => {
     for (const hull of HULL_IDS) {
       const cruise = createCruise(5, hull);
@@ -218,7 +229,7 @@ describe('the ship in harbour (#71, #75, #77)', () => {
     expect(repair(cruise, '1:hull:3')).toEqual({ ok: false, reason: 'Need 1 more gold' });
     expect(cruise).toMatchObject({ gold: 9, player: { hull: 160 } });
     cruise.player.hull = 175;
-    expect(yardOffers(cruise)[0]).toMatchObject({ price: 3, repair: { hull: 5 } });
+    expect(yardOffers(cruise).at(-1)).toMatchObject({ id: '1:hull:3', price: 3, repair: { hull: 5 } });
   });
   it('mends a room by how much of it is gone', () => {
     const cruise = createCruise(5, 'brigantine');
@@ -263,14 +274,50 @@ describe('the ship in harbour (#71, #75, #77)', () => {
     expect(placeFitting(cruise, 'harpoon', rail).ok).toBe(true);
     expect(cruise.spares).toEqual({ deckgun: 2, harpoon: 0, oars: 0 });
     expect(owned()).toBe(3);
-    expect(buyFitting(cruise, '5:oars').ok && placeFitting(cruise, 'oars', 10).ok).toBe(true);
     expect(text(reload(cruise))).toBe(text(cruise));
     setSail(cruise);
     expect(placeFitting(cruise, 'deckgun', mount)).toEqual({ ok: false, reason: 'We are at sea' });
     expect((toBattle(cruise)!.player as unknown as { mounts: unknown }).mounts).toEqual({ 2: 'empty', [rail]: 'harpoon' });
   });
-  it('keeps benches below and chain shot in the magazine', () => {
+  it('sells benches only to a hull built for them', () => {
+    const banks = (hull: HullId) => HULL_PLANS[hull].spaces.filter(s => s.kind === 'oars').map(s => s.id);
+    expect(HULL_IDS.map(hull => banks(hull).length)).toEqual([0, 0, 1, 2]);
     for (const hull of HULL_IDS) {
+      const cruise = createCruise(5, hull);
+      cruise.gold = 500;
+      expect(socketsOf(hull).filter(s => s.takes.includes('oars')).map(s => s.bay)).toEqual(banks(hull));
+      const bought = buyFitting(cruise, '1:oars');
+      expect(bought).toEqual(banks(hull).length ? { ok: true } : { ok: false, reason: 'Nowhere to fit rowing benches on this hull' });
+      expect(cruise.gold).toBe(bought.ok ? 500 - PRICES.oars : 500);
+      expect(placeFitting(cruise, 'oars', HULL_PLANS[hull].haven).ok).toBe(false);
+      if (bought.ok) placeFitting(cruise, 'oars', banks(hull)[0]);
+      setSail(cruise);
+      // The engine takes no oars anywhere but in a rowing bank, and no mount but those on the open deck.
+      const ship = toBattle(cruise)!.player as unknown as { oars: Record<number, boolean>; mounts: Record<number, string> };
+      expect(ship.oars).toEqual(Object.fromEntries(banks(hull).map((bay, i) => [bay, !i])));
+      for (const bay of Object.keys(ship.mounts)) expect(HULL_PLANS[hull].spaces[Number(bay)].kind).toMatch(/^(deckgun|harpoon)$/);
+    }
+  });
+  it('leaves every row where it was when something is bought', () => {
+    const cruise = createCruise(5, 'brigantine'), ids = () => harbourView(cruise)!.stops.find(s => s.kind === 'yard')!.offers.map(o => o.id);
+    cruise.gold = 500; cruise.player.hull = 100; cruise.player.rooms[4].health = cruise.player.rooms[5].health = 50;
+    const rows = ids();
+    expect(rows).toEqual(['1:hull:1', '1:room:4', '1:room:5', '1:deckgun', '1:harpoon', '1:oars', '1:chain']);
+    for (const [act, id] of [[repair, '1:room:4'], [repair, '1:hull:1'], [buyFitting, '1:deckgun'], [repair, '1:hull:2'], [repair, '1:hull:3']] as const) {
+      expect(act(cruise, id)).toEqual({ ok: true });
+      expect(ids().slice(0, rows.length)).toEqual(rows);
+      const gold = cruise.gold;
+      expect(act(cruise, id)).toEqual({ ok: false, reason: 'Already bought' });
+      expect(cruise.gold).toBe(gold);
+    }
+    expect(cruise.player.hull).toBe(180);
+    expect(ids()).toEqual([...rows, '1:hull:2', '1:hull:3']);
+    const offers = harbourView(cruise)!.stops.find(s => s.kind === 'yard')!.offers;
+    for (const [i, text] of [[0, 'Already nailed on.'], [1, 'Already put right.']] as const) expect(offers[i]).toMatchObject({ settled: 'bought', available: false, reason: 'Already bought', text });
+    expect(offers[2]).toMatchObject({ settled: null, available: true, cost: 2 * PRICES.roomQuarter });
+  });
+  it('keeps benches below and chain shot in the magazine', () => {
+    for (const hull of ['frigate', 'galleon'] as const) {
       const cruise = createCruise(5, hull), bench = socketsOf(hull).find(s => s.takes.includes('oars'))!.bay;
       cruise.gold = 200;
       expect(HULL_PLANS[hull].spaces[bench].row).toBe(HULL_PLANS[hull].rows.length - 1);
@@ -303,7 +350,7 @@ describe('to sea and back (#71)', () => {
     const cruise = createCruise(5, 'brigantine'), old = win(cruise, c => { c.player.hull = 77.4; c.player.rooms[1].health = 41.6; c.player.rooms[1].fire = .5; c.player.crew[1].health = 33.3; });
     expect(settle(cruise, toBattle(cruise)!)).toEqual({ ok: false, reason: 'The battle is not over' });
     expect(settle(cruise, old).ok).toBe(true);
-    expect(cruise).toMatchObject({ leg: 2, phase: 'harbour', gold: 25 + SPOILS[0].gold, battle: null, settled: { '5:1:battle': 'won' } });
+    expect(cruise).toMatchObject({ leg: 2, phase: 'harbour', gold: 25 + SPOILS[0].gold, battle: null, settled: { '5.0:1:battle': 'won' } });
     expect(cruise.player.hull).toBe(77);
     expect(cruise.player.rooms[1]).toEqual({ health: 42, fire: 0, water: 0, breach: 0 });
     expect(cruise.player.crew[1]).toMatchObject({ health: 33, morale: 83, room: cruise.player.crew[1].post });
@@ -344,10 +391,52 @@ describe('to sea and back (#71)', () => {
       expect(snapshotBattle(resumeBattle(cruise, JSON.stringify({ ...bad, elapsed: 50 }))!)).toBe(opening);
     }
   });
+  it('never goes on with the battle of a cruise that was given up', () => {
+    const old = createCruise(5, 'brigantine', 1), next = createCruise(5, 'brigantine', 2);
+    setSail(old); setSail(next);
+    const c = toBattle(old)!;
+    for (let i = 0; i < 300; i++) advance(c);
+    c.enemy.hull = 3; c.paused = true;
+    const checkpoint = snapshotBattle(c);
+    expect(resumeBattle(reload(old), checkpoint)).toMatchObject({ enemy: { hull: 3 } });
+    expect(resumeBattle(next, checkpoint)).toMatchObject({ elapsed: 0, enemy: { hull: 180 } });
+    c.enemy.hull = 0; advance(c);
+    expect(settle(next, c)).toEqual({ ok: false, reason: 'Not the battle we are waiting for' });
+    // Apart from its name it is the same cruise: the seed still decides the fight.
+    const plain = (cruise: Cruise) => ({ ...JSON.parse(snapshotBattle(toBattle(cruise)!)!), battleId: '' });
+    expect(plain(old)).toEqual(plain(next));
+    // Even under one name, a ship that sailed with another hull is not this one.
+    const hurt = createCruise(5, 'brigantine', 1);
+    hurt.player.hull = 90; setSail(hurt);
+    expect(resumeBattle(hurt, checkpoint)).toMatchObject({ elapsed: 0, player: { hull: 90 } });
+    for (const start of [-1, .5, 2 ** 32]) expect(() => createCruise(5, 'brigantine', start)).toThrow(RangeError);
+  });
+  it('remembers being patched up only when somebody was', () => {
+    const kinds = (cruise: Cruise) => cruise.memory.crew[0].memories.filter(m => m.kind === 'healed').map(m => m.arrival);
+    const cruise = createCruise(5, 'brigantine'), hurt = (c: Combat) => { c.player.crew[0].health = 10; };
+    for (let leg = 1; leg <= 4; leg++) {
+      settle(cruise, win(cruise, hurt));
+      expect(cruise.player.crew[0].health).toBe(leg === 4 ? 100 : 10);
+      expect(kinds(cruise)).toEqual(leg === 4 ? [4] : []);
+    }
+    const away = createCruise(5, 'brigantine');
+    settle(away, flee(away, hurt));
+    expect(away.player.crew[0].health).toBeLessThan(50);
+    expect(kinds(away)).toEqual([]);
+  });
+  it('keeps the dead in the log however often the ship is refitted', () => {
+    const cruise = createCruise(5, 'brigantine');
+    settle(cruise, win(cruise, c => { for (const id of ['kit', 'rook', 'vesper']) c.player.crew.find(p => p.id === id)!.health = 0; }));
+    for (let i = 0; i < 100; i++) { removeFitting(cruise, 2); placeFitting(cruise, 'deckgun', 2); }
+    expect(cruise.log).toHaveLength(80);
+    expect(cruise.log.slice(0, 2).map(l => l.text)).toEqual([expect.stringMatching(/^Won in /), 'Buried at sea: Vesper.']);
+    expect(cruise.log.at(-1)!.text).toBe('Fitted a deck gun at the deck mount.');
+    expect(reload(cruise).log).toEqual(cruise.log);
+  });
   it('pays nothing for getting away, and leaves whoever was on the wrong ship', () => {
     const cruise = createCruise(5, 'brigantine'), c = flee(cruise, c => { const p = c.player.crew[1]; p.shipId = 'enemy'; p.room = p.destination = 7; });
     expect(settle(cruise, c).ok).toBe(true);
-    expect(cruise).toMatchObject({ gold: 25, leg: 2, settled: { '5:1:battle': 'escaped' }, lost: [{ id: 'rook', leg: 1, how: 'left behind' }] });
+    expect(cruise).toMatchObject({ gold: 25, leg: 2, settled: { '5.0:1:battle': 'escaped' }, lost: [{ id: 'rook', leg: 1, how: 'left behind' }] });
     expect(cruise.player.crew.map(p => p.id)).toEqual(['kit', 'nell', 'vesper']);
     expect(cruise.memory.crew.map(r => r.id)).toEqual(['kit', 'nell', 'vesper']);
     expect(loyaltyOf(cruise, 'nell')).toBeLessThan(60);
@@ -381,12 +470,13 @@ describe('to sea and back (#71)', () => {
     expect(text(reload(cruise))).toBe(text(cruise));
   });
   it('sells a second locker of chain shot', () => {
-    const cruise = createCruise(5, 'sloop');
-    settle(cruise, win(cruise));
-    cruise.settled['1:chain'] = 'bought'; cruise.loadout.ammunition = 'chain'; cruise.gold -= PRICES.chain;
+    const cruise = find(2, 'yard', 'sloop');
+    expect(buyFitting(cruise, '2:chain').ok && chooseAmmunition(cruise, 'chain').ok).toBe(true);
     settle(cruise, win(cruise));
     expect(cruise).toMatchObject({ gold: 25 + SPOILS[0].gold + SPOILS[1].gold, loadout: { ammunition: 'chain' } });
     expect(text(reload(cruise))).toBe(text(cruise));
+    const more = JSON.parse(text(cruise)); more.gold++;
+    expect(restoreCruise(JSON.stringify(more))).toEqual({ status: 'invalid', reason: 'bad gold' });
   });
   it('carries bonds from one battle to the next', () => {
     const cruise = createCruise(5, 'brigantine');
@@ -467,12 +557,12 @@ describe('the saved cruise (#71)', () => {
       ['an offer that was not there', v => { v.settled['3:tavern:7'] = 'declined'; }],
       ['a harbour not reached', v => { v.settled['4:hull:1'] = 'bought'; }],
       ['salvage from a tavern', v => { v.settled['1:tavern:0'] = 'salvage'; }],
-      ['a battle not fought', v => { v.settled['4:3:battle'] = 'won'; }],
-      ['a battle forgotten', v => { delete v.settled['4:2:battle']; }],
+      ['a battle not fought', v => { v.settled['4.0:3:battle'] = 'won'; }],
+      ['a battle forgotten', v => { delete v.settled['4.0:2:battle']; }],
       ['a gun from nowhere', v => { v.spares.deckgun = 1; }],
       ['a mount that is not there', v => { v.loadout.mounts['0'] = 'deckgun'; }],
       ['chain shot lost', v => { delete v.loadout.ammunition; }],
-      ['a battle in harbour', v => { v.battle = { id: '4:3:battle', seed: 1 }; }],
+      ['a battle in harbour', v => { v.battle = { id: '4.0:3:battle', seed: 1 }; }],
       ['an ending too soon', v => { v.phase = 'over'; v.ending = 'won'; }],
       ['a sunk ship', v => { v.ship.hull = 0; }],
       ['too few rooms', v => { v.ship.rooms.pop(); }],
@@ -485,6 +575,36 @@ describe('the saved cruise (#71)', () => {
     ];
     for (const [why, spoil] of bad) { const v = raw(); spoil(v); expect(restoreCruise(JSON.stringify(v)).status, why).toBe('invalid'); }
     for (const junk of ['', '{', '[]', 'null', '{"version":1}', 'x'.repeat(200_000)]) expect(restoreCruise(junk).status, junk.slice(0, 20)).toBe(junk ? 'invalid' : 'empty');
+  });
+  it('refuses an offer spelled twice, a lot nobody sold and anything nobody paid for', () => {
+    const settle1 = (settled: object, spares = {}, hull: HullId = 'brigantine') => { const v = JSON.parse(text(createCruise(5, hull))); Object.assign(v.settled, settled); Object.assign(v.spares, spares); return restoreCruise(JSON.stringify(v)); };
+    expect(settle1({}).status).toBe('ok');
+    expect(settle1({ '1:deckgun': 'bought' }, { deckgun: 1 })).toEqual({ status: 'invalid', reason: 'more bought than there was gold for' });
+    expect(settle1({ '1:hull:1': 'bought' }).status).toBe('invalid');
+    // By the fifth harbour there is money, so only the spelling and the order can be wrong.
+    const rich = at(5), save = (settled: object, change: (v: any) => void = () => {}) => { const v = JSON.parse(text(rich)); Object.assign(v.settled, settled); v.gold = 0; change(v); return restoreCruise(JSON.stringify(v)).status; };
+    const gun = (n: number) => (v: any) => { v.spares.deckgun += n; };
+    expect(save({ '5:deckgun': 'bought' }, gun(1))).toBe('ok');
+    expect(save({ '5:deckgun': 'bought', '05:deckgun': 'bought' }, gun(2))).toBe('invalid');
+    expect(save({ '5:hull:1': 'bought', '5:hull:2': 'bought', '5:room:0': 'bought' })).toBe('ok');
+    for (const bad of ['5:hull:0', '5:hull:2', '5:hull:01', '5:hull:40', '5:hull', '5:room:00', '5:room:12', '5:room:99', '5:room', '5:deckgun:0', '5:oars', '05:hull:1', ' 5:hull:1']) expect(save({ [bad]: 'bought' }), bad).toBe('invalid');
+    expect(save(Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map(n => [`5:hull:${n}`, 'bought'])))).toBe('invalid');
+    // What was spent is gone: the gold left can be no more than what is left over.
+    const spent = at(5), before = spent.gold;
+    buyFitting(spent, '5:harpoon');
+    const v = JSON.parse(text(spent));
+    expect(restoreCruise(JSON.stringify(v)).status).toBe('ok');
+    v.gold = before;
+    expect(restoreCruise(JSON.stringify(v))).toEqual({ status: 'invalid', reason: 'bad gold' });
+    // A hire's fee counts the same way.
+    const hired = createCruise(5, 'brigantine');
+    hire(hired, people(hired)[0].id); hired.gold = START_GOLD;
+    expect(restoreCruise(text(hired))).toEqual({ status: 'invalid', reason: 'bad gold' });
+    // Money won later does not pay for something bought before it.
+    const late = JSON.parse(text(rich)); late.settled['1:deckgun'] = 'bought'; late.spares.deckgun++; late.gold = 0;
+    expect(restoreCruise(JSON.stringify(late))).toEqual({ status: 'invalid', reason: 'more bought than there was gold for' });
+    const again = JSON.parse(text(rich)); again.settled['5:chain'] = 'bought'; again.gold = 0;
+    expect(restoreCruise(JSON.stringify(again))).toEqual({ status: 'invalid', reason: 'bad ammunition' });
   });
   it('refuses more people than there are berths, even if every one of them was hired', () => {
     const cruise = at(3, 4, 'brigantine');

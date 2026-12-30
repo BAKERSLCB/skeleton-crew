@@ -89,8 +89,10 @@ export function rivalAt(seed: number, leg: number, against: HullId): Rival {
   const rng = stream(seed, `rival:${leg}`), [hull, low, high] = pick(rng, (against === 'sloop' ? SMALL_RIVALS : RIVALS)[leg - 1]);
   return { hull, crew: between(rng, low, high), flagship: false, gunners: false };
 }
-export const battleId = (seed: number, leg: number) => `${seed}:${leg}:battle`;
-export const battleSeed = (seed: number, leg: number) => visitSeed(seed, battleId(seed, leg));
+/** Names one battle of one cruise. The start keeps a checkpoint of an abandoned cruise out of a new one with the same seed. */
+export const battleId = ({ seed, start }: { seed: number; start: number }, leg: number) => `${seed}.${start}:${leg}:battle`;
+/** The dice of a battle come from the seed alone. */
+export const battleSeed = (seed: number, leg: number) => visitSeed(seed, `${seed}:${leg}:battle`);
 
 /** Each leg has room for this many strangers, so names can be dealt out once for the whole cruise. */
 const STRANGERS = 4;

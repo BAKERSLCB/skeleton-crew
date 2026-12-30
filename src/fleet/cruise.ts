@@ -30,7 +30,10 @@ export const SETTLEMENTS = ['joined', 'declined', 'salvage', 'bought', 'rested',
 export type Settlement = typeof SETTLEMENTS[number];
 export interface Lost { id: string; name: string; leg: number; how: 'dead' | 'left behind' }
 export interface Cruise {
-  seed: number; hull: HullId;
+  seed: number;
+  /** Tells apart two cruises with the same seed and hull, so that neither can go on with the other's battle. It changes nothing else. */
+  start: number;
+  hull: HullId;
   /** 1 to 6. */
   leg: number;
   phase: Phase; ending: Ending | null; gold: number;
@@ -43,20 +46,28 @@ export interface Cruise {
   settled: Record<string, Settlement>;
   /** The battle whose result this cruise is waiting for. */
   battle: { id: string; seed: number } | null;
-  log: { leg: number; text: string }[];
+  log: LogLine[];
 }
+/** `lasting` lines say how a battle ended and who was lost. They are never dropped to make room. */
+export interface LogLine { leg: number; text: string; lasting?: true }
 export type Done = { ok: true } | { ok: false; reason: string };
 export const done: Done = { ok: true };
 export const refuse = (reason: string): Done => ({ ok: false, reason });
 export const LOG_LIMIT = 80;
-export function note(cruise: Cruise, text: string) { cruise.log = [...cruise.log, { leg: cruise.leg, text }].slice(-LOG_LIMIT); }
+export function note(cruise: Cruise, text: string, lasting = false) {
+  const log: LogLine[] = [...cruise.log, { leg: cruise.leg, text, ...(lasting ? { lasting } : {}) }];
+  if (log.length > LOG_LIMIT) log.splice(Math.max(0, log.findIndex(l => !l.lasting)), 1);
+  cruise.log = log;
+}
 /** What `crew-memory.ts` reads and writes. One leg leaves each memory once. */
 export const recorder = (cruise: Cruise) => ({ player: cruise.player, memory: cruise.memory, arrival: cruise.leg });
 
-export function createCruise(seed: number, hull: HullId): Cruise {
-  if (!Number.isInteger(seed) || seed < 0 || seed > 0xffffffff || !Object.hasOwn(HULL_PLANS, hull)) throw new RangeError('Not a cruise');
+const isSeed = (n: number) => Number.isInteger(n) && n >= 0 && n <= 0xffffffff;
+/** `start` should be new for every cruise a captain begins, unless its seed is. */
+export function createCruise(seed: number, hull: HullId, start = 0): Cruise {
+  if (!isSeed(seed) || !isSeed(start) || !Object.hasOwn(HULL_PLANS, hull)) throw new RangeError('Not a cruise');
   const cruise: Cruise = {
-    seed, hull, leg: 1, phase: 'harbour', ending: null, gold: START_GOLD, player: makeFleetShip(hull, STARTERS), memory: { crew: [] },
+    seed, start, hull, leg: 1, phase: 'harbour', ending: null, gold: START_GOLD, player: makeFleetShip(hull, STARTERS), memory: { crew: [] },
     loadout: launchFittings(hull), spares: { deckgun: 0, harpoon: 0, oars: 0 }, lost: [], settled: {}, battle: null, log: [],
   };
   ensureRecords(cruise);
@@ -88,18 +99,26 @@ function join(cruise: Cruise, person: Stranger) {
 // ---- what is on offer ----------------------------------------------------------------
 export interface YardOffer { id: string; price: number; repair?: { hull: number } | { room: number; health: number }; item?: Item | 'chain' }
 export const coveId = (leg: number) => `${leg}:cove`;
-/** Everything this yard still has to offer the ship as she is. Each lot of timber has its own number, so paying twice for one is impossible. */
+/**
+ * Everything this yard has or had to offer the ship. A repair already paid for keeps its row, at no price and with nothing
+ * left to gain, and a further lot of timber goes to the end, so buying one thing never moves another. Each lot has its own
+ * number, so paying twice for one is impossible.
+ */
 export function yardOffers(cruise: Cruise): YardOffer[] {
-  const { leg, player, settled } = cruise, offers: YardOffer[] = [];
-  let lot = 1;
-  while (settled[`${leg}:hull:${lot}`]) lot++;
+  const { leg, player, settled } = cruise, offers: YardOffer[] = [], more: YardOffer[] = [];
   const gain = Math.min(PRICES.lot, player.maxHull - player.hull);
-  if (gain > 0) offers.push({ id: `${leg}:hull:${lot}`, price: Math.ceil(gain / PRICES.hullPerGold), repair: { hull: gain } });
+  for (let lot = 1, open = true; open; lot++) {
+    const id = `${leg}:hull:${lot}`, rows = lot === 1 ? offers : more;
+    open = Object.hasOwn(settled, id);
+    if (open) rows.push({ id, price: 0, repair: { hull: 0 } });
+    else if (gain > 0) rows.push({ id, price: Math.ceil(gain / PRICES.hullPerGold), repair: { hull: gain } });
+  }
   player.rooms.forEach(({ health }, room) => {
-    if (health < 100 && !settled[`${leg}:room:${room}`]) offers.push({ id: `${leg}:room:${room}`, price: Math.ceil((100 - health) / 25) * PRICES.roomQuarter, repair: { room, health } });
+    const id = `${leg}:room:${room}`;
+    if (health < 100 || Object.hasOwn(settled, id)) offers.push({ id, price: Math.ceil((100 - health) / 25) * PRICES.roomQuarter, repair: { room, health } });
   });
   for (const item of ['deckgun', 'harpoon', 'oars', 'chain'] as const) offers.push({ id: `${leg}:${item}`, price: PRICES[item], item });
-  return offers;
+  return [...offers, ...more];
 }
 const inHarbour = (cruise: Cruise): Done => cruise.phase === 'harbour' ? done : refuse(cruise.phase === 'sea' ? 'We are at sea' : 'The cruise is over');
 const purse = (cruise: Cruise, price: number): Done => cruise.gold >= price ? done : refuse(`Need ${price - cruise.gold} more gold`);
@@ -121,6 +140,10 @@ export function canHire(cruise: Cruise, id: string): Done {
     if (spaceLeft(cruise) <= 0) return refuse(`No berth free: all ${berths(cruise)} are taken`);
     return purse(cruise, m.fee);
   });
+}
+/** Whether this wreck's cargo can be taken now. It needs no berth. */
+export function canSalvage(cruise: Cruise, id: string): Done {
+  return first(() => open(cruise, id), () => meeting(cruise, id)?.stop === 'wreck' ? done : refuse('Nothing to salvage here'));
 }
 /** Whether this can be bought now. Works for repairs and fittings alike. */
 export function canBuy(cruise: Cruise, id: string): Done {
@@ -159,7 +182,7 @@ export function decline(cruise: Cruise, id: string): Done {
 }
 /** A wreck's cargo instead of its survivor, who goes ashore. */
 export function takeSalvage(cruise: Cruise, id: string): Done {
-  const check = first(() => open(cruise, id), () => meeting(cruise, id)?.stop === 'wreck' ? done : refuse('Nothing to salvage here'));
+  const check = canSalvage(cruise, id);
   if (!check.ok) return check;
   const { person, salvage } = meeting(cruise, id)!;
   cruise.gold += salvage; cruise.settled[id] = 'salvage';
@@ -199,7 +222,7 @@ export function canSail(cruise: Cruise): Done {
 export function setSail(cruise: Cruise): Done {
   const check = canSail(cruise);
   if (!check.ok) return check;
-  cruise.phase = 'sea'; cruise.battle = { id: battleId(cruise.seed, cruise.leg), seed: battleSeed(cruise.seed, cruise.leg) };
+  cruise.phase = 'sea'; cruise.battle = { id: battleId(cruise, cruise.leg), seed: battleSeed(cruise.seed, cruise.leg) };
   note(cruise, `${waters(cruise.seed, cruise.leg).name}. ${cruise.leg === LEGS ? 'Her flagship is waiting.' : 'Black sails ahead.'}`);
   return done;
 }
