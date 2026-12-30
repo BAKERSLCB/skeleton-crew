@@ -3,18 +3,19 @@ import './round3.css';
 import './polish.css';
 import { artLoaded, portraitUrl } from './battle-art';
 import ferrymanUrl from './assets/hollow-sea/ferryman.webp';
-import { allocate, createCombat, healingRate, ROOM_NAMES, seeded, step, SYSTEMS, type Combat, type Pirate, type System } from './combat';
+import { allocate, healingRate, ROOM_NAMES, step, SYSTEMS, type Combat, type Pirate, type System } from './combat';
 import { drawBattle, type Box } from './render';
 import { mountChart } from './chart-view';
 import { nodeAt } from './chart';
-import { completeVisit, createRun, commitJump, initializePort, visitSeed } from './run';
+import { completeVisit, createRun, commitJump, initializePort } from './run';
 import { encounterAnswers, encounters } from './encounters';
 import type { MountedView, FeatureAdapters, RunState } from './contracts';
 import { queueBoard, queueRetreat, moveCrewById, stepBoarding, finalizeBoarding } from './boarding';
 import { mountBoarding } from './boarding-view';
 import { createPortStock, quotePurchase, purchase } from './port';
 import { mountPort } from './port-view';
-import { deriveModifiers } from './equipment';
+import { offerSpoils, openBattle, spoilOf, takeSpoils } from './spoils';
+import { mountSpoils } from './spoils-view';
 import { allHands, awayFromPost, chooseBoard, chooseCancel, chooseRetreat, commandPrompt, createCommandUI, makePost, roomLabel, selectCrew, selectSystem, syncCommands, tapRoom, type CommandUI, type Outcome } from './commands';
 import { firstVisibleHook, hookTipText } from './threats';
 import { systemLabel, systemReadout } from './readouts';
@@ -96,7 +97,7 @@ export function createApp(env: AppEnv): AppHandle {
     boarding: { queueBoard, queueRetreat, moveCrewById, stepBoarding, finalizeBoarding, mount: () => ({ dispose() {} }) },
     port: { createPortStock, quotePurchase, purchase, mount: mountPort },
     // A stable per-visit seed: a reloaded battle rebuilds the same opening (#21).
-    createBattle: (state, boss) => createCombat(state.player, boss, seeded(state.activeVisit?.battleSeed ?? visitSeed(state.seed, state.activeVisit?.id ?? '')), deriveModifiers(state.equipment)),
+    createBattle: openBattle,
   };
 
   const $ = <T extends HTMLElement = HTMLElement>(selector: string) => app.querySelector<T>(selector);
@@ -187,7 +188,7 @@ export function createApp(env: AppEnv): AppHandle {
     else {
       // This chart gave its warning before the reload. Behind an unanswered encounter it has not yet: it sounds after the answer.
       if (run.screen === 'map') audio.markHeard(warningKeys(run));
-      renderMap(false); if (run.screen === 'encounter') showEncounter(); else if (run.mutiny.pending) showMutiny();
+      renderMap(false); if (run.screen === 'encounter') showEncounter(); else showPending();
     }
   }
   function confirmDialog(opener: HTMLElement, title: string, body: string, keep: string, proceed: string, action: () => void) {
@@ -281,16 +282,26 @@ export function createApp(env: AppEnv): AppHandle {
     }));
   }
   /**
-   * After a settled visit: raise any mutiny first, so one checkpoint holds the
-   * visit and the pending event, then show the chart (and the event).
+   * After a settled visit: open the first win's spoils and raise any mutiny first, so one
+   * checkpoint holds the visit and what waits for an answer, then show the chart (and that).
    */
   function settleOnChart() {
     if (!run) return;
-    const event = run.terminalOutcome ? null : checkMutiny(run);
+    if (!run.terminalOutcome) { offerSpoils(run); checkMutiny(run); }
     checkpoint();
     if (run.terminalOutcome) { finish(run.terminalOutcome === 'win'); return; }
-    renderMap();
-    if (event) showMutiny();
+    renderMap(); showPending();
+  }
+  /** Whatever the Wayward cannot sail without answering, one at a time. */
+  function showPending() { if (run?.spoils?.pending) showSpoils(run.spoils.pending); else if (run?.mutiny.pending) showMutiny(); }
+  function showSpoils(offer: string) {
+    if (!run || modal) return;
+    overlay('', null, 'spoils');
+    mountSpoils($('#modal .modal')!, id => {
+      if (!run || !takeSpoils(run, offer, id)) return;
+      checkpoint(); audio.play('coins', `spoils:${offer}`);
+      closeModalSilently(); renderMap(); showPending();
+    });
   }
   const markOf = (id: string, name: string) => pirateMark(name, (run ? crewMarks(run) : marks).get(id) ?? 'circle');
   function showMutiny() {
@@ -319,8 +330,8 @@ export function createApp(env: AppEnv): AppHandle {
   }
   function showCrew(opener?: HTMLElement) {
     if (!run || modal) return;
-    const risk = crewRisk(run);
-    overlay(`<p class="eyebrow">THE WAYWARD · CREW</p><h2 id="dialog-title">Crew & loyalty</h2><p class="crew-risk-summary" data-level="${risk.level}">${risk.level === 'steady' ? '✓ The crew is steady.' : risk.level === 'uneasy' ? '! Some of the crew are uneasy.' : '⚠ Mutiny risk: someone is near revolt.'}</p><ul class="crew-inspector">${run.player.crew.map(p => {
+    const risk = crewRisk(run), spoil = spoilOf(run);
+    overlay(`<p class="eyebrow">THE WAYWARD · CREW</p><h2 id="dialog-title">Crew & loyalty</h2><p class="crew-risk-summary" data-level="${risk.level}">${risk.level === 'steady' ? '✓ The crew is steady.' : risk.level === 'uneasy' ? '! Some of the crew are uneasy.' : '⚠ Mutiny risk: someone is near revolt.'}</p>${spoil ? `<p class="crew-spoils"><b>${spoil.name}.</b> ${spoil.effect}</p>` : ''}<ul class="crew-inspector">${run.player.crew.map(p => {
       recordOf(run!, p.id);
       const level = riskLevel(pirateRisk(run!, p)), ties = tiesOf(run!, p.id), memories = recordOf(run!, p.id)?.memories.slice(-4).reverse() ?? [];
       return `<li class="crew-entry" data-risk="${level}"><div class="crew-entry-head">${markSvg(markOf(p.id, p.name), 26)}<span><b class="crew-entry-name"></b><small>${esc(p.trait)} · ${markOf(p.id, p.name).label}</small></span><span class="risk-tag" data-level="${level}">${level === 'steady' ? '✓ Steady' : level === 'uneasy' ? '! Uneasy' : '⚠ Mutinous'}</span></div><div class="crew-entry-stats"><span>♥ ${Math.ceil(p.health)}</span><span>☺ ${Math.round(p.morale)} morale</span><span>⚑ ${Math.round(loyaltyOf(run!, p.id))} loyalty <i class="loyalty-track"><i style="width:${Math.round(loyaltyOf(run!, p.id))}%"></i></i></span></div><div class="ties">${ties.length ? ties.map(t => `<span class="tie" data-kind="${t.kind}">${t.icon} ${esc(t.label)} <small>(${esc(t.reason)})</small></span>`).join('') : '<span class="tie none">No bonds or grudges yet</span>'}</div><ol class="memories">${memories.map(m => `<li>${MEMORY_TEXT[m.kind].icon} ${esc(MEMORY_TEXT[m.kind].text)}</li>`).join('') || '<li>No memories yet this voyage.</li>'}</ol></li>`;
@@ -599,7 +610,7 @@ export function createApp(env: AppEnv): AppHandle {
     if (app.inert) return;
     // The encounter decision must be answered; closing it would strand the voyage on an unresolved visit.
     // A pending mutiny must be answered too.
-    if (modal && e.key === 'Escape') { e.preventDefault(); if (!(run?.screen === 'encounter' && screen !== 'battle') && !(run?.mutiny.pending && screen === 'map')) closeModal(); return; }
+    if (modal && e.key === 'Escape') { e.preventDefault(); if (!(run?.screen === 'encounter' && screen !== 'battle') && !((run?.mutiny.pending || run?.spoils?.pending) && screen === 'map')) closeModal(); return; }
     if (modal && e.key === 'Tab') {
       const focusable = [...app.querySelectorAll<HTMLButtonElement>('#modal button:not(:disabled)')];
       if (!focusable.length) return;

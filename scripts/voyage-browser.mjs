@@ -249,6 +249,25 @@ class Voyage {
     throw new Error('the battle did not finish in 15 minutes of game time');
   }
   async win(gold) { assert.equal(await this.play(), 'over'); await this.charted(gold); }
+  /** The first Black Fin's spoils: they cannot be skipped, one tap on a card takes nothing, and a reload asks again. */
+  async keep(id, gold = 35) {
+    const other = id === 'cutlasses' ? 'drowned-hands' : 'cutlasses';
+    this.note(`keep ${id}`);
+    assert.equal(await this.play(), 'over'); this.gold += gold;
+    for (let i = 0; i < 2; i++) {
+      await this.says('.spoils .choices', /For boarding.*hit 50% harder aboard an enemy ship.*For damage at home.*Fires and leaks in your empty rooms/);
+      for (const spoil of [id, other]) await this.reachable(`[data-spoil="${spoil}"]`);
+      assert(await this.$('#take-spoils').isDisabled()); await this.key('Escape'); assert(await this.$('.spoils').isVisible(), 'Escape skipped the spoils');
+      const save = await this.save(); assert.equal(save.spoils.taken, null); assert(save.spoils.pending); assert.equal(save.gold, this.gold);
+      if (!i) { await this.press(`[data-spoil="${other}"]`); await this.snap('spoils'); await this.reload(); }
+    }
+    await this.press(`[data-spoil="${id}"]`); await this.says('#take-spoils', /^Keep .* →$/);
+    // Two clicks in one go: the second finds the offer closed.
+    await this.reachable('#take-spoils'); await this.$('#take-spoils').evaluate(b => { b.click(); b.click(); });
+    await this.charted(0); assert.equal(await this.$('#modal').count(), 0);
+    const save = await this.save(); assert.deepEqual(save.spoils, { pending: null, taken: id });
+    assert.equal(save.journal.filter(line => /^(Kept|Took on)/.test(line)).length, 1); await this.snap('kept');
+  }
   async raid(crew, index) {
     this.note(`${crew} boards ${index}`);
     await this.press('#boarding-orders'); await this.press(`#boarding-root [data-crew="${crew}"]`, { scrolls: true });
@@ -309,7 +328,7 @@ async function victory(v, url) {
   await v.sail('sea-2-0'); await v.opening(); await v.snap('battle');
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
   await v.raid('rook', 4); await v.retreat('rook');
-  await v.win(35);
+  await v.keep('drowned-hands');
   await v.sail('sea-3-0'); await v.buy('recruit-gunner', 40);
   await v.reload();
   await v.purse(); await v.says('[data-item="recruit-gunner"]', /Sold out/, true);
@@ -336,7 +355,7 @@ async function fogDefeat(v, url) {
   await marked('sea-2-2', '⚠ −30 HULL');
   await v.sail('sea-2-2', /Treacherous.*−30 hull, then you slip clear → front 1, separation 1$/); await v.opening(); await v.says('#player-hull', /^132\/180$/);
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
-  await v.resume(); await v.win(35);
+  await v.resume(); await v.keep('cutlasses');
   await v.says('.status-strip', /Front 1 · Separation 1 · Next contact is fatal/);
   await v.reload();
   await v.purse(); await v.says('.status-strip', /Separation 1 · Next contact is fatal/); await v.snap('caught');
@@ -493,7 +512,7 @@ async function insets(v, url) {
   await v.open(url); await v.newVoyage(22);
   await v.sail('sea-1-0'); await v.answer(0, 25);
   await v.sail('sea-2-0'); await v.opening(); await v.press('#coach-skip'); await everySize('insets');
-  await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume(); await v.win(35);
+  await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume(); await v.keep('cutlasses');
   await v.sail('sea-3-0'); await v.buy('recruit-gunner', 40); await v.buy('recruit-mender', 40); await v.press('.port-leave'); await v.charted(0);
   await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); assert.equal(await v.$('.crew-card').count(), 5);
   await v.raid('rook', 3);

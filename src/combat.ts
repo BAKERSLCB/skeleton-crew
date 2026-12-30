@@ -29,7 +29,11 @@ export interface Ship { expanded?: boolean;
   guns?: Gun[];
   hull: number; maxHull: number; ward: number; charge: number; hitAgo: number; power: Record<System, number>; rooms: Room[]; crew: Pirate[] }
 /** Structural snapshot seam: C derives these values; no equipment catalog logic lives here. */
-export interface CombatModifiers { weapon: { damage: number; reload: number; roomMultiplier: number }; damageControlMultiplier: number; wardCapacity: number }
+export interface CombatModifiers { weapon: { damage: number; reload: number; roomMultiplier: number }; damageControlMultiplier: number; wardCapacity: number;
+  /** Voyage spoils (#24), absent unless chosen. How hard the captain's boarders hit aboard the enemy, 1 being as usual. */
+  boarderMelee?: number;
+  /** Voyage spoils (#24): fire and breach taken off each second in the captain's rooms with nobody up in them. */
+  emptyRooms?: { fire: number; breach: number } }
 /** The Black Fin's ward holds this much, whatever the captain carries. */
 export const ENEMY_WARD = 12;
 export const DEFAULT_COMBAT_MODIFIERS: CombatModifiers = { weapon: { damage: 10, reload: 16, roomMultiplier: 2 }, damageControlMultiplier: 1, wardCapacity: 12 };
@@ -288,6 +292,8 @@ function systems(c: Combat, ship: Ship, dt: number, enemy: boolean, fighting: Se
     }
     if (r.water > .4) r.health = Math.max(0, r.health - r.water * .35 * dt);
     if (r.water > .85) ship.hull = Math.max(0, ship.hull - .08 * dt);
+    const tending = enemy ? undefined : c.modifiers.emptyRooms;
+    if (tending && (r.fire > 0 || r.breach > 0) && !c.boarding.capture.player[i].captured && !occupants(c, 'player', i).some(p => p.health > 0)) { r.fire = Math.max(0, r.fire - tending.fire * dt); r.breach = Math.max(0, r.breach - tending.breach * dt); }
     // The six-room raider mends untended rooms by itself. A fleet crew has hands enough to do it in person.
     if (enemy && !ship.hullClass && occupants(c, 'enemy', i).length === 0 && !c.boarding.capture.enemy[i].captured) { r.fire = Math.max(0, r.fire - .012 * dt); r.breach = Math.max(0, r.breach - .008 * dt); r.health = Math.min(100, r.health + .45 * dt); }
   }

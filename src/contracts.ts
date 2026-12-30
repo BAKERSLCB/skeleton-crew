@@ -2,6 +2,7 @@ import { moveCrew, type Combat, type Ship } from './combat';
 import type { Chart } from './chart';
 import { validLocation } from './plans';
 import type { CrewMemory, MutinyState } from './crew-memory';
+import type { Spoils } from './spoils';
 
 // C owns concrete equipment identifiers/definitions. These structural slots allow
 // the handoff to compile before C exists; no shop/equipment logic lives here.
@@ -20,6 +21,8 @@ export interface RunState {
   pendingTransition: boolean; tutorial: TutorialState;
   /** Per-pirate memories, loyalty and marks; and the voyage's mutiny state (Wave 2). */
   memory: CrewMemory; mutiny: MutinyState;
+  /** The choice after the first battle won (#24). Absent on a voyage saved before there was one. */
+  spoils?: Spoils;
 }
 export interface MountedView { dispose(): void }
 export type CommandResult = { ok: true } | { ok: false; reason: string };

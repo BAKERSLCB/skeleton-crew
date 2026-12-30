@@ -184,7 +184,7 @@ export function melee(c: Combat, dt: number) {
   for (const p of allCrew(c)) {
     if (!conscious(p) || !stationary(p)) continue;
     const target = occupants(c, p.shipId, p.room).filter(q => conscious(q) && q.faction !== p.faction).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)[0];
-    if (target) damage.set(target, (damage.get(target) ?? 0) + BOARDING.melee * (p.morale < 35 ? .6 : 1) * dt);
+    if (target) damage.set(target, (damage.get(target) ?? 0) + BOARDING.melee * (p.morale < 35 ? .6 : 1) * (p.faction === 'player' && p.shipId === 'enemy' ? c.modifiers.boarderMelee ?? 1 : 1) * dt);
   }
   for (const [p, value] of damage) {
     p.health = Math.max(0, p.health - value);

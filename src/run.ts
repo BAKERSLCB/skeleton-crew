@@ -9,7 +9,7 @@ export const FOG = { initialFront: -2, damage: 30, fatalContacts: 2, /** Depths 
 export const REWARDS = { battle: 35, boss: 65, morale: 8 } as const;
 export { encounters } from './encounters';
 function baseRun(seed: number, player = makeShip()): RunState {
-  return { seed, player, gold: 25, equipment: { weapon: 'roundshot', charms: [] }, chart: generateChart(seed), currentNode: START, activeVisit: null, clearedNodeIds: [START], journal: [], terminalOutcome: null, terminalReason: '', fogFront: FOG.initialFront, fogContacts: 0, screen: 'map', arrival: 0, pendingTransition: false, tutorial: { aim: false, hook: false }, memory: createCrewMemory(), mutiny: createMutinyState() };
+  return { seed, player, gold: 25, equipment: { weapon: 'roundshot', charms: [] }, chart: generateChart(seed), currentNode: START, activeVisit: null, clearedNodeIds: [START], journal: [], terminalOutcome: null, terminalReason: '', fogFront: FOG.initialFront, fogContacts: 0, screen: 'map', arrival: 0, pendingTransition: false, tutorial: { aim: false, hook: false }, memory: createCrewMemory(), mutiny: createMutinyState(), spoils: { pending: null, taken: null } };
 }
 export function createRun(seed: number): RunState {
   const run = baseRun(seed); ensureRecords(run); return run;
@@ -29,6 +29,7 @@ export function endRun(run: RunState, outcome: 'win' | 'lose', reason: string) {
 }
 export type JumpPreview = { ok: false; reason: string } | { ok: true; nodeId: string; jumpCost: 1 | 2; nextFront: number; separation: number; damage: number; contacts: number; fatal: boolean };
 export function previewJump(run: RunState, nodeId: string): JumpPreview {
+  if (run.spoils?.pending && !run.terminalOutcome) return { ok: false, reason: 'Choose your spoils first.' };
   if (run.mutiny?.pending && !run.terminalOutcome) return { ok: false, reason: 'Answer the crew first: a mutiny is brewing.' };
   if (run.screen !== 'map' || run.terminalOutcome || run.activeVisit || run.pendingTransition || !run.clearedNodeIds.includes(run.currentNode)) return { ok: false, reason: 'Resolve the current visit first.' };
   const edge = run.chart.edges.find(e => e.from === run.currentNode && e.to === nodeId);
