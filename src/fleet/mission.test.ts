@@ -46,6 +46,7 @@ describe('orders visible after the initial confirmation', () => {
     expect(queueBoard(c, nell.id, 7).ok).toBe(true);
     expect(queueBoard(c, rook.id, 1).ok).toBe(true);
     expect(line()?.subject).toBe('2 crew');
+    expect(mission(c, [rook, nell], true)?.subject).toBe('Rook + Nell');
     expect(mission(c, [rook])?.subject).toBe('Rook → Deck gun 1');
     c.helm!.gap = BOARD_RANGE; Object.assign(c.boarding.hooks.player, { lost: 'cut', cooldown: 4 });
     expect(line()).toMatchObject({ verb: 'Waiting', detail: expect.stringMatching(/cut.*4s/) });

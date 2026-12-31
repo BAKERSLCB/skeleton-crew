@@ -595,7 +595,7 @@ function orderLine(chosen: Pirate[]): OrderLine | null {
       boardingProblem(c, 'player') ?? 'Tap a room · In range',
   };
   if (mode === 'helm') return null;
-  return mission(c, chosen.some(abroad) ? chosen : c.player.crew);
+  return mission(c, chosen.some(abroad) ? chosen : c.player.crew, camera.whole);
 }
 function showOrder(line: OrderLine | null) {
   const bar = el('order'), field = el('field');

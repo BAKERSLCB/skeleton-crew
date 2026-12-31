@@ -59,12 +59,20 @@ export async function touchOrders(browser, engine, url) {
     assert.equal((await crew('vesper')).destination, 6, 'Missed the label of an occupied room');
     assert.equal((await crew('rook')).destination, 6);
     await snap('destination');
-    await tap('#pause');
+    // Keep the pointer down while Vesper walks out from under it. Starting the
+    // clock with Space lets us hit the same frame even on a busy test machine.
+    await touch(0, 6, .34, .53);
+    assert.equal(await text('#chosen'), 'Rook');
+    await page.mouse.move(...await point(0, 5, .68, .53)); await page.mouse.down();
+    await page.focus('#sea'); await page.keyboard.press('Space');
     await page.waitForFunction(k => {
       dispatchEvent(new Event('pagehide'));
       const v = JSON.parse(localStorage.getItem(k)).player.crew.find(p => p.id === 'vesper');
       return v.room === 6 && v.travel === 0;
     }, key);
+    await page.mouse.up(); await settled();
+    assert.equal(await text('#chosen'), 'Vesper', 'Selection followed the release instead of first contact');
+    assert.equal((await crew('rook')).destination, 6);
     await tap('#pause');
     // Rook at 158 and Vesper at 236 on the 450-unit floor. A tap between them must not move either.
     const together = await state();

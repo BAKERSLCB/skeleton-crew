@@ -237,6 +237,19 @@ async function play(browser, name, [id, cols, rows, crew]) {
   assert.equal((await state()).player.hullClass, other2, 'An old tab wrote over a newer battle'); await tab.close();
   await tap('#help'); await tap('#reset'); await tap('#confirm'); await selected('#wide');
   const fresh = await state(); assert.equal(fresh.elapsed, 0);
+  if (id === 'brigantine') {
+    // Once the footer lets go of the pair, Sea still needs to name them and say when they can cross.
+    await tap('#crew'); await tap('#several'); await tap('[data-mate="nell"]'); await tap('[data-mate="vesper"]');
+    await tap('#use'); await tap('#board'); await touch(bay(1, 0));
+    await tap('#clear'); await tap('#wide'); await size(480, 300);
+    assert.match(await text('#order'), /Queued.*Nell \+ Vesper → Helm.*Cross at 60 m/);
+    assert(await page.evaluate(() => [...document.querySelectorAll('#order strong,#order span')].every(s => s.scrollWidth <= s.clientWidth)),
+      'The names or crossing range are cut off');
+    await check(); await snap('party');
+    await tap('#party'); assert.equal(await text('#chosen'), '2 crew');
+    await tap('#board'); assert(!(await state()).player.crew.some(p => p.transit), 'One stayed behind on the line');
+    await size(844, 390);
+  }
   // A loaded harpoon: change the shot, fire, hold the other ship and let her go.
   // Her own hook is not ready, or a raid on a slow machine would put Cut line where Let go is.
   fresh.player.harpoons[0].charge = 1; fresh.boarding.hooks.enemy.cooldown = 12;

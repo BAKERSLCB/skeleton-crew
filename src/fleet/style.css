@@ -91,7 +91,13 @@ footer.gunnery #guns [data-iron] { flex-direction:row }
 }
 #field:not(.sea) #alerts.concise ~ #order b { grid-row:1 / 3 }
 #field:not(.sea) #alerts.concise ~ #order span { padding:0; border:0 }
-#field:not(.sea) #order strong { min-width:0; overflow:hidden; text-overflow:ellipsis }
+#order strong { min-width:0; overflow:hidden; text-overflow:ellipsis }
+/* At Sea the gap and crossing distance need a full line beside Pick. */
+@container (max-width:760px) {
+  #field.sea #order { display:grid; grid-template-columns:auto minmax(0,1fr); gap:1px 6px; line-height:1.2; text-align:left }
+  #field.sea #order b { grid-row:1 / 3; align-self:center }
+  #field.sea #order span { padding:0; border:0 }
+}
 /* On short phones the header can hold three action buttons beside the ship shortcuts. */
 header:has(#pressure:not([hidden])) { display:flex; gap:2px; padding-inline:3px }
 header:has(#pressure:not([hidden])) #views { display:flex; gap:2px }

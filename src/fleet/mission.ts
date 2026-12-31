@@ -22,7 +22,7 @@ export interface OrderLine { verb: string; subject: string; detail: string }
 export const abroad = (p: Pirate) => p.health > 0 && (!!p.transit || p.shipId === 'enemy');
 
 /** One shared destination when possible. A split party always reports a stranded member first. */
-export function mission(c: Combat, crew: Pirate[]): OrderLine | null {
+export function mission(c: Combat, crew: Pirate[], namePair = false): OrderLine | null {
   const party = crew.filter(abroad);
   if (!party.length) return null;
   const returning = party.filter(p => p.transit?.destinationShip === 'player');
@@ -30,7 +30,8 @@ export function mission(c: Combat, crew: Pirate[]): OrderLine | null {
     verb: 'Split', subject: `${returning.length} returning`, detail: `${party.length - returning.length} still away or boarding`,
   };
   const goals = new Set(party.map(landing).filter(n => n !== null));
-  const name = party.length === 1 ? labelOf(c, party[0]) : `${party.length} crew`;
+  const name = party.length === 1 || namePair && party.length === 2
+    ? party.map(p => labelOf(c, p)).join(' + ') : `${party.length} crew`;
   const subject = goals.size === 1 ? name + ' → ' + spaceName(c.enemy, [...goals][0]) : name;
   const waiting = party.filter(p => p.transit && p.transit.phase !== 'crossing');
   const crossing = party.filter(p => p.transit?.phase === 'crossing');
