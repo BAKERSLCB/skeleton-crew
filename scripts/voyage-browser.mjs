@@ -493,13 +493,19 @@ async function salvage(v, url) {
   await v.opening(); await v.says('#hint-primary', habit); await v.allReachable(); await v.snap('rig-opening');
   await v.press('#help'); await v.says('.help-grid > div:nth-child(4)', /salvage rig’s boarders make for Cargo hold and strip it: 4 hull every 8s/, true); await v.press('#close', { scrolls: true });
   await after(3); await v.says('#hint-primary', /^⚠ Enemy hook on your Cargo hold · lands in \d\.\ds to strip it: −4 hull every 8s\. Send crew there\.$/); await v.allReachable(); await v.snap('rig-hook');
+  await after(1.5); await v.says('#hint-primary', /^⚠ Brine crossing to your Cargo hold · lands in \d\.\ds to strip it: −4 hull every 8s\. Send crew there\.$/); await v.allReachable(); await v.snap('rig-crossing');
   // The same ship and the same opening after a reload in the middle.
   const before = await v.save(); await v.reload(); await v.opening(); assert.deepEqual(await v.save(), before); await v.says('.enemy-status .status-label', /^ ?BLACK FIN( · SALVAGE RIG)?$/);
+  // With Nell in hers the warning says the hold is safe, from the rope to the capture. Then the same opening once more, unanswered.
+  const cut = 'but cannot strip it while your crew are in hers\\.$'; await v.raid('nell', 4); await v.says('#hint-primary', new RegExp(`^⚠ Brine crossing to your Cargo hold · lands in \\d\\.\\ds, ${cut}`)); await v.snap('rig-cut-off');
+  await after(1.5); await v.says('#hint-primary', new RegExp(`^⚠ Brine takes your Cargo hold in \\d\\.\\ds, ${cut}`)); await v.allReachable(); await v.snap('rig-cut-off-capturing');
+  await v.reload(); await v.opening(); assert.deepEqual(await v.save(), before);
   await after(12); await v.says('#hint-primary', /^⚠ Brine is stripping your Cargo hold: −4 hull in \ds\. Send crew there to stop it\.$/); await v.allReachable(); await v.snap('rig-stripping');
   await v.press('[data-crew="nell"]'); await v.press(v.room('player', 4)); await after(4);
   await v.says('#hint-primary', /^⚠ Your crew have stopped the stripping in Cargo hold\. Keep them there until Brine is beaten\.$/); await v.allReachable(); await v.snap('rig-stopped');
   await v.resume(); await v.win(35);
   const { journal } = await v.save(); assert.match(journal.at(-1), /^Sank The Black Fin salvage rig\. Plundered 35 gold\./);
+  await v.press('[data-node="sea-4-0"]', { scrolls: true }); await v.says('[data-detail]', /^The Black Fin salvage rig · battle(?!.*(gold|strip))/); await v.snap('rig-sunk');
 }
 /** Seed 22 with the Red Watch, for a captain who won before there was a logbook: the boarding tip, a raid, a recruit, reloads and a second victory. */
 async function secondCrew(v, url) {
