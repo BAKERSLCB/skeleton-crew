@@ -7,7 +7,7 @@ import { ringBell, CURSE, liveCurse, wardersNeeded, type CurseEnd } from './curs
 import { postOf, type Combat, type Pirate } from './combat';
 import { POLICIES, runVoyage, type OrderFn, type Policy } from './benchmark';
 import { boarders, CREW_POLICIES } from './benchmark-crews';
-import { queueBoard, queueRetreat } from './boarding';
+import { moveCrewById, queueBoard, queueRetreat } from './boarding';
 import type { CrewId } from './crews';
 import { roomDistance } from './movement';
 
@@ -42,7 +42,10 @@ export function answering(base: Policy, answer: CurseAnswer, seen: (c: Combat) =
         for (const p of c.player.crew) if (free(p) && p.destination === k.room && !out.has(p.id)) out.set(p.id, k.room);
         for (const p of hands.slice(0, Math.max(0, wardersNeeded(c) - due))) { out.set(p.id, p.destination); order(p.id, k.room); }
       }
-      if (answer === 'seized' && !out.size && c.boarding.hooks.player.cooldown <= 0 && !c.boarding.hooks.player.active) {
+      // Whoever is aboard her already goes next door together. Their own orders take them back afterwards.
+      const aboard = c.player.crew.filter(p => p.health > 0 && p.shipId === 'enemy' && !p.transit && !out.has(p.id));
+      if (answer === 'seized') for (const p of aboard) if (p.destination !== CURSE.source) paused(c, () => moveCrewById(c, p.id, 'enemy', CURSE.source));
+      if (answer === 'seized' && !aboard.length && !out.size && c.boarding.hooks.player.cooldown <= 0 && !c.boarding.hooks.player.active) {
         const p = boarders(1)(c.player.crew.filter(free))[0];
         if (p) { const back = p.destination; paused(c, () => { if (queueBoard(c, p.id, CURSE.source).ok) out.set(p.id, back); }); }
       }
@@ -50,10 +53,11 @@ export function answering(base: Policy, answer: CurseAnswer, seen: (c: Combat) =
   };
 }
 const of = (id: Policy['id']) => POLICIES.find(p => p.id === id)!;
-/** The voyage table's orders for the Old Watch, by name, and the same three habits by post, which the Red Watch can follow too. */
+/** The voyage table's orders for the Old Watch, by name, and the same three habits by post, which the Red Watch can follow too. Then the raid both do best with. */
 export const CURSE_ORDERS: readonly { crew: CrewId; orders: () => Policy }[] = [
   ...(['original-stations', 'threat-response', 'brace-broadside', 'tips-only', 'rook-nell-power'] as const).map(id => ({ crew: 'old-watch' as CrewId, orders: () => of(id) })),
   ...(['stations', 'defend', 'defend-power'] as const).map(id => ({ crew: 'red-watch' as CrewId, orders: CREW_POLICIES[id] })),
+  ...(['old-watch', 'red-watch'] as const).map(crew => ({ crew, orders: CREW_POLICIES['raid-two-power'] })),
 ];
 export interface CurseRow { crew: CrewId; orders: string; answer: CurseAnswer; voyages: number; wins: number;
   /** Voyages that reached the Sovereign, and those in which she was brought to half hull. */

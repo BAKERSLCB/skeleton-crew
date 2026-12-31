@@ -72,8 +72,9 @@ export const CREW_POLICIES: Record<CrewPolicyId, () => Policy> = {
 export interface CrewRow { crew: CrewId; policy: CrewPolicyId; label: string; cutlasses: boolean; voyages: number; wins: number;
   /** Mean hull lost to the raiders before the boss, and to the boss with the worst tenth's figure; mean boss seconds; pirates down in the boss fight. */
   early: number; boss: number; bossWorst: number; seconds: number; down: number }
-export function crewRow(crew: CrewId, id: CrewPolicyId, seeds: number[], cutlasses = false): CrewRow {
-  const play = CREW_POLICIES[id](), voyages: VoyageMetrics[] = seeds.map(seed => runVoyage(seed, play, { crew, features: benchmarkFeatures, ...(cutlasses ? { prepare: run => { run.spoils = { pending: null, taken: 'cutlasses' }; } } : {}) }));
+/** `add` gives these orders one more habit, such as an answer to the Pale Sovereign's curse (#29). */
+export function crewRow(crew: CrewId, id: CrewPolicyId, seeds: number[], cutlasses = false, add = (p: Policy) => p): CrewRow {
+  const play = add(CREW_POLICIES[id]()), voyages: VoyageMetrics[] = seeds.map(seed => runVoyage(seed, play, { crew, features: benchmarkFeatures, ...(cutlasses ? { prepare: run => { run.spoils = { pending: null, taken: 'cutlasses' }; } } : {}) }));
   const bosses = voyages.flatMap(v => v.fights.filter(f => f.stage === 'boss')), mean = (all: number[]) => all.length ? Math.round(all.reduce((a, b) => a + b, 0) / all.length * 10) / 10 : 0;
   return {
     crew, policy: id, label: play.label, cutlasses, voyages: seeds.length, wins: voyages.filter(v => v.outcome === 'win').length,
@@ -81,8 +82,8 @@ export function crewRow(crew: CrewId, id: CrewPolicyId, seeds: number[], cutlass
     bossWorst: bosses.map(f => f.hullLoss).sort((a, b) => a - b)[Math.floor(bosses.length * .9)] ?? 0, seconds: mean(bosses.map(f => f.activeSeconds)), down: mean(bosses.map(f => f.incapacitations)),
   };
 }
-export const compareCrews = (seeds: number[], ids = Object.keys(CREW_POLICIES) as CrewPolicyId[], cutlasses = [false, true]): CrewRow[] =>
-  cutlasses.flatMap(kept => ids.flatMap(id => CREWS.map(c => crewRow(c.id, id, seeds, kept))));
+export const compareCrews = (seeds: number[], ids = Object.keys(CREW_POLICIES) as CrewPolicyId[], cutlasses = [false, true], add?: (p: Policy) => Policy): CrewRow[] =>
+  cutlasses.flatMap(kept => ids.flatMap(id => CREWS.map(c => crewRow(c.id, id, seeds, kept, add))));
 /** The orders a crew does best with: most voyages won, then least hull lost, fewest down, and soonest over. */
 export const bestOrders = (rows: CrewRow[], crew: CrewId): CrewRow => rows.filter(r => r.crew === crew).sort((a, b) => b.wins - a.wins || a.early + a.boss - b.early - b.boss || a.down - b.down || a.seconds - b.seconds)[0];
 export function formatCrews(rows: CrewRow[]): string {
