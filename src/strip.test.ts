@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { compareSalvage, SALVAGE_ORDERS } from './benchmark-salvage';
 import { moveCrewById, queueBoard, type ShipId } from './boarding';
 import { nodeAt, passages } from './chart';
+import { atRig } from './fixtures/at-rig';
 import { stopOffers } from './chart-view';
 import { createCombat, makeShip, seeded, step, type Combat } from './combat';
 import { commandPrompt, createCommandUI } from './commands';
-import type { RunState } from './contracts';
 import { nodeName, shipInText } from './identity';
 import { enemyAt, enemyOf, PROFILES, type EnemyId } from './profiles';
 import { recapOf } from './recap';
@@ -23,19 +23,6 @@ const warning = (c: Combat) => playerThreats(c).find(t => t.kind !== 'aimed');
 const state = (c: Combat) => JSON.stringify({ ...c, rng: c.rng.state!() });
 /** Her guns kept quiet, so every point of hull lost went with the planks. */
 const quiet = (seed?: number) => { const c = rig(seed); c.enemy.power.cannons = 0; return c; };
-/** A voyage at the salvage rig, with a depth-2 fight behind it. */
-function atRig(seed = 22): RunState {
-  const run = createRun(seed), sail = (to: string) => { expect(commitJump(run, to).ok).toBe(true); };
-  for (let guard = 0; guard < 6 && nodeAt(run.chart, run.currentNode)!.depth < 4; guard++) {
-    const next = passages(run.chart, run.currentNode).map(e => nodeAt(run.chart, e.to)!), reaches = (id: string) => passages(run.chart, id).some(e => nodeAt(run.chart, e.to)!.kind === 'battle');
-    sail((next.find(n => n.depth === 4 && n.kind === 'battle') ?? next.find(n => n.depth !== 3 || reaches(n.id)) ?? next[0]).id);
-    if (nodeAt(run.chart, run.currentNode)!.depth === 4) break;
-    if (run.screen === 'battle') { const c = openBattle(run, false); expect(enemyOf(c)).toBe('black-fin'); c.enemy.hull = 0; c.paused = false; step(c, .1); completeVisit(run, run.activeVisit!.id, { kind: 'battle', combat: c }); }
-    else completeVisit(run, run.activeVisit!.id, run.screen === 'port' ? { kind: 'port' } : { kind: 'encounter', choice: 1 });
-  }
-  expect(enemyAt(nodeAt(run.chart, run.currentNode)!)).toBe('salvage'); return run;
-}
-
 describe('the salvage rig strips Cargo hold (#27)', () => {
   it('opens with a hook on Cargo hold, and the warning names the room, the time and the loss', () => {
     const c = rig(); play(c, 10, () => !!warning(c));
