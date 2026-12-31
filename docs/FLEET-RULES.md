@@ -28,20 +28,20 @@ A space has a condition when the ship holds a room for it (`ship.rooms[id]`). Ev
 - Each gun has its own load, target and crew. It loads only while somebody works it.
 - One crewed gun loads at the full rate for its power. Each extra crewed gun adds half as much again to the ship's total, shared between them.
 - The deck gun hits at 60% and loads in 75% of the time.
-- A shot takes 0.7 seconds plus the gap ÷ 4500 to cross: 0.8 at the opening gap, 1.4 at the far edge. That is settled as it leaves the gun. Ward, dodge and bracing are decided when it lands.
+- A shot takes 0.7 seconds plus the gap ÷ 4500 to cross: 0.8 at 540, 1.4 at the far edge. That is settled as it leaves the gun. Ward, dodge and bracing are decided when it lands.
 
 - A ship that owns chain shot has `ammo` set to `round` or `chain` ([`src/ammo.ts`](../src/ammo.ts)), and `setAmmo` changes it for her next shots. Any gun can be aimed at a rigging bay like at any other room.
 
 | A clean hit, against the same gun's round shot | Hull | Rigging bay | Other rooms |
 | --- | ---: | ---: | ---: |
 | Round shot | 1 | 1 | 1 |
-| Chain shot | ½ | 2 | ½ |
+| Chain shot | 0.6 | 3 | ½ |
 
-A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in two hits and carries it away in five. Chain takes 40: one and three. The ward takes its share first and stops chain more easily, because it is lighter.
+A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in two hits and carries it away in five. Chain takes 60: one and two. The ward takes its share first, the same number of points off either ball, so chain loses more to it. With one gun against a working ward, chain does a little over half of round shot's damage to her hull and nearly three times to her canvas. Her crew sews 3 health a second in between. So chain is for keeping her from getting away, and round shot still sinks her ([measured](FLEET-BALANCE.md)).
 
 ## Sails and canvas
 
-[`src/sails.ts`](../src/sails.ts) is the one account of either ship's sails ([#74](https://github.com/ch-leon/skeleton-crew/issues/74)). The health of a rigging bay is the health of its canvas, so a hit there is counted once.
+[`src/sails.ts`](../src/sails.ts) is the one account of either ship's sails ([#74](https://github.com/BAKERSLCB/skeleton-crew/issues/74)). The health of a rigging bay is the health of its canvas, so a hit there is counted once.
 
 | Canvas | Health of the bay | |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in tw
 
 ## Oars
 
-[`src/oars.ts`](../src/oars.ts) is the one account of either ship's rowing ([#77](https://github.com/ch-leon/skeleton-crew/issues/77)). A bank is an Oars bay in the hold. Tempest has room for one and Crownfall for two. Kestrel and Wayward have none, and `oarSpace` says why.
+[`src/oars.ts`](../src/oars.ts) is the one account of either ship's rowing ([#77](https://github.com/BAKERSLCB/skeleton-crew/issues/77)). A bank is an Oars bay in the hold. Tempest has room for one and Crownfall for two. Kestrel and Wayward have none, and `oarSpace` says why.
 
 - `Ship.oars` says which banks are fitted. Without it every bank on the plan is. With it, a bank it leaves out has no oars, as in a `Look`. A bank without oars is an Empty hold: people can stand there or walk through, and nothing else.
 - Each bank seats two, the first two in the order every station uses: its own poster, then by id. Anyone else waits. Only people at a seat with nothing more urgent to do count, so a fight, a fire, a breach or a bank below half condition stops the oars. Nobody rows in the step in which they mend.
@@ -78,7 +78,7 @@ A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in tw
 
 ## Deck mounts
 
-The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([#75](https://github.com/ch-leon/skeleton-crew/issues/75)): one on Kestrel, two on Wayward, three on Tempest and four on Crownfall. The helm and the rigging are never mounts.
+The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([#75](https://github.com/BAKERSLCB/skeleton-crew/issues/75)): one on Kestrel, two on Wayward, three on Tempest and four on Crownfall. The helm and the rigging are never mounts.
 
 - `Ship.mounts` says what stands on each: `deckgun`, `harpoon` or `empty`. A bay it leaves out keeps the fitting on the plan. Anything else is refused.
 - `planOf` returns the plan as fitted, so guns, names, stations, duties, repairs and checkpoints all follow it. Guns and harpoons are known by their bay.
@@ -99,7 +99,7 @@ The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([
 
 ## The helm and the gap
 
-[`src/helm.ts`](../src/helm.ts) keeps one distance between the ships, rail to rail, in the units of `src/horizon/camera.ts`. It opens at 540, never drops below 80, and a ship gets away at 3000. Camera and screen never touch it.
+[`src/helm.ts`](../src/helm.ts) keeps one distance between the ships, rail to rail, in the units of `src/horizon/camera.ts`. A single fight opens at 1200. A voyage battle opens at 900 when she means to board and at 540 when she stands off ([why](FLEET-BALANCE.md#where-a-voyage-battle-opens)). The gap never drops below 80, and a ship gets away at 3000. Camera and screen never touch it.
 
 | Order | What it does |
 | --- | --- |
@@ -117,7 +117,7 @@ The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([
 
 ## The Black Fin's plan
 
-[`src/rival.ts`](../src/rival.ts) is her captain ([#80](https://github.com/ch-leon/skeleton-crew/issues/80)) and [`src/rival-crew.ts`](../src/rival-crew.ts) says where her people belong. She decides every 2 seconds, from the battle alone. The camera, the facing of a ship and the size of the screen never reach her.
+[`src/rival.ts`](../src/rival.ts) is her captain ([#80](https://github.com/BAKERSLCB/skeleton-crew/issues/80)) and [`src/rival-crew.ts`](../src/rival-crew.ts) says where her people belong. She decides every 2 seconds, from the battle alone. The camera, the facing of a ship and the size of the screen never reach her.
 
 | Plan | Helm | People | Guns aim at |
 | --- | --- | --- | --- |
@@ -174,7 +174,7 @@ Three points in her guns were tried first. Then a Wayward lost to her Frigate wh
 
 ## Boarding
 
-Boarders walk to their own rail, cross, land on the other ship's rail and walk to their target. Recalled, they return the same way and go back to their post. [`src/parties.ts`](../src/parties.ts) holds the rules for a party ([#76](https://github.com/ch-leon/skeleton-crew/issues/76)); both ships follow them. A fitted harpoon is not needed.
+Boarders walk to their own rail, cross, land on the other ship's rail and walk to their target. Recalled, they return the same way and go back to their post. [`src/parties.ts`](../src/parties.ts) holds the rules for a party ([#76](https://github.com/BAKERSLCB/skeleton-crew/issues/76)); both ships follow them. A fitted harpoon is not needed.
 
 **One line each.** Everyone ordered to board leaves their post and musters at the rail at once, each with their own target. The first to get there throws the hook, which takes 2 seconds to catch. After that the line stays for everybody with orders, those still walking up included.
 
@@ -203,7 +203,7 @@ A cut costs the 12 seconds, and so does losing a line that had caught. A hook st
 
 ## Orders to one person or a group
 
-[`src/fleet/orders.ts`](../src/fleet/orders.ts) gives the orders and [`src/fleet/roster.ts`](../src/fleet/roster.ts) is the crew list to pick from ([#72](https://github.com/ch-leon/skeleton-crew/issues/72)).
+[`src/fleet/orders.ts`](../src/fleet/orders.ts) gives the orders and [`src/fleet/roster.ts`](../src/fleet/roster.ts) is the crew list to pick from ([#72](https://github.com/BAKERSLCB/skeleton-crew/issues/72)).
 
 - A group order is the same order given to each person in the order they were picked. It plays out exactly like giving them one by one.
 - The orders are: go somewhere, go there and keep it as a post, back to posts, board, and come home. Each person gets a line saying what they do, or why not and what they go on doing instead. Nobody is swapped in.
@@ -217,7 +217,7 @@ A cut costs the 12 seconds, and so does losing a line that had caught. A hook st
 
 ## People who stand up to the captain
 
-[`src/revolt.ts`](../src/revolt.ts) has the rules and [`src/fleet/demands.ts`](../src/fleet/demands.ts) the words and the answers ([#79](https://github.com/ch-leon/skeleton-crew/issues/79)). It happens only in a [fleet cruise](FLEET-CRUISE.md#when-people-stand-up-to-the-captain), at most once a battle. A ship that holds nobody and treats her crew well never sees it.
+[`src/revolt.ts`](../src/revolt.ts) has the rules and [`src/fleet/demands.ts`](../src/fleet/demands.ts) the words and the answers ([#79](https://github.com/BAKERSLCB/skeleton-crew/issues/79)). It happens only in a [fleet cruise](FLEET-CRUISE.md#when-people-stand-up-to-the-captain), at most once a battle. A ship that holds nobody and treats her crew well never sees it.
 
 **Who.** One person refuses alone first, 15 seconds after saying so. If unrest is 30 or more then, others held here with a grievance of 25 stand up with them, and so do crew who side with them. When unrest is 60 or more nobody has to refuse first. Crew who have had enough speak up by themselves after 25 to 55 seconds. Somebody held never stands up alone.
 
@@ -264,4 +264,4 @@ A ship without benches starts at the pumps, and one with neither at the hold. On
 
 ## Not decided here
 
-Both sides sail with 180 hull and the opening loadouts in [`src/fleet-battle.ts`](../src/fleet-battle.ts) so that the rules can be tested. Balance between hull sizes belongs to [#81](https://github.com/ch-leon/skeleton-crew/issues/81).
+Both sides sail with 180 hull and the opening loadouts in [`src/fleet-battle.ts`](../src/fleet-battle.ts) so that the rules can be tested. Balance between hull sizes belongs to [#81](https://github.com/BAKERSLCB/skeleton-crew/issues/81).

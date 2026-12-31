@@ -8,10 +8,13 @@ import { kindAt } from './plans';
 
 export const AMMO = ['round', 'chain'] as const;
 export type Ammo = typeof AMMO[number];
-/** What a clean hit does, as a share of the same gun's round shot. The one table for both. */
+/**
+ * What a clean hit does, as a share of the same gun's round shot. The one table for both. A ward takes the same number of
+ * points off either ball, so behind one chain does less than this says (#81: docs/FLEET-BALANCE.md).
+ */
 export const LOADS: Readonly<Record<Ammo, { name: string; hull: number; rigging: number; rooms: number }>> = {
   round: { name: 'Round shot', hull: 1, rigging: 1, rooms: 1 },
-  chain: { name: 'Chain shot', hull: .5, rigging: 2, rooms: .5 },
+  chain: { name: 'Chain shot', hull: .6, rigging: 3, rooms: .5 },
 };
 export const loaded = (ship: Pick<Ship, 'ammo'>): Ammo => ship.ammo ?? 'round';
 /** The same choice for the captain and the enemy. It counts from the next shot. */

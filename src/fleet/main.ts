@@ -632,7 +632,7 @@ document.addEventListener('click', e => {
       break;
     }
     case 'let-go': harpoon(harpoonLines(c, 'player')[0]?.space); break;
-    case 'load': { const next = c.player.ammo === 'round' ? 'chain' : 'round'; setAmmo(c, 'player', next); info(next === 'chain' ? 'Chain shot next · Tears sails, half as hard on the hull' : 'Round shot next · Breaks hull and rooms', 3600); break; }
+    case 'load': { const next = c.player.ammo === 'round' ? 'chain' : 'round'; setAmmo(c, 'player', next); info(next === 'chain' ? 'Chain shot next · Tears sails, does less to hull and rooms' : 'Round shot next · Breaks hull and rooms', 3600); break; }
     case 'pause': c.paused = !c.paused; last = 0; info(); if (c.paused) store.save(); break;
     case 'help': guide(); break;
     case 'locate': if (picked.length) { cancel(); follow(); } break;

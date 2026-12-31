@@ -15,4 +15,4 @@ Run in local Chromium with touch/mobile emulation; no production-only test hooks
 
 ## Manual acceptance still needed
 - Physical iPhone Safari: landscape with expanded/collapsed browser bars, notch/home indicator safe areas, touch accuracy, rotate back and forth, tab switch, and a full run. The layout includes a compact landscape variant for 320–374 px viewport heights.
-- After merge, enable repository Pages source **GitHub Actions** and confirm the main deployment publishes https://ch-leon.github.io/skeleton-crew/.
+- After merge, enable repository Pages source **GitHub Actions** and confirm the main deployment publishes https://bakerslcb.github.io/skeleton-crew/.

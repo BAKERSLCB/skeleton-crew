@@ -149,9 +149,9 @@ export interface Intent {
   empty: string[];
 }
 const COUNTER: Record<Tactic, string> = {
-  board: 'She wants to hook on and board. To stop her, shoot her sails, put power in yours and hold range, cut her lines from the helm, or meet her raiders at your rail.',
+  board: 'She wants to hook on and board. To stop her, put power in your sails and hold range, cut her lines from the helm, or meet her raiders at your rail. Shooting her sails slows her.',
   guns: 'She keeps out of reach and shoots. Evade or brace, shoot her guns or helm, or power your sails and close in. A harpoon holds her.',
-  run: 'She is trying to get away. Shoot her sails, close in, or harpoon her before she is out of reach.',
+  run: 'She is trying to get away. Shoot her sails, with chain if you have it, close in, or harpoon her before she is out of reach.',
 };
 const EXPEL = 'Her people are aboard your ship. Send two of yours against each of them until they are gone.', FINISH = 'Nobody aboard her can fight or steer. Sink her with your guns.';
 /** Someone working the player's rigging has the height to see her decks. Every warning works without one. */

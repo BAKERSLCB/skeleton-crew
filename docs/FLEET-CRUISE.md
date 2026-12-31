@@ -1,6 +1,6 @@
 # Fleet cruise
 
-Six linked battles on one of the four fleet hulls, with a harbour before each ([#71](https://github.com/ch-leon/skeleton-crew/issues/71)). It is separate from the public voyage: `src/run.ts`, its saves and its rules are unchanged. The rules live in `src/fleet/cruise*.ts`. The page is the harbour in [Fleet battle](FLEET.md), in `port.ts`, `port-markup.ts` and `mooring.ts`.
+Six linked battles on one of the four fleet hulls, with a harbour before each ([#71](https://github.com/BAKERSLCB/skeleton-crew/issues/71)). It is separate from the public voyage: `src/run.ts`, its saves and its rules are unchanged. The rules live in `src/fleet/cruise*.ts`. The page is the harbour in [Fleet battle](FLEET.md), in `port.ts`, `port-markup.ts` and `mooring.ts`.
 
 | Module | What it holds |
 | --- | --- |
@@ -20,7 +20,7 @@ Six linked battles on one of the four fleet hulls, with a harbour before each ([
 - A leg is a harbour, then a battle. The first harbour comes before the first battle.
 - The seed decides the waters, the harbours, who is there and the Black Fin's size. She starts with two or three hands and grows. The last leg is her flagship. On every hull but the Kestrel the flagship has her best gun crews, which load faster and hit harder.
 - The Kestrel has one gun and no ward, so she meets each size a leg later.
-- The Black Fin fights every leg to [a plan](FLEET-RULES.md#the-black-fins-plan) of her own choosing ([#80](https://github.com/ch-leon/skeleton-crew/issues/80)), from the usual opening distance. With two hands she cannot raid. The plan is part of the battle's checkpoint. One saved before she had a plan still loads, and she makes one then.
+- The Black Fin fights every leg to [a plan](FLEET-RULES.md#the-black-fins-plan) of her own choosing ([#80](https://github.com/BAKERSLCB/skeleton-crew/issues/80)). When she means to board she starts 900 off, half as far again as her hook reaches, so there is time to read her card and answer it before her first hook: at least 12 seconds with sound sails, about 10 with torn ones, and 8 with no canvas or no power in them. Sailing to meet her leaves about 6 ([measured](FLEET-BALANCE.md#where-a-voyage-battle-opens)). When she stands off the battle opens at 540. With two hands she cannot raid. The plan and the distance are part of the battle's checkpoint, so a fight saved before this goes on from where it was. One saved before she had a plan still loads, and she makes one then.
 - How a captain gets a larger hull is not decided, so there is no way to.
 
 ## Harbours
@@ -31,7 +31,7 @@ Each has two or three stops. There are always people, and always something for t
 | --- | --- |
 | Tavern | Two or three people. An untrained hand costs about 18 gold, a gunner, mender or ward hand about 30, less if hurt. At the first harbour somebody always costs less than the opening gold. |
 | Wreck | One survivor, free but hurt, or 15 to 30 gold of salvage. Not both. |
-| Yard | 30 hull for 15 gold, a room for 3 gold a quarter, deck gun 60, harpoon 45, rowing benches 40, chain shot 30 |
+| Yard | 30 hull for 15 gold, a room for 3 gold a quarter, deck gun 60, harpoon 45, rowing benches 40, chain shot 30, [for a ship that runs](FLEET-RULES.md#guns) |
 | Quiet cove | Once, for nothing: 20 hull, 25 condition in every room, 30 health and 10 morale for everyone |
 
 - Every offer has an id and is settled once, ever. A second tap, a reload or a later harbour cannot charge again or bring a second copy of anyone. Each lot of timber has its own id.
@@ -55,7 +55,7 @@ Each has two or three stops. There are always people, and always something for t
 
 ## People held aboard
 
-People can be held against their will ([#78](https://github.com/ch-leon/skeleton-crew/issues/78)). It is never needed, and nothing in the game rewards it. The page says plainly what is done to them. Letting somebody go is always possible, at once and for nothing.
+People can be held against their will ([#78](https://github.com/BAKERSLCB/skeleton-crew/issues/78)). It is never needed, and nothing in the game rewards it. The page says plainly what is done to them. Letting somebody go is always possible, at once and for nothing.
 
 **Where it can happen**
 
@@ -104,7 +104,7 @@ People can be held against their will ([#78](https://github.com/ch-leon/skeleton
 
 ## When people stand up to the captain
 
-People who are held and kept at work can stand up together in a battle, and so can crew who have been treated badly for a long time ([#79](https://github.com/ch-leon/skeleton-crew/issues/79)). [Fleet battle rules](FLEET-RULES.md#people-who-stand-up-to-the-captain) has the steps and the answers. This is what the cruise brings to it and keeps from it.
+People who are held and kept at work can stand up together in a battle, and so can crew who have been treated badly for a long time ([#79](https://github.com/BAKERSLCB/skeleton-crew/issues/79)). [Fleet battle rules](FLEET-RULES.md#people-who-stand-up-to-the-captain) has the steps and the answers. This is what the cruise brings to it and keeps from it.
 
 **What the crew bring.** `mindsOf` tells each battle who of the free crew minds people being held, who would stand with them, and who has had enough on their own account. The last needs a mutinous mood and a wrong that is newer than the last time they had it out with the captain. While nobody is held and nobody is that far gone the list is empty and nothing can start.
 
@@ -162,10 +162,10 @@ Cruises won out of 3, seeds 1 to 3, every battle fought on the real engine again
 
 ### Limits
 
-- Three seeds is a check that a cruise can be finished, not a win rate.
+- Three seeds is a check that a cruise can be finished, not a win rate. Seeds 1 to 9 also roll the same dice in battle. [Fleet voyage: what the numbers say](FLEET-BALANCE.md) has later runs over more seeds.
 - The simple captain never boards, never fires a harpoon and never leaves a fight. So the table says little about deaths, escapes or hiring to replace the lost. The tests cover those rules.
 - It matters that she is answered. Over seeds 1 to 6, a Wayward that hired but left her sails at one point and her helm on Hold range lost every cruise. She was outsailed on most legs, and an escape pays nothing. With one more point in the sails and the right helm order she won all six, as she had won four of six before there were plans. A Tempest or Crownfall that hired won all six either way.
 - Hiring first and repairing first came out almost the same, because money for both was usually there.
 - The Kestrel can still be won with four.
 - The money table was made before the plans. They do not touch it, because the stand-in fights those battles.
-- Prices, prizes and the Black Fin's growth are first guesses for [#81](https://github.com/ch-leon/skeleton-crew/issues/81).
+- Prices, prizes and the Black Fin's growth are first guesses for [#81](https://github.com/BAKERSLCB/skeleton-crew/issues/81).
