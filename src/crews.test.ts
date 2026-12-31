@@ -96,7 +96,9 @@ describe('the two starting crews (#34)', () => {
   });
   it('keeps the crews close when each gets its best orders, and the Old Watch the better one at home', () => {
     const rows = compareCrews([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], ['defend', 'defend-power', 'raid-two-power'], [false]), old = bestOrders(rows, 'old-watch'), red = bestOrders(rows, 'red-watch');
-    for (const best of [old, red]) { expect([best.policy, best.wins]).toEqual(['raid-two-power', 10]); expect(best.early + best.boss).toBeLessThan(6); expect(best.down).toBeGreaterThan(1); }
+    for (const best of [old, red]) { expect([best.policy, best.wins]).toEqual(['raid-two-power', 10]); expect(best.boss).toBeLessThan(6); expect(best.down).toBeGreaterThan(1); }
+    // With both raiders away nobody keeps the salvage rig out of Cargo hold (#27). It costs either crew alike.
+    for (const best of [old, red]) expect(best.early).toBeLessThan(16); expect(Math.abs(old.early + old.boss - red.early - red.boss)).toBeLessThan(6);
     const home = (crew: CrewId) => { const row = rows.find(r => r.crew === crew && r.policy === 'defend-power')!; expect(row.down).toBe(0); return row.early + row.boss; };
     expect(home('old-watch')).toBeLessThan(home('red-watch') - 10);
   }, 60_000);
