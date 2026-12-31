@@ -66,7 +66,7 @@
   dialog:has(#brief) #choices small { line-height:1.25 }
   #field.framed #order.prize .treasure { width:18px; height:15px }
 }
-@media (max-height:330px) {
+@media (max-height:330px), (max-width:515px) {
   dialog:has(#brief) { padding-bottom:8px }
   dialog:has(#brief) header { margin-bottom:4px }
   dialog:has(#brief) #tools { margin-bottom:6px }
@@ -74,6 +74,9 @@
   dialog:has(#brief) #choices svg { width:50px; height:26px }
   dialog:has(#brief) #choices strong { font-size:15px }
   dialog:has(#brief) #choices small { font-size:11px }
+  /* Let decks and crew each have a line when the system font is wide. */
+  #brief ~ #choices small span:first-child { display:block; height:0; overflow:hidden }
+  #brief ~ #choices small span:last-child { display:none }
   #muster { grid-template-columns:repeat(3,minmax(0,1fr)) }
   #muster button { padding-inline:2px 5px }
   #muster button::after { width:12px; height:12px; top:3px; right:3px; font-size:10px }
@@ -81,4 +84,9 @@
   #muster canvas { width:31px; height:31px }
   #muster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
   #send { padding-block:6px 3px }
+}
+@media (max-height:290px) {
+  dialog:has(#muster) header { margin-bottom:0 }
+  dialog:has(#muster) #brief { padding-block:3px; margin-bottom:4px }
+  #send { padding-block:4px 0 }
 }

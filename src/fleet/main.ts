@@ -463,10 +463,10 @@ function shipsMenu(keep = false) {
   const at = dialog.scrollTop;
   const now = going(offered)?.hull, ship = fleet.find(v => v.id === now);
   const tab = (id: Game, text: string) => `<button id="offer-${id}" aria-pressed="${offered === id}">${text}</button>`;
-  const brief = offered === 'raid' ? `<div id="brief">${chestIcon}<span><strong>The Heist</strong> Steal the Black Fin’s pay chest from Cargo. Bring it home before either ship sinks.</span></div>` : '';
+  const brief = offered === 'raid' ? `<div id="brief">${chestIcon}<span><strong>The Heist</strong> Steal the chest from Cargo. Bring it home before either ship sinks.</span></div>` : '';
   const description = offered === 'cruise' ? 'Start with four hands and hire more in each harbour. Damage, gold and crew carry on to the next fight.' : 'One fight with a full crew.';
   modal('Choose your ship', `<div id="tools" class="modes">${tab('cruise', 'Voyage · six fights')}${tab('fight', 'Single fight')}${tab('raid', chestIcon + 'Cargo raid')}${ship ? `<button id="resume" class="primary">Continue aboard ${ship.name}</button>` : ''}</div>` +
-    brief + '<div id="choices">' + fleet.map((v, i) => `<button data-ship="${v.id}" aria-pressed="${v.id === now}">${fleetIcon(i + 1)}<strong>${v.type}</strong>${v.name}<small>${v.decks + 1} decks · ${offered === 'cruise' ? `room for ${BERTHS[v.id as HullId]}` : `${v.crew} crew`}<br>${v.cols} across</small></button>`).join('') +
+    brief + '<div id="choices">' + fleet.map((v, i) => `<button data-ship="${v.id}" aria-pressed="${v.id === now}">${fleetIcon(i + 1)}<strong>${v.type}</strong>${v.name}<small>${v.decks + 1} decks<span> · </span>${offered === 'cruise' ? `room for ${BERTHS[v.id as HullId]}` : `${v.crew} crew`}<span><br>${v.cols} across</span></small></button>`).join('') +
     `</div>${brief ? '' : `<p>${description}</p>`}${offered === 'fight' ? rivalMenu() : ''}${ship ? `<button id="anew" data-hull="${ship.id}">New ${offered === 'cruise' ? 'voyage' : offered} aboard ${ship.name}</button>` : ''}`);
   if (keep) dialog.scrollTop = at;
 }

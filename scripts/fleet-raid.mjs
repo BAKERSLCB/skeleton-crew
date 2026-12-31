@@ -59,6 +59,14 @@ export async function playRaid(browser, engine, url, width, height, hull) {
     await tap('#party'); await visible('#raid-board');
     const selected = () => page.locator('[data-raider][aria-pressed=true]').evaluateAll(es => es.map(e => e.dataset.raider));
     assert.deepEqual(await selected(), ['nell', 'vesper']);
+    const cutOff = await page.locator('#muster').evaluate(list => {
+      const frame = list.getBoundingClientRect();
+      return [...list.querySelectorAll('[aria-pressed=true]')].some(b => {
+        const r = b.getBoundingClientRect();
+        return r.top < frame.top - 1 || r.bottom > frame.bottom + 1;
+      });
+    });
+    assert(!cutOff, 'A suggested pirate was hidden at ' + width);
     await snap('party');
     if (hull === 'galleon') {
       // All 14 hands must be within reach, with Board and Done out of the way.

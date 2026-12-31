@@ -39,9 +39,9 @@ export function suggestParty(c: Combat, ready: Pirate[], picked: string[]): stri
   return crew.slice(0, size).map(p => p.id);
 }
 export function musterMarkup(c: Combat, ready: Pirate[], chosen: string[]) {
-  const goal = heist(c) ? 'Get the chest home to win.' : `Get it home, then win for +${CARGO.gold} gold.`;
-  const tip = largePrize(c) ? 'Expect a fight at the galleon’s rail. Send enough to get past the guards.' :
-    `One pirate per guard, plus a free hand to grab the chest in ${CARGO.seconds}s.`;
+  const goal = heist(c) ? 'Bring it home to win.' : `Bring it home, then win for +${CARGO.gold} gold.`;
+  const tip = largePrize(c) ? 'Send extra hands to fight past the galleon’s guards.' :
+    `One per guard, plus one to take the chest in ${CARGO.seconds}s.`;
   const tiles = ready.map(p => {
     const task = duty(c, p.id).replace(' · standing by', ''), hp = Math.ceil(p.health);
     return `<button data-raider="${safe(p.id)}" aria-pressed="${chosen.includes(p.id)}"><canvas width="84" height="84"></canvas><span><strong>${safe(labelOf(c, p))}</strong><small>${safe(task)}</small><span class="meter" role="img" aria-label="${hp}% health"><i style="width:${hp}%"></i></span></span></button>`;
