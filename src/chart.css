@@ -48,3 +48,4 @@
 /* Between a mutiny warning and the home indicator, five lines only just fit. */
 @media(max-height:340px) and (orientation:landscape){.chart-r2 .chart-details{padding-top:0;line-height:1.18}.chart-r2 .chart-details>.pays{margin-top:0}.chart-r2 .mutiny-risk{margin-top:0}}
 @media(max-height:334px) and (orientation:landscape){.chart-r2 .chart-details{line-height:1.1}}
+.bell-symbol{vertical-align:-2px}

@@ -83,7 +83,8 @@ const keptDeals = (run: RunState) => run.tale.kept.flatMap(o => dealOf(run.chart
 
 /** One true thing worth remembering: a boarding first, then a close call, then a promise that came true. */
 function highlightOf(run: RunState, whole: boolean): string | null {
-  const battles = [...run.tale.battles].reverse(), enemy = (b: BattleFacts) => called(nodeAt(run.chart, b.nodeId)!);
+  const battles = [...run.tale.battles].reverse(), at = run.bell && nodeAt(run.chart, run.bell.from), enemy = (b: BattleFacts) => called(nodeAt(run.chart, b.nodeId)!);
+  if (at) return `${run.bell!.name} took the bell of ${called(at)} and brought it home.`;
   const tell: ((b: BattleFacts) => string | false | null | undefined)[] = [
     b => { const h = b.held[0]; return h && `${h.name} boarded ${enemy(b)} and captured her ${ROOM_NAMES[h.room]}.`; },
     b => { const name = b.boarded[0]; return name && `${name} boarded ${enemy(b)}${b.won && b.carried.includes(name) ? ' and had to be carried home' : ''}.`; },
@@ -126,7 +127,7 @@ export function recapOf(run: RunState): Recap | null {
     id: voyageId(run.seed, run.tale.begun), begun: run.tale.begun, ending, place: nodeName(here), depth: here.depth,
     reason: run.terminalReason, why: whyOf(run, ending, last, whole), highlight: highlightOf(run, whole),
     route: route.map(id => nodeName(nodeAt(run.chart, id)!, true)),
-    gains: [...(run.spoils?.taken ? [SPOILS[run.spoils.taken].name] : []), ...(ownsWeapon(run.equipment, 'chainshot') ? [WEAPONS.chainshot.name] : []),
+    gains: [...(run.spoils?.taken ? [SPOILS[run.spoils.taken].name] : []), ...(run.bell ? ['The salvage rig’s bell'] : []), ...(ownsWeapon(run.equipment, 'chainshot') ? [WEAPONS.chainshot.name] : []),
       ...run.equipment.charms.flatMap(id => CHARMS[id as CharmId]?.name ?? []), ...(recruits.length ? [`${list(recruits)} joined`] : []),
       ...(wrecks.length ? [`${wrecks.reduce((sum, e) => sum + e.salvage!, 0)} gold from ${wrecks.length > 1 ? `${wrecks.length} wrecks` : 'a wreck'}`] : []), ...keptDeals(run).flatMap(d => d.gain ?? []), ...(run.refit ? [REFITS[run.refit].gain] : [])].slice(0, RECAP.gains),
     gold: run.gold, hull: run.player.hull, maxHull: run.player.maxHull,

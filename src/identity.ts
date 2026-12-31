@@ -165,6 +165,10 @@ export function drawJobSymbol(ctx: CanvasRenderingContext2D, kind: JobKind, cx: 
 export const HEAL_SYMBOL = { name: 'cross', fill: 'M8.5 2 H15.5 V8.5 H22 V15.5 H15.5 V22 H8.5 V15.5 H2 V8.5 H8.5 Z' } as const;
 export const HEAL_INK = '#b6f7c4';
 export function drawHealSymbol(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number) { drawSymbol(ctx, HEAL_SYMBOL, cx, cy, size, HEAL_INK); }
+/** The salvage rig's bell (#28), in her hold, over whoever carries it and on the chart. */
+const BELL_SYMBOL = { fill: 'M10.5 1.5 H13.5 V4 C17.5 4.8 19 8 19 12 C19 15.5 20 17 22 19 H2 C4 17 5 15.5 5 12 C5 8 6.5 4.8 10.5 4 Z M9 20.5 H15 A3 2.8 0 0 1 9 20.5 Z' }, BELL_INK = '#f0c777';
+export const bellSvg = (size = 14) => `<svg class="bell-symbol" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${BELL_SYMBOL.fill}" fill="${BELL_INK}"/></svg>`;
+export function drawBellSymbol(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number) { drawSymbol(ctx, BELL_SYMBOL, cx, cy, size, BELL_INK); }
 function drawSymbol(ctx: CanvasRenderingContext2D, { fill, stroke }: { fill?: string; stroke?: string }, cx: number, cy: number, size: number, ink: string) {
   const inner = size - 3;
   ctx.save(); ctx.fillStyle = JOB_PLATE; ctx.fillRect(cx - size / 2, cy - size / 2, size, size);

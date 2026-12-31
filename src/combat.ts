@@ -21,6 +21,7 @@ import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLoca
 import { PROFILES, profileOf, type EnemyId } from './profiles';
 import { sailCondition, sailLosses } from './sails';
 import { stepStrip, type Strip } from './strip';
+import { createPrize, stepPrize, type Prize } from './bell';
 export { ROOM_NAMES } from './locations';
 export type System = 'cannons' | 'ward' | 'sails' | 'pumps';
 export type Trait = 'Gunner' | 'Mender' | 'Witch-touched' | 'Cutthroat' | 'None';
@@ -78,6 +79,8 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   broadsides?: number;
   /** The voyage's salvage rig only (#27): what her boarders are doing to our Cargo hold. */
   strip?: Strip;
+  /** The voyage's salvage rig only (#28): the bell in her Cargo hold, and who of ours has it. */
+  prize?: Prize;
   /** The enemy system the captain's chainshot has stopped (#25), and for how long. */
   jam?: Jam;
   /** Fleet battles only: cannonballs crossing the water. */
@@ -135,7 +138,7 @@ export function createCombat(player: Ship, against: EnemyId | boolean = false, r
   }
   enemy.power = { cannons: 2, ward: 1, sails: foe.sails, pumps: 1 };
   musterPlayer(player, modifiers);
-  const c: Combat = { boarding: createBoarding(player.rooms.length, enemy.rooms.length), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy, paused: true, elapsed: 0, target: 0, ghost, result: null, events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, ...(foe.fireShot ? { broadsides: 0 } : {}), ...(foe.strips ? { strip: { progress: 0, taken: 0 } } : {}) };
+  const c: Combat = { boarding: createBoarding(player.rooms.length, enemy.rooms.length), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy, paused: true, elapsed: 0, target: 0, ghost, result: null, events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, ...(foe.fireShot ? { broadsides: 0 } : {}), ...(foe.strips ? { strip: { progress: 0, taken: 0 } } : {}), ...(foe.bell ? { prize: createPrize() } : {}) };
   beginCues(c);
   return c;
 }
@@ -406,7 +409,7 @@ export function step(c: Combat, dt: number) {
   const fighting = new Set(allCrew(c).filter(p => p.health > 0 && p.transit?.phase !== 'crossing' && engaged(c, p)));
   melee(c, dt);
   const spent = crewWork(c, dt, fighting);
-  updateCapture(c, dt); stepStrip(c, dt);
+  updateCapture(c, dt); stepStrip(c, dt); stepPrize(c);
   // Whoever has just finished a repair steers or rows from the next step on: one pair of hands, one job (#77).
   if (c.helm) stepHelm(c, dt, new Set([...fighting, ...spent]));
   if (c.player.hullClass) { stepCaptives(c, dt, fighting); stepRevolt(c, dt); }
