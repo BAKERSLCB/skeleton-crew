@@ -20,6 +20,8 @@ const LIMIT = 300_000, SETTLE = 500;
 const LEFTOVER = 750;
 const COMPACT = phone(667, 320), SMALL = phone(667, 375), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
 /** With a notch at each side and a home indicator. Only Chromium can pretend to have them. */
+/** What the salvage rig's bell is good for (`BELL.use` in src/bell.ts), and her line on the chart, as patterns. */
+const BELL_USE = 'A trophy: it changes no fight\\.', HER_BELL = `Optional: her bell, if its carrier gets home alive before she sinks\\. ${BELL_USE}$`;
 const notched = (size, side = 47) => ({ ...size, insets: { left: side, right: side, top: 0, bottom: 21 } });
 
 // ---- static server: dist/ at the Pages path, nothing anywhere else -------------------
@@ -489,7 +491,7 @@ async function salvage(v, url) {
   await v.sail('sea-1-0'); await v.answer(0, 25);
   await v.sail('sea-2-0', /^The Black Fin · battle.*\+35 gold if you sink her$/); await v.opening(); await v.press('#coach-ok'); await v.says('#hint-primary', /^Sink the Black Fin: cannons/); await v.resume(); await v.keep('drowned-hands');
   await v.sail('sea-3-0'); await v.docked(); await v.leavePort();
-  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle.*Her boarders strip your Cargo hold · \+35 gold if you sink her Optional: her bell, if its carrier gets home alive before she sinks\. A trophy: it changes no fight\.$/);
+  await v.sail('sea-4-0', new RegExp(`^The Black Fin salvage rig · battle.*Her boarders strip your Cargo hold · \\+35 gold if you sink her ${HER_BELL}`));
   await v.opening(); await v.says('#hint-primary', habit); await v.allReachable(); await v.snap('rig-opening');
   await v.press('#help'); await v.says('.help-grid > div:nth-child(4)', /salvage rig’s boarders make for Cargo hold and strip it: 4 hull every 8s/, true); await v.press('#close', { scrolls: true });
   await after(3); await v.says('#hint-primary', /^⚠ Enemy hook on your Cargo hold · lands in \d\.\ds to strip it: −4 hull every 8s\. Send crew there\.$/); await v.allReachable(); await v.snap('rig-hook');
@@ -509,12 +511,12 @@ async function salvage(v, url) {
 }
 /** Seed 22: the prize in the salvage rig's hold (#28). Nell takes her bell, a reload hangs it back, and on the second try she brings it home. It is there once after the win and after every reload. */
 async function bell(v, url) {
-  const use = 'A trophy: it changes no fight\\.', card = text => v.says('[data-crew="nell"] .crew-location', text), hint = text => v.says('#hint-primary', text), hold = async text => assert.match(await v.$(v.room('enemy', 4)).getAttribute('aria-label'), text);
+  const use = BELL_USE, card = text => v.says('[data-crew="nell"] .crew-location', text), hint = text => v.says('#hint-primary', text), hold = async text => assert.match(await v.$(v.room('enemy', 4)).getAttribute('aria-label'), text);
   await v.open(url); await v.newVoyage(22);
   await v.sail('sea-1-0'); await v.answer(0, 25);
   await v.sail('sea-2-0', /^(?!.*bell).*\+35 gold if you sink her$/); await v.opening(); await v.resume(); await v.keep('drowned-hands');
   await v.sail('sea-3-0'); await v.docked(); await v.leavePort();
-  await v.sail('sea-4-0', new RegExp(`\\+35 gold if you sink her Optional: her bell, if its carrier gets home alive before she sinks\\. ${use}$`));
+  await v.sail('sea-4-0', new RegExp(`\\+35 gold if you sink her ${HER_BELL}`));
   await v.opening(); await hold(/her bell is here$/); await v.allReachable(); await v.snap('bell-opening');
   await v.press('#help'); await v.says('.help-grid > div:nth-child(4)', new RegExp(`In hers hangs a bell: hold it alone for 3s.*${use}`), true); await v.press('#close', { scrolls: true });
   await v.press(v.room('enemy', 4)); await hint(/Her bell hangs here: a pirate of yours alone here for 3s has it, and must then get home\./); await v.snap('bell-asked');
@@ -895,7 +897,7 @@ async function promised(v, url) {
   // The salvage rig says one line more (#28), and no promise can come true at her depth.
   await v.page.evaluate(() => localStorage.clear()); await v.page.reload();
   await cursed(4, ['sea-1-0', 'sea-2-0', 'sea-3-0'], 2); await v.press('[data-node="sea-4-1"]', { scrolls: true });
-  await v.says('[data-detail]', /^The Black Fin salvage rig.*Wreck in rough water: \+15 gold, −10 hull⚠ Treacherous.*−30 hull, then you slip clear → front 3, separation 1⚠ Her boarders strip your Cargo hold · \+35 gold if you sink her Optional: her bell, if its carrier gets home alive before she sinks\. A trophy: it changes no fight\.$/); await fits();
+  await v.says('[data-detail]', new RegExp(`^The Black Fin salvage rig.*Wreck in rough water: \\+15 gold, −10 hull⚠ Treacherous.*−30 hull, then you slip clear → front 3, separation 1⚠ Her boarders strip your Cargo hold · \\+35 gold if you sink her ${HER_BELL}`)); await fits();
 }
 /** Seed 22 with an uneasy crew: the mutiny warning sounds once for each arrival, however often the page is reloaded. */
 async function warnedOnce(v, url) {

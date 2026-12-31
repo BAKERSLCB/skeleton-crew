@@ -70,7 +70,7 @@ export function mountChart(root: HTMLElement, read: () => RunState, commands: { 
     selected = id; const n=nodeAt(read().chart,id)!, p=previewJump(read(),id);
     root.querySelectorAll<HTMLButtonElement>('[data-node]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.node === id)));
     const enemy = enemyAt(n), ship = enemy ? SHIPS[enemy] : null, paid = stopOffers(read(), id);
-    detail.classList.toggle('pays', !!paid.arrival.length);
+    detail.classList.toggle('pays', !!paid.arrival.length || !!paid.prize);
     detail.innerHTML = `<strong>${nodeName(n)}</strong> · ${n.kind}${ship ? ` <span class="enemy-preview">${emblemSvg(ship.emblem, 16)} <span class="enemy-looks">${ship.epithet}</span></span>` : ''}${paid.arrival.map(line => ` <b class="stop-pays">${esc(line)}</b>`).join('')}<br>${passageForecast(p)}${paid.offers ? `<br><span class="stop-offers">${paid.offers}</span>` : ''}${paid.prize ? `<br><span class="stop-offers">${bellSvg(11)} ${esc(paid.prize)}</span>` : ''}`;
     sail.disabled = !p.ok; sail.textContent = p.ok && p.damage ? `${p.fatal ? 'Fatal' : 'Dangerous'} Sail · confirm →` : 'Sail →';
   }
