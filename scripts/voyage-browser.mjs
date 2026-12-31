@@ -507,6 +507,48 @@ async function salvage(v, url) {
   const { journal } = await v.save(); assert.match(journal.at(-1), /^Sank The Black Fin salvage rig\. Plundered 35 gold\./);
   await v.press('[data-node="sea-4-0"]', { scrolls: true }); await v.says('[data-detail]', /^The Black Fin salvage rig · battle(?!.*(gold|strip))/); await v.snap('rig-sunk');
 }
+/** Seed 22: the prize in the salvage rig's hold (#28). Nell takes her bell, a reload hangs it back, and on the second try she brings it home. It is there once after the win and after every reload. */
+async function bell(v, url) {
+  const use = 'A trophy: it changes no fight\\.', card = text => v.says('[data-crew="nell"] .crew-location', text), hint = text => v.says('#hint-primary', text), hold = async text => assert.match(await v.$(v.room('enemy', 4)).getAttribute('aria-label'), text);
+  await v.open(url); await v.newVoyage(22);
+  await v.sail('sea-1-0'); await v.answer(0, 25);
+  await v.sail('sea-2-0', /^(?!.*bell).*\+35 gold if you sink her$/); await v.opening(); await v.resume(); await v.keep('drowned-hands');
+  await v.sail('sea-3-0'); await v.docked(); await v.leavePort();
+  await v.sail('sea-4-0', new RegExp(`\\+35 gold if you sink her Optional: her bell, if its carrier gets home alive before she sinks\\. ${use}$`));
+  await v.opening(); await hold(/her bell is here$/); await v.allReachable(); await v.snap('bell-opening');
+  await v.press('#help'); await v.says('.help-grid > div:nth-child(4)', new RegExp(`In hers hangs a bell: hold it alone for 3s.*${use}`), true); await v.press('#close', { scrolls: true });
+  await v.press(v.room('enemy', 4)); await hint(/Her bell hangs here: a pirate of yours alone here for 3s has it, and must then get home\./); await v.snap('bell-asked');
+  const before = await v.save(); assert.equal(before.bell, undefined);
+  const take = async () => {
+    await v.raid('nell', 4); await v.resume(); await v.page.evaluate(() => window.voyageAdvance(1.4)); await v.pause(); await card('Enemy Cargo hold'); await v.snap('bell-taking');
+    await v.resume(); assert.equal(await v.play('nell', 'Has the bell'), 'there'); await v.pause();
+    await hint('Nell has her bell. Crew orders → Retreat: it is yours only if Nell gets home before she sinks.'); await hold(/Nell has her bell$/); await v.allReachable(); await v.snap('bell-taken');
+  };
+  await take();
+  // Not home yet, so a reload hangs it back in her hold.
+  await v.reload(); await v.opening(); assert.deepEqual(await v.save(), before); await hold(/her bell is here$/); await take();
+  await v.press('#boarding-orders'); await v.press('#boarding-root [data-crew="nell"]', { scrolls: true }); await v.says('[data-action="retreat"]', 'Retreat to home Cargo with the bell', true); await v.snap('bell-orders');
+  await v.press('[data-action="retreat"]', { scrolls: true }); await card('Bell → home'); await hint(/^Nell is on the way home with her bell/); await v.snap('bell-ordered');
+  await v.resume(); await v.page.evaluate(() => window.voyageAdvance(1.6)); await v.pause(); await v.snap('bell-crossing');
+  await v.resume(); assert.equal(await v.play('nell', 'Cargo hold'), 'there'); await v.pause(); await v.allReachable(); await v.snap('bell-home');
+  await v.press(v.room('enemy', 4)); await v.press('[data-crew="nell"]'); await v.press('[data-crew="nell"]'); assert.doesNotMatch(await v.$(v.room('enemy', 4)).getAttribute('aria-label'), /bell/);
+  assert.equal((await v.save()).bell, undefined, 'the bell was settled before she sank');
+  await v.resume(); await v.win(35);
+  const won = { by: 'nell', name: 'Nell', from: 'sea-4-0' };
+  for (let i = 0; i < 3; i++) {
+    const save = await v.save(); assert.deepEqual(save.bell, won); assert.equal(save.gold, v.gold);
+    assert.equal(save.journal.filter(line => line.includes('Nell had brought her bell home.')).length, 1);
+    assert.equal(save.memory.crew.flatMap(r => r.memories).filter(m => m.kind === 'bell').length, 1);
+    if (!i) await v.snap('bell-won');
+    await v.says('[data-node="sea-4-0"] small', '● YOU · BELL', true); await v.press('[data-node="sea-4-0"]', { scrolls: true }); await v.says('[data-detail]', new RegExp(`Nell brought her bell home\\. ${use}$`)); if (!i) await v.snap('bell-chart');
+    await v.press('[data-crew-roster]'); await v.says('.crew-spoils >> nth=1', new RegExp(`The salvage rig’s bell\\. Nell brought it home\\. ${use}$`), true); if (!i) await v.snap('bell-crew');
+    await v.says('.crew-entry:nth-child(2) .memories', /carried the salvage rig’s bell home/, true); await v.press('#close', { scrolls: true });
+    if (i < 2) await v.reload();
+  }
+  await v.sail('sea-5-0', /Widow’s Passage/); await v.answer(1, 20); await v.reload(); assert.deepEqual((await v.save()).bell, won);
+  await v.sail('pale-sovereign'); await v.opening(); assert.deepEqual((await v.save()).bell, won); await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume(); assert.equal(await v.play(), 'over');
+  await v.$('.end-screen').waitFor(); await v.says('.end-highlight', 'Nell took the bell of the Black Fin salvage rig and brought it home.', true); await v.says('.end-gains', /The salvage rig’s bell/, true); await v.snap('bell-ending');
+}
 /** Seed 22 with the Red Watch, for a captain who won before there was a logbook: the boarding tip, a raid, a recruit, reloads and a second victory. */
 async function secondCrew(v, url) {
   const names = async () => (await v.save()).ship.crew.map(p => p.name), stranger = /Rook|Nell|Vesper/;
@@ -910,6 +952,8 @@ const scenarios = [
   { name: 'second-crew', size: COMPACT, seeds: [22, 9], run: secondCrew },
   { name: 'salvage', size: COMPACT, seeds: [22], run: salvage },
   { name: 'salvage', size: REGULAR, seeds: [22], run: salvage },
+  { name: 'bell', size: COMPACT, seeds: [22], run: bell },
+  { name: 'bell', size: REGULAR, seeds: [22], run: bell },
   { name: 'chainshot', size: COMPACT, seeds: [22], run: chainshot },
   { name: 'chainshot', size: REGULAR, seeds: [22], run: chainshot },
   { name: 'fog-defeat', size: COMPACT, seeds: [2, 8], run: fogDefeat },

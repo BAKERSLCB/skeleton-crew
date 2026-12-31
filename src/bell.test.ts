@@ -163,7 +163,7 @@ describe('saves', () => {
 describe('what the captain is told', () => {
   it('names the prize, what it asks and what it is good for before Sail', () => {
     const run = atRig(), id = run.currentNode, port = createRun(22), rigs = port.chart.nodes.filter(n => stopOffers(port, n.id).prize).map(n => n.depth);
-    expect(stopOffers(port, id).prize).toBe(`Optional: her bell. Whoever takes it from her Cargo hold must get home alive before she sinks. ${BELL.use}`); expect(new Set(rigs)).toEqual(new Set([4]));
+    expect(stopOffers(port, id).prize).toBe(`Optional: her bell, if its carrier gets home alive before she sinks. ${BELL.use}`); expect(new Set(rigs)).toEqual(new Set([4]));
     expect(passages(run.chart, id).every(e => !stopOffers(run, e.to).prize)).toBe(true);
   });
   it('says who has it, how to bring it home and that it is home', () => {

@@ -12,7 +12,7 @@ import { emitCue } from './cues';
 
 export const BELL = { room: 4, /** Seconds the news of a bell brought home, or dropped, holds the command line. */ news: 8,
   /** What it is good for: the chart, the crew list and the field guide all say this one sentence. */
-  use: 'It is a trophy: it changes no fight.' } as const;
+  use: 'A trophy: it changes no fight.' } as const;
 /** `carrier` has it, or brought it home. `fell` is whoever dropped it last, and `at` when that or the return happened. */
 export interface Prize { carrier: string | null; home: boolean; fell: string | null; at: number }
 /** The bell a voyage has won: whoever carried it home, and the stop where she sank. */

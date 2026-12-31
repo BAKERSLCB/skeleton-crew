@@ -43,7 +43,7 @@ export function stopOffers(run: RunState, id: string): { arrival: string[]; offe
   if (n.kind === 'battle') {
     if (run.bell?.from === id) return { arrival, offers: '', prize: `${run.bell.name} brought her bell home. ${BELL.use}` };
     if (p.ok ? p.fatal : id === run.currentNode || !reachableFrom(run.chart, run.currentNode).has(id)) return { arrival, offers: '' };
-    return { arrival, offers: `${habit ? `⚠ ${upper(habit)} · ` : ''}+${REWARDS.battle} gold if you sink her`, ...(PROFILES[enemy!].bell ? { prize: `Optional: her bell. Whoever takes it from her Cargo hold must get home alive before she sinks. ${BELL.use}` } : {}) };
+    return { arrival, offers: `${habit ? `⚠ ${upper(habit)} · ` : ''}+${REWARDS.battle} gold if you sink her`, ...(PROFILES[enemy!].bell ? { prize: `Optional: her bell, if its carrier gets home alive before she sinks. ${BELL.use}` } : {}) };
   }
   if (n.kind !== 'boss' || !atApproach(run)) return { arrival, offers: '' };
   return { arrival, offers: run.refit ? `✓ The last shipwright ${REFITS[run.refit].done}.` : '' };
@@ -71,7 +71,7 @@ export function mountChart(root: HTMLElement, read: () => RunState, commands: { 
     root.querySelectorAll<HTMLButtonElement>('[data-node]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.node === id)));
     const enemy = enemyAt(n), ship = enemy ? SHIPS[enemy] : null, paid = stopOffers(read(), id);
     detail.classList.toggle('pays', !!paid.arrival.length);
-    detail.innerHTML = `<strong>${nodeName(n)}</strong> · ${n.kind}${ship ? ` <span class="enemy-preview">${emblemSvg(ship.emblem, 16)} <span class="enemy-looks">${ship.epithet}</span></span>` : ''}${paid.arrival.map(line => ` <b class="stop-pays">${esc(line)}</b>`).join('')}<br>${passageForecast(p)}${paid.offers ? `<br><span class="stop-offers">${paid.offers}</span>` : ''}${paid.prize ? `<br><span class="stop-offers">${bellSvg()} ${esc(paid.prize)}</span>` : ''}`;
+    detail.innerHTML = `<strong>${nodeName(n)}</strong> · ${n.kind}${ship ? ` <span class="enemy-preview">${emblemSvg(ship.emblem, 16)} <span class="enemy-looks">${ship.epithet}</span></span>` : ''}${paid.arrival.map(line => ` <b class="stop-pays">${esc(line)}</b>`).join('')}<br>${passageForecast(p)}${paid.offers ? `<br><span class="stop-offers">${paid.offers}</span>` : ''}${paid.prize ? `<br><span class="stop-offers">${bellSvg(11)} ${esc(paid.prize)}</span>` : ''}`;
     sail.disabled = !p.ok; sail.textContent = p.ok && p.damage ? `${p.fatal ? 'Fatal' : 'Dangerous'} Sail · confirm →` : 'Sail →';
   }
   const listen = (element: Element, callback: () => void) => element.addEventListener('click',callback,{signal:controller.signal});
