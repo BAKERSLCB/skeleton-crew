@@ -272,6 +272,6 @@ describe('one warning line for the Pale Sovereign’s curse as well (#29)', () =
   it('one tap rings the bell, running or not; without one, or a second time, it only says why', () => {
     const c = cursed(), ui = createCommandUI(); expect(soundBell(c, ui)).toMatchObject({ ok: false, message: 'There is no curse for a bell to break.' }); expect(c.curse!.end).toBeUndefined();
     c.bell = { by: 'nell', name: 'Nell' }; c.paused = false; expect(soundBell(c, ui)).toMatchObject({ ok: true, message: 'The bell Nell recovered breaks the curse on your Bilge pumps. It is spent.' }); expect(c.paused).toBe(false);
-    expect(soundBell(c, ui)).toMatchObject({ ok: false, message: 'The bell is spent.' }); c.result = 'win'; expect(soundBell(c, ui).message).toBe('The battle is over.');
+    expect(soundBell(c, ui)).toMatchObject({ ok: false, message: 'The bell is spent.' }); expect(ui.feedback!.text).toMatch(/^The bell Nell recovered breaks the curse/); c.result = 'win'; expect(soundBell(c, ui).message).toBe('The battle is over.');
   });
 });

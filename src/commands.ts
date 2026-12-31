@@ -237,7 +237,9 @@ export function allHands(c: Combat, ui: CommandUI, features: FeatureAdapters): O
 /** The recovered bell (#29): one tap spends it on the curse, at once, whether or not the battle is paused. */
 export function soundBell(c: Combat, ui: CommandUI): Outcome {
   if (c.result) return outcome(c, ui, false, 'rejected', 'The battle is over.', 'error');
-  if (!ringBell(c)) return outcome(c, ui, false, 'rejected', c.curse?.end === 'bell' ? 'The bell is spent.' : 'There is no curse for a bell to break.', 'error');
+  // The second tap of a double tap leaves the answer to the first in view.
+  if (c.curse?.end === 'bell') return { ok: false, kind: 'rejected', message: 'The bell is spent.' };
+  if (!ringBell(c)) return outcome(c, ui, false, 'rejected', 'There is no curse for a bell to break.', 'error');
   const result = outcome(c, ui, true, 'info', `The bell ${c.bell!.name} recovered breaks the curse on your ${room(c.curse!.room)}. It is spent.`, 'ok');
   ui.feedback!.leads = true;
   return result;
