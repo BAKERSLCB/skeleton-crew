@@ -8,6 +8,7 @@ import { arrivalSeconds, walking } from './movement';
 import { isDeck, LOCATION_NAMES } from './locations';
 import { roomIndex, crewColor, drawCrew, type CrewArt } from './render-crew';
 import { CURSE, curseBadge, curseBreaker, curseMet, liveCurse, sourceBadge, type Curse } from './curse';
+import { GREAT_WARD, liveWard, wardBadge, wardMet, type GreatWard } from './great-ward';
 import { isJammed, jamText } from './chainshot';
 import { loadsFire } from './fire-shot';
 import { enemyOf } from './profiles';
@@ -116,6 +117,10 @@ function hull(ctx: CanvasRenderingContext2D, id: ShipIdentity, sx: number, shipW
     case 'boxy':
       ctx.moveTo(stern - dir * 5, deck - 3); ctx.lineTo(bow + dir * 9, deck - 3); ctx.lineTo(bow + dir * 9, keel - 4);
       ctx.lineTo(bow - dir * 6, keel + 12); ctx.lineTo(stern + dir * 6, keel + 12); ctx.lineTo(stern - dir * 5, keel - 2); break;
+    case 'crescent':
+      ctx.moveTo(stern - dir * 12, deck - Math.min(26, Math.max(7, top - 12))); ctx.quadraticCurveTo(stern + dir * 6, deck - 2, stern + dir * 22, deck);
+      ctx.lineTo(bow - dir * 16, deck); ctx.quadraticCurveTo(bow + dir * 6, deck - 2, bow + dir * 24, deck - Math.min(22, Math.max(7, top - 14)));
+      ctx.quadraticCurveTo(bow + dir * 14, keel - 4, mid, keel + 24); ctx.quadraticCurveTo(stern - dir * 10, keel - 2, stern - dir * 12, deck - Math.min(26, Math.max(7, top - 12))); break;
     case 'spire':
       ctx.moveTo(stern - dir * 6, deck - Math.min(30, Math.max(8, top - 10))); ctx.quadraticCurveTo(stern + dir * 4, deck - 4, stern + dir * 14, deck);
       ctx.lineTo(bow, deck); ctx.quadraticCurveTo(bow + dir * 24, top + roomH * .2, bow + dir * 6, top + roomH * 1.2);
@@ -139,10 +144,11 @@ function hull(ctx: CanvasRenderingContext2D, id: ShipIdentity, sx: number, shipW
 /** Gunwale trim along the deck line; small enough to sit under the ship's name. */
 function trim(ctx: CanvasRenderingContext2D, id: ShipIdentity, sx: number, shipW: number, top: number) {
   const y = top - 4; ctx.save(); ctx.strokeStyle = id.palette.edge; ctx.fillStyle = id.palette.edge; ctx.lineWidth = 1.5;
-  for (let x = sx + 6; x < sx + shipW - 6; x += id.trim === 'teeth' ? 9 : id.trim === 'bone' ? 11 : 7) {
+  for (let x = sx + 6; x < sx + shipW - 6; x += id.trim === 'teeth' ? 9 : id.trim === 'charms' ? 13 : id.trim === 'bone' ? 11 : 7) {
     ctx.beginPath();
     if (id.trim === 'rope') { ctx.moveTo(x, y + 2); ctx.lineTo(x + 4, y - 2); ctx.stroke(); }
     else if (id.trim === 'teeth') { ctx.moveTo(x, y); ctx.lineTo(x + 3, y - 5); ctx.lineTo(x + 6, y); ctx.fill(); }
+    else if (id.trim === 'charms') { ctx.moveTo(x, y - 1); ctx.lineTo(x, y + 3); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x, y + 3); ctx.lineTo(x + 2, y + 5.5); ctx.lineTo(x, y + 8); ctx.lineTo(x - 2, y + 5.5); ctx.fill(); }
     else if (id.trim === 'rivets') { ctx.arc(x + 2, y, 1.4, 0, 7); ctx.fill(); }
     else { ctx.strokeStyle = '#d9e5e6'; ctx.moveTo(x, y); ctx.lineTo(x, y - 4); ctx.stroke(); ctx.beginPath(); ctx.fillStyle = '#d9e5e6'; ctx.arc(x, y - 4.5, 1.6, 0, 7); ctx.fill(); }
   }
@@ -163,6 +169,8 @@ function rigging(ctx: CanvasRenderingContext2D, id: ShipIdentity, sx: number, sh
       ctx.moveTo(mx - span, mt + 18); ctx.quadraticCurveTo(mx, mt + 29, mx + span, mt + 18); ctx.lineTo(mx + span * .85, top - 28); ctx.quadraticCurveTo(mx, top - 15, mx - span * .95, top - 28); ctx.closePath();
     } else if (id.sail === 'fin') {
       ctx.moveTo(mx, mt + 6); ctx.quadraticCurveTo(mx + dir * span * 1.4, mt + (top - mt) * .45, mx + dir * span * 1.1, top - 18); ctx.lineTo(mx, top - 18); ctx.closePath();
+    } else if (id.sail === 'slant') {
+      ctx.moveTo(mx - dir * span * 1.1, mt + 2); ctx.lineTo(mx + dir * span * 1.2, mt + (top - mt) * .55); ctx.quadraticCurveTo(mx, top - 26, mx - dir * span * .8, top - 20); ctx.closePath();
     } else if (id.sail === 'patched') {
       ctx.rect(mx - span, mt + 14, span * 2, top - mt - 38);
     } else {
@@ -267,6 +275,18 @@ function lettering(ctx: Context, value: string, x: number, y: number, color: str
   ctx.strokeText(value, x, y, maxWidth); ctx.fillText(value, x, y, maxWidth);
 }
 
+/** The Salt Witch's great ward (#30): a double dome over her, drawn from both ends to the top while it rises. */
+const GREAT_INK = '#a9e4ff';
+function greatDome(ctx: Context, w: GreatWard, x: number, y: number, rx: number, ry: number) {
+  const up = w.phase === 'up', grown = up ? 1 : 1 - w.seconds / GREAT_WARD.warning, sweep = Math.PI / 2 * clamp(grown, .04);
+  ctx.save(); ctx.strokeStyle = GREAT_INK; ctx.globalAlpha = up ? .95 : .7;
+  for (const [wide, line] of up ? [[1, 3], [.94, 1.2]] : [[1, 2]]) {
+    ctx.lineWidth = line; if (!up) ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.ellipse(x, y, rx * wide, ry * wide, 0, Math.PI, Math.PI + sweep); ctx.stroke();
+    ctx.beginPath(); ctx.ellipse(x, y, rx * wide, ry * wide, 0, fullCircle - sweep, fullCircle); ctx.stroke();
+  }
+  ctx.restore();
+}
 function shipStatus(ctx: Context, c: Combat, boxes: Box[], compact: boolean, id: ShipIdentity, tabs: ThreatTab[]) {
   const b = boxes[0], last = boxes[2], right = last.x + last.w;
   const ship = b.enemy ? c.enemy : c.player;
@@ -281,11 +301,12 @@ function shipStatus(ctx: Context, c: Combat, boxes: Box[], compact: boolean, id:
     ctx.beginPath(); ctx.ellipse((b.x + right) / 2, b.y + b.h, (right - b.x) * .54, b.h * 1.22, 0, Math.PI, fullCircle);
     ctx.stroke(); ctx.restore();
   }
+  const great = b.enemy ? liveWard(c) : null; if (great) greatDome(ctx, great, (b.x + right) / 2, b.y + b.h * .84, (right - b.x) * .56, b.h * 1.2);
   const y = Math.max(10, b.y - Math.min(30, b.h * .63));
   // The shortest screens have one strip above the deck. There the enemy's name moves right of its
   // charge gauge, and ours gives way while a warning tab needs the space (the status bar names both).
   const shared = y + 2 > roomTab(b, 0).y;
-  if (shared && (b.enemy ? liveCurse(c) : tabs.some(t => t.room < 3 && t.x < boxes[1].x + b.w))) return;
+  if (shared && (b.enemy ? liveCurse(c) || great : tabs.some(t => t.room < 3 && t.x < boxes[1].x + b.w))) return;
   const x = b.x + (shared && b.enemy ? chargeTabWidth(b) + 4 : 0);
   drawEmblem(ctx, id.emblem, x + 6, y - 3, compact ? 11 : 14, id.palette.label);
   ctx.textAlign = 'left'; ctx.font = compact ? 'bold 9px ui-monospace, monospace' : 'bold 11px ui-monospace, monospace';
@@ -433,7 +454,7 @@ function drawThreats(ctx: Context, rooms: Map<number, Threat>, boxes: Box[]) {
     ctx.restore();
   }
 }
-interface ThreatTab { room: number; label: string; boarding: Threat | undefined; aimed: Threat | undefined; curse?: Curse; x: number; y: number; w: number; h: number }
+interface ThreatTab { room: number; label: string; boarding: Threat | undefined; aimed: Threat | undefined; curse?: Curse; ward?: true; x: number; y: number; w: number; h: number }
 /** The Pale Sovereign's curse (#29): a dotted line round the room it falls on, and round the room of hers it is spoken in. */
 const CURSED = '#d9b8ff';
 function drawCurse(ctx: Context, b: Box, color: string) {
@@ -451,6 +472,13 @@ const curseColor = (met: boolean) => met ? '#c9ffe6' : CURSED;
 function drawSource(ctx: Context, c: Combat, k: Curse, b: Box) {
   ctx.save(); ctx.font = TAB_FONT; const label = sourceBadge(k), tab = roomTab(b, Math.min(b.w, ctx.measureText(label).width + 24)); ctx.restore();
   drawThreatTab(ctx, { ...tab, room: b.index, label, boarding: undefined, aimed: undefined, curse: k }, !!curseBreaker(c));
+}
+const wardColor = (met: boolean) => met ? '#c9ffe6' : GREAT_INK;
+/** The same for the Salt Witch's great ward, whose room is hit or held to stop it. */
+function drawGreatWard(ctx: Context, c: Combat, w: GreatWard, b: Box) {
+  const met = wardMet(c); drawCurse(ctx, b, wardColor(met));
+  ctx.save(); ctx.font = TAB_FONT; const label = wardBadge(w), tab = roomTab(b, Math.min(b.w, ctx.measureText(label).width + 24)); ctx.restore();
+  drawThreatTab(ctx, { ...tab, room: b.index, label, boarding: undefined, aimed: undefined, ward: true }, met);
 }
 /**
  * One labelled tab per threatened room of ours. Boarders, a broadside and a curse in the same room share it. A tab may
@@ -519,12 +547,12 @@ function drawIncoming(ctx: Context, threat: Threat, b: Box, clock: number) {
 }
 /** Boarders make a tab red; an aimed broadside adds its reticle, or a shield once someone braces. */
 function drawThreatTab(ctx: Context, tab: ThreatTab, met: boolean) {
-  const { aimed, curse } = tab, middle = tab.y + tab.h / 2, color = tab.boarding ? '#ffd2c4' : aimed ? incomingColor(aimed) : curseColor(met);
+  const { aimed, curse, ward } = tab, middle = tab.y + tab.h / 2, color = tab.boarding ? '#ffd2c4' : aimed ? incomingColor(aimed) : ward ? wardColor(met) : curseColor(met);
   ctx.save();
-  ctx.fillStyle = tab.boarding ? '#3a1414' : aimed ? '#091b20' : '#1d1030'; ctx.fillRect(tab.x, tab.y, tab.w, tab.h);
+  ctx.fillStyle = tab.boarding ? '#3a1414' : aimed || ward ? '#091b20' : '#1d1030'; ctx.fillRect(tab.x, tab.y, tab.w, tab.h);
   ctx.strokeStyle = tab.boarding ? '#ff8a73' : color; ctx.lineWidth = 1; ctx.strokeRect(tab.x + .5, tab.y + .5, tab.w - 1, tab.h - 1);
-  if (aimed?.bracer && !aimed.held) shield(ctx, tab.x + 10, middle, 4, incomingColor(aimed)); else if (aimed?.fire) flame(ctx, tab.x + 10, middle, 13, incomingColor(aimed)); else if (aimed) reticle(ctx, tab.x + 10, middle, 4.5, incomingColor(aimed)); else if (curse) crown(ctx, tab.x + 10, middle, 4.5, curseColor(met));
-  const inset = aimed || curse ? 19 : 5;
+  if (aimed?.bracer && !aimed.held) shield(ctx, tab.x + 10, middle, 4, incomingColor(aimed)); else if (aimed?.fire) flame(ctx, tab.x + 10, middle, 13, incomingColor(aimed)); else if (aimed) reticle(ctx, tab.x + 10, middle, 4.5, incomingColor(aimed)); else if (curse) crown(ctx, tab.x + 10, middle, 4.5, curseColor(met)); else if (ward) { ctx.strokeStyle = color; ctx.lineWidth = 1.5; hexagon(ctx, tab.x + 10, middle, 4.5); }
+  const inset = aimed || curse || ward ? 19 : 5;
   ctx.font = TAB_FONT; ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText(tab.label, tab.x + inset, middle + .5, tab.w - inset - 3);
   ctx.restore();
@@ -645,6 +673,7 @@ export function drawBattle(canvas: HTMLCanvasElement, c: Combat, selected: numbe
   drawThreats(ctx, boarding, boxes);
   drawHealing(ctx, c, boxes[SICK_BAY.room], tabs.some(t => t.room === SICK_BAY.room), selectedPirate, w < 750);
   if (curse) { drawCurse(ctx, boxes[curse.room], curseColor(met)); drawCurse(ctx, boxes[roomIndex('enemy', CURSE.source)], curseColor(!!curseBreaker(c))); drawSource(ctx, c, curse, boxes[roomIndex('enemy', CURSE.source)]); }
+  const great = liveWard(c); if (great) drawGreatWard(ctx, c, great, boxes[roomIndex('enemy', GREAT_WARD.room)]);
   if (aimed) drawIncoming(ctx, aimed, boxes[aimed.room], clock);
   for (const tab of tabs) drawThreatTab(ctx, tab, met);
   return boxes;

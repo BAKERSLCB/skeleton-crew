@@ -93,15 +93,17 @@ export function createCruise(seed: number, hull: HullId, start = 0): Cruise {
 // ---- people ------------------------------------------------------------------------
 export const berths = (cruise: Pick<Cruise, 'hull'>) => BERTHS[cruise.hull];
 export const spaceLeft = (cruise: Cruise) => berths(cruise) - cruise.player.crew.length;
-/** The stations of a hull that suit a trait, the best first. */
-const CALLING: Partial<Record<Pirate['trait'], 'cannons' | 'ward' | 'pumps'>> = { Gunner: 'cannons', 'Witch-touched': 'ward', Mender: 'pumps' };
-/** A post for somebody new: the wheel and the main battery first, then a free station that suits them, a gun nobody works, or the next watch. */
+/**
+ * A post for somebody new: the wheel and the main battery first, then the ward for somebody with the craft if nobody has
+ * it, a gun nobody works, the pumps for a mender, or the next watch. A gun does nothing without somebody at it. The pumps
+ * work alone, and a second hand with the craft adds nothing to the ward (#81).
+ */
 export function openPost(cruise: Cruise, trait: Pirate['trait']): number {
-  const { hull, player } = cruise, kept = new Set(player.crew.map(p => p.post)), { stations, rail } = HULL_PLANS[hull], calling = CALLING[trait];
+  const { hull, player } = cruise, kept = new Set(player.crew.map(p => p.post)), { stations, rail } = HULL_PLANS[hull];
   // A mount with nothing on it is only deck. The rail is worth a pair of eyes either way: boarders land there.
   const free = (id: number) => !kept.has(id) && (id === rail || cruise.loadout.mounts[id] !== 'empty');
-  const list = watchPosts(hull, PLAYTEST_CAPACITY), guns = stations.cannons.filter(free);
-  return list.slice(0, 2).find(free) ?? (calling && stations[calling].find(free)) ?? guns[0] ?? list.find(free) ?? list[player.crew.length % list.length];
+  const list = watchPosts(hull, PLAYTEST_CAPACITY), ward = trait === 'Witch-touched' && stations.ward.every(free) ? stations.ward[0] : undefined;
+  return list.slice(0, 2).find(free) ?? ward ?? stations.cannons.find(free) ?? (trait === 'Mender' ? stations.pumps.find(free) : undefined) ?? list.find(free) ?? list[player.crew.length % list.length];
 }
 export const sailor = (p: Pick<Pirate, 'id' | 'name' | 'trait' | 'health' | 'morale' | 'captivity'>, post: number): Pirate =>
   ({ ...(p.captivity ? { captivity: { state: p.captivity.state, story: p.captivity.story, strain: 0 } } : {}), id: p.id, faction: 'player', shipId: 'player', transit: null, name: p.name, trait: p.trait, post, room: post, destination: post, travel: 0, morale: p.morale, health: p.health });

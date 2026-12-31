@@ -39,7 +39,7 @@ Each has two or three stops. There are always people, and always something for t
 - Mounts and benches are called by what is really on them, as in the battle.
 - A wreck's cargo needs no berth. The view says separately whether the survivor and the salvage can be had.
 - Somebody turned down is gone. Nobody met on a cruise shares a name with anyone else on it.
-- A newcomer gets a post: the wheel or main battery if nobody has it, then a free station that suits them, a gun nobody works, or the next watch. They take single and group orders like anyone else.
+- A newcomer gets a post: the wheel or main battery if nobody has it, then a ward nobody keeps for somebody witch-touched, a gun nobody works, the pumps for a mender, or the next watch. A gun does nothing without somebody at it and the pumps work alone, so guns come before pumps ([measured](FLEET-BALANCE.md#where-a-newcomer-is-posted)). They take single and group orders like anyone else.
 - Fittings are bought into the spares and then placed. Only mounts on the plan take a deck gun or harpoon. Benches go only in a bay built for them: the Tempest has one, the Crownfall two, the Kestrel and the Wayward none, and a yard will not sell them any. The rail starts bare.
 
 ## After a battle

@@ -17,6 +17,8 @@ export type CueKind =
   | 'ignite' | 'extinguish' | 'sealed'
   | 'harpoon' | 'harpoon-hit' | 'harpoon-miss' | 'line-parted'
   | 'curse' | 'curse-broken'
+  /** The Salt Witch's great ward (#30): begun, up, stopped or brought down by us, or gone by itself. */
+  | 'ward-chant' | 'ward-raised' | 'ward-felled' | 'ward-faded'
   | 'hook' | 'land' | 'clash' | 'down' | 'captured' | 'recaptured'
   | 'victory' | 'defeat' | 'escaped'
   /** People aboard standing up to the captain (#79), with what the captain hears. */

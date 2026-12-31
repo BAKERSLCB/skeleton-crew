@@ -8,6 +8,7 @@
  *   --no-sickbay       leave out the SICK BAY COMPARISON (hiding in Quarters, and resting the badly hurt)
  *   --crews            only the CREW COMPARISON: both starting crews, by post (see src/benchmark-crews.ts)
  *   --salvage          only the SALVAGE RIG COMPARISON: the optional fight, before and after, and her bell (see src/benchmark-salvage.ts)
+ *   --enemies          only the ENEMY COMPARISON: all four enemies on the same seeds, and each answer to the Salt Witch's great ward (see src/benchmark-ward.ts)
  *   --curse            only the CURSE COMPARISON: voyages with each answer to the Pale Sovereign's curse, and without it (see src/benchmark-curse.ts)
  *   --no-pacing        leave out the PACING COMPARISON (how often a fight asks for an order)
  *   --items            also run the clearly labelled ISOLATED ITEM comparison
@@ -18,6 +19,7 @@ import { BENCHMARK, POLICIES, formatSickBay, formatSummaries, formatTargeting, r
 import { compareCrews, formatCrews, type CrewPolicyId } from '../src/benchmark-crews';
 import { compareCurse, formatCurse } from '../src/benchmark-curse';
 import { compareBell, compareSalvage, formatBell, formatSalvage } from '../src/benchmark-salvage';
+import { compareEnemies, compareWard, formatEnemies, formatWard } from '../src/benchmark-ward';
 import { formatPacing, runPacing } from '../src/pacing';
 import { formatWeapons, runWeapons } from '../src/weapon-comparison';
 
@@ -34,6 +36,7 @@ else if (args.includes('--crews')) {
   const cutlasses = option('--kept') ? [option('--kept') === 'cutlasses'] : undefined;
   console.log(formatCrews(compareCrews(seeds, ids as CrewPolicyId[] | undefined, cutlasses)));
 } else if (args.includes('--salvage')) console.log(`${formatSalvage(compareSalvage(seeds))}\n\n${formatBell(compareBell(seeds))}`);
+else if (args.includes('--enemies')) console.log(`${formatEnemies(compareEnemies(seeds))}\n\n${formatWard(compareWard(seeds))}`);
 else if (args.includes('--curse')) console.log(formatCurse(compareCurse(seeds)));
 else {
   const started = Date.now();

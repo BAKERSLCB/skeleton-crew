@@ -27,6 +27,7 @@ import { mountCrewChoice, victoryMark } from './crew-choice';
 import { skillsText, type CrewId } from './crews';
 import { Logbook } from './logbook';
 import { CURSE, curseTipText, liveCurse } from './curse';
+import { GREAT_WARD, liveWard, wardTipText } from './great-ward';
 import { allHands, awayFromPost, chooseBoard, chooseCancel, chooseRetreat, commandPrompt, createCommandUI, makePost, roomLabel, selectCrew, selectSystem, soundBell, syncCommands, tapRoom, type CommandUI, type Outcome } from './commands';
 import { fireTipText, fireWarning, firstVisibleHook, hookTipText } from './threats';
 import { systemLabel, systemReadout } from './readouts';
@@ -73,7 +74,7 @@ const labels: Record<System, string> = { cannons: 'Cannons', ward: 'Ward-witch',
 const shortLabels: Record<System, string> = { cannons: '✹ Cannons', ward: 'Ward', sails: 'Sails', pumps: 'Pumps' };
 /** Heaviest duty first, as in `DUTY_WEIGHTS`. */
 const JOB_LEGEND: Record<JobKind, string> = { repel: 'fighting', fire: 'fire', breach: 'breach', repair: 'repairs', post: 'at their post', rest: 'badly hurt' };
-type Tip = 'aim' | 'hook' | 'fire' | 'curse';
+type Tip = 'aim' | 'hook' | 'fire' | 'curse' | 'ward';
 const crewColors = ['#e3b474', '#91d6af', '#82b8cf', '#d5a4ce', '#b6cc79'];
 
 export function createApp(env: AppEnv): AppHandle {
@@ -175,7 +176,7 @@ export function createApp(env: AppEnv): AppHandle {
     const loaded = openVoyage(store, history), past = history.list();
     logbook.adopt(past);
     const save = loaded.status === 'ok' ? describeSave(loaded.data) : null;
-    const warning = loaded.status === 'invalid' ? `Your saved voyage couldn’t be read (${loaded.reason}). Start a new voyage; the damaged save will be replaced.`
+    const warning = loaded.status === 'invalid' ? `This version of the game can’t read your saved voyage (${loaded.reason}). It stays on this device until you start a new one.`
       : loaded.status === 'unavailable' ? 'Saving is unavailable in this browser, so progress won’t survive a reload. You can still play.' : '';
     app.innerHTML = `<main class="start-screen"><section class="start-copy"><p class="eyebrow">THE HOLLOW SEA · A CURSED VOYAGE</p><h1>Skeleton <em>Crew</em></h1><p class="start-goal"><b>Your goal:</b> sail east across six depths and defeat the <b>Pale Sovereign</b> before the ghost armada’s fog catches the Wayward.</p><p class="start-note">Progress is saved on this device after every arrival, choice, purchase and battle. A hard reload during a battle restarts that battle from its opening, paused. Switching tabs or rotating only pauses.</p>${victoryMark(logbook.firstVictory())}</section><section class="start-actions" aria-label="Voyage">
       ${save ? `<button class="primary start-continue" id="continue"><span class="start-button-text"><strong>Continue voyage →</strong><small id="save-where"></small><small id="save-detail"></small></span></button>` : ''}
@@ -313,7 +314,10 @@ export function createApp(env: AppEnv): AppHandle {
     const el = doc.createElement('div'); el.className = `modal-backdrop ${className}`; el.id = 'modal';
     el.innerHTML = `<section class="modal" role="dialog" aria-modal="true" aria-labelledby="dialog-title" tabindex="-1">${content}</section>`;
     app.appendChild(el);
-    el.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+    // The long field guide should focus its scroll container, not a button below the fold.
+    // Safari can otherwise scroll the introductory text offscreen when the button takes focus.
+    if (className === 'field-guide') el.querySelector<HTMLElement>('.modal')?.focus({ preventScroll: true });
+    else el.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
   }
   function closeModalSilently() {
     boardingView?.dispose(); boardingView = null; $('#modal')?.remove();
@@ -375,7 +379,7 @@ export function createApp(env: AppEnv): AppHandle {
     $('#dialog-title')!.textContent = e.kind === 'refusal' ? `${leader?.name ?? 'A pirate'} refuses to sail.` : `${leader?.name ?? 'The crew'} leads a mutiny.`;
     $('#mutiny-story')!.textContent = e.kind === 'refusal'
       ? `“Not another league until we see coin or sleep, captain.” The crew watches to see what you do. The Wayward can’t sail until you answer.`
-      : `Blades are out on the main deck. ${rebels.map(p => p.name).join(' and ')} want the captain’s chair. Answer now: the Wayward can’t sail until this is settled.`;
+      : `Blades are out on the main deck. ${rebels.map(p => p.name).join(' and ')} want${rebels.length > 1 ? '' : 's'} the captain’s chair. Answer now: the Wayward can’t sail until this is settled.`;
     app.querySelectorAll<HTMLElement>('.mutiny-name').forEach((el, i) => { el.textContent = rebels[i].name; });
     app.querySelectorAll<HTMLButtonElement>('[data-mutiny]').forEach(b => b.addEventListener('click', () => {
       if (!run) return;
@@ -410,7 +414,8 @@ export function createApp(env: AppEnv): AppHandle {
   function showHelp(opener?: HTMLElement) {
     if (modal) return;
     pause();
-    overlay(`<p class="eyebrow">A CAPTAIN’S FIELD GUIDE</p><h2 id="dialog-title">Command the chaos.</h2><div class="help-grid"><div><b>01 / Goal</b><p>Sail east and sink the Pale Sovereign at depth 6. Fog advances only when you sail. The first time it catches you costs 30 hull, then you slip one depth clear. A second contact ends the voyage.</p></div><div><b>02 / Pause & orders</b><p>Battles open paused. Tap the battlefield while running to pause; taps never give orders while running. Select a pirate, then one of your rooms. They walk room by room, so fires and boarders on the way hurt them. All hands appears when someone is off their post and sends everyone free back. Resume ▶ to act. Space also pauses.</p></div><div><b>03 / Aim</b><p>Tap ✹ Cannons, then an enemy room. Cannons fire there every time they charge. Only an aim order changes the target. If you own two weapons, load either in port, or in Crew orders before a fight starts.</p></div><div><b>04 / Boarders</b><p>A lone boarder captures a room in 3s and stops its system. Send crew to the threatened room; control returns when no boarder remains. The salvage rig’s boarders make for Cargo hold and strip it: ${STRIP.hull} hull every ${STRIP.seconds}s, until your crew fight them there or board hers. In hers hangs a bell: hold it alone for ${BOARDING.capture}s, then order whoever has it to Retreat. It is yours once they are home and she is sunk; if they fall, it goes back. ${BELL.use} Crew orders lets your pirates board and retreat.</p></div><div><b>05 / Broadsides</b><p>The gauge over the enemy Cannons shows their charge. For the last 4s the target room is marked AIMED. A pirate standing there braces it, halving the fire and breach risk. Power Sails before it lands to dodge. A flame on the gauge means fire shot: marked 8s ahead, it passes your ward and burns an empty room, but a pirate standing there smothers it.</p></div><div><b>06 / Power</b><p>Six power total. Use − then +. The rail shows what each system really does and the main thing slowing it; tap it for the fix.</p></div><div><b>07 / Chart key</b><p>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Fog · ┄ Treacherous +2 fog, with a wreck (◈) to pick over on the way. A pirate, charm or bond aboard can open a third answer in an encounter. A last shipwright waits at depth 5.</p></div><div><b>08 / Enemy crew</b><p>They leave their posts for trouble aboard, so your aim can empty a room before a raid. Their symbols: ${(Object.keys(JOB_LEGEND) as JobKind[]).map(kind => `<span class="job-key">${jobSvg(kind)} ${JOB_LEGEND[kind]}</span>`).join(' · ')}.</p></div><div><b>09 / Quarters</b><p>Your sick bay. Hurt crew standing there heal 3 health a second, less with morale below 35. Fighting, fire, deep water or capture stops it. The fallen stay down. Enemy crew do not heal in theirs.</p></div><div><b>10 / The curse</b><p>At half hull the Pale Sovereign curses one of your rooms, once. After ${CURSE.seconds}s it costs ${CURSE.hull} hull and wrecks half the room. ${CURSE.crew} of your crew standing there when it falls hold it off. So does one who holds her Ward-witch for ${CURSE.hold}s, or the salvage rig’s bell, if you brought it home: Ring bell breaks it at once, and the bell is spent.</p></div></div><p class="story help-traits">${esc(skillsText(run?.player.crew))} Crew orders → Make this their post gives anyone another room. Every pirate wears one mark (▲ ● ◆ ■ ★ with an initial) on their card and on the ship. Pirates remember fires, wounds, wins and hard choices: low loyalty and low morale breed mutiny, shown on the chart. Open Crew there to see bonds (∞) and grudges (⚔).</p><div class="dialog-actions"><button id="close" class="primary">Aye, captain →</button>${run ? `<button class="secondary" id="to-title">Save &amp; return to title</button>` : ''}</div>${screen === 'battle' ? '<p class="modal-foot">Returning to the title keeps this battle’s opening: Continue restarts it paused.</p>' : ''}`, opener);
+    overlay(`<p class="eyebrow">A CAPTAIN’S FIELD GUIDE</p><h2 id="dialog-title">Command the chaos.</h2><div class="help-grid"><div><b>01 / Goal</b><p>Sail east and sink the Pale Sovereign at depth 6. Fog advances only when you sail. The first time it catches you costs 30 hull, then you slip one depth clear. A second contact ends the voyage. Every stop is saved. Leave during a battle and Continue starts that battle again.</p></div><div><b>02 / Pause & orders</b><p>Battles open paused. Tap the battlefield while running to pause; taps never give orders while running. Select a pirate, then one of your rooms. They walk room by room, so fires and boarders on the way hurt them. All hands appears when someone is off their post and sends everyone free back. Resume ▶ to act. Space also pauses.</p></div><div><b>03 / Aim</b><p>Tap ✹ Cannons, then an enemy room. Cannons fire there every time they charge. Only an aim order changes the target. If you own two weapons, load either in port, or in Crew orders before a fight starts.</p></div><div><b>04 / Boarders</b><p>A lone boarder captures a room in 3s and stops its system. Send crew to the threatened room; control returns when no boarder remains. The salvage rig’s boarders make for Cargo hold and strip it: ${STRIP.hull} hull every ${STRIP.seconds}s, until your crew fight them there or board hers. In hers hangs a bell: hold it alone for ${BOARDING.capture}s, then order whoever has it to Retreat. It is yours once they are home and she is sunk; if they fall, it goes back. ${BELL.use}</p></div><div><b>05 / Broadsides</b><p>The gauge over the enemy Cannons shows their charge. At least 4s before it fires the target room is marked AIMED. A pirate standing there braces it, halving the fire and breach risk. Power Sails before it lands to dodge. A flame on the gauge means fire shot: marked at least 8s ahead, it passes your ward and burns an empty room, but a pirate standing there smothers it.</p></div><div><b>06 / Power</b><p>Six power total. Use − then +. The rail shows what each system really does and the main thing slowing it; tap it for the fix.</p></div><div><b>07 / Chart key</b><p>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Fog · ┄ Treacherous +2 fog, with a wreck (◈) to pick over on the way. A pirate, charm or bond aboard can open a third answer in an encounter. Lantern Cay, at depth 3, sells repairs, recruits (5 aboard at most), Chainshot and charms. A last shipwright waits at depth 5.</p></div><div><b>08 / Boarding</b><p>Select a pirate, then Crew orders → Board, then an enemy room. Alone there for ${BOARDING.capture}s they stop its system. Crew orders → Retreat brings them home. Enemy crew leave their posts for trouble aboard, so your aim can empty a room first. Their symbols: ${(Object.keys(JOB_LEGEND) as JobKind[]).map(kind => `<span class="job-key">${jobSvg(kind)} ${JOB_LEGEND[kind]}</span>`).join(' · ')}.</p></div><div><b>09 / Quarters</b><p>Your sick bay. Hurt crew standing there heal 3 health a second, less with morale below 35. Fighting, fire, deep water or capture stops it. The fallen stay down. Enemy crew do not heal in theirs.</p></div><div><b>10 / The curse</b><p>At half hull the Pale Sovereign curses one of your rooms, once. After ${CURSE.seconds}s it costs ${CURSE.hull} hull and wrecks half the room. ${CURSE.crew} of your crew standing there when it falls hold it off. So does one who holds her Ward-witch for ${CURSE.hold}s, or the salvage rig’s bell, if you brought it home: Ring bell breaks it at once, and the bell is spent.</p></div><div><b>11 / The great ward</b><p>The Salt Witch, who holds the last battle before the Sovereign on some voyages, raises a great ward from her Ward-witch. It is announced ${GREAT_WARD.warning}s ahead and stands for ${GREAT_WARD.stands}s: your shots then do a quarter. One shot at that room stops it, or brings it down. So does one of yours who holds the room for ${GREAT_WARD.hold}s. Iron round it takes a quarter off your shots there, so aim elsewhere again afterwards. Left alone, it falls by itself.</p></div></div><p class="story help-traits">${esc(skillsText(run?.player.crew))} Crew orders → Make this their post gives anyone another room. Every pirate wears one mark (▲ ● ◆ ■ ★ with an initial) on their card and on the ship. Pirates remember fires, wounds, wins and hard choices: low loyalty and low morale breed mutiny, shown on the chart. Open Crew there to see bonds (∞) and grudges (⚔).</p><div class="dialog-actions"><button id="close" class="primary">Aye, captain →</button>${run ? `<button class="secondary" id="to-title">Save &amp; return to title</button>` : ''}</div>${screen === 'battle' ? '<p class="modal-foot">Returning to the title keeps this battle’s opening: Continue restarts it paused.</p>' : ''}`, opener, 'field-guide');
+    $('.modal')!.scrollTop = 0;
     $('#close')!.addEventListener('click', closeModal);
     $('#to-title')?.addEventListener('click', () => { closeModalSilently(); renderStart(); });
   }
@@ -486,7 +491,7 @@ export function createApp(env: AppEnv): AppHandle {
       $('#coach-example')!.textContent = 'To aim: tap ✹ Cannons, then an enemy room. Then Resume ▶.';
       el.dataset.dock = 'crew';
     } else {
-      const tip = kind === 'curse' ? curseTipText(battle, liveCurse(battle)!) : kind === 'hook' ? hookTipText(battle, firstVisibleHook(battle)!) : fireTipText(battle, fireWarning(battle)!);
+      const tip = kind === 'curse' ? curseTipText(battle, liveCurse(battle)!) : kind === 'ward' ? wardTipText(battle, liveWard(battle)!) : kind === 'hook' ? hookTipText(battle, firstVisibleHook(battle)!) : fireTipText(battle, fireWarning(battle)!);
       $('#coach-title')!.textContent = tip.title; $('#coach-body')!.textContent = tip.body; $('#coach-example')!.textContent = tip.example;
       el.dataset.dock = 'power';
     }
@@ -500,17 +505,17 @@ export function createApp(env: AppEnv): AppHandle {
     if (!run) return;
     const kind = coach; hideCoach();
     if (kind) run.tutorial[kind] = true;
-    if (skipAll) { run.tutorial.aim = true; run.tutorial.hook = true; run.tutorial.fire = true; run.tutorial.curse = true; }
+    if (skipAll) { run.tutorial.aim = true; run.tutorial.hook = true; run.tutorial.fire = true; run.tutorial.curse = true; run.tutorial.ward = true; }
     store.updateTutorial(run.tutorial);
     if (coachReturnFocus?.isConnected) coachReturnFocus.focus(); else $('#pause')?.focus({ preventScroll: true });
     coachReturnFocus = null;
     updateBattleUI();
   }
   function hideCoach() { const el = $('#coach'); if (el) el.hidden = true; coach = null; }
-  /** The first visible hostile hook, the first fire shot and the Pale Sovereign's curse each pause once per voyage; later threats only warn. A tip counts as seen when the captain answers it, so a reload before that shows it again. */
+  /** The first visible hostile hook, the first fire shot, the Pale Sovereign's curse and the Salt Witch's great ward each pause once per voyage; later threats only warn. A tip counts as seen when the captain answers it, so a reload before that shows it again. */
   function checkTips(): boolean {
     if (!battle || !run || battle.result) return false;
-    const kind = !run.tutorial.curse && liveCurse(battle) ? 'curse' : !run.tutorial.hook && firstVisibleHook(battle) ? 'hook' : !run.tutorial.fire && fireWarning(battle) ? 'fire' : null;
+    const kind = !run.tutorial.curse && liveCurse(battle) ? 'curse' : !run.tutorial.ward && liveWard(battle)?.phase === 'rising' ? 'ward' : !run.tutorial.hook && firstVisibleHook(battle) ? 'hook' : !run.tutorial.fire && fireWarning(battle) ? 'fire' : null;
     if (!kind) return false;
     battle.paused = true; accumulated = 0;
     showCoach(kind); updateBattleUI();

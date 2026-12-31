@@ -1,6 +1,6 @@
 # Fleet battle
 
-Run `npm run dev` and open the [fleet battle](http://localhost:5173/skeleton-crew/fleet.html). Turn the phone sideways.
+Open the [fleet dev preview on GitHub Pages](https://bakerslcb.github.io/skeleton-crew/fleet.html), or run `npm run dev` and open the [local fleet battle](http://localhost:5173/skeleton-crew/fleet.html). Turn the phone sideways. The original voyage is published separately; fleet saves stay separate.
 
 This is the Black Fin fight on the game's real combat engine, with the four hulls and the camera from [the landscape duel](HORIZON.md). Every space on both ships is a real room, and every order goes through the same rules as the voyage. [Fleet battle rules](FLEET-RULES.md) lists what differs.
 

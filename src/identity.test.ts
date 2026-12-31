@@ -33,18 +33,18 @@ beforeAll(() => {
   g.window ??= { devicePixelRatio: 2 };
   g.Path2D = FakePath;
 });
-const ALL: ShipIdentityId[] = ['wayward', 'black-fin', 'salvage', 'pale-sovereign'];
+const ALL: ShipIdentityId[] = ['wayward', 'black-fin', 'salvage', 'salt-witch', 'pale-sovereign'];
 
 describe('ship identities (#31)', () => {
   it('each ship differs in silhouette, sail, trim and emblem: no two share any non-colour feature', () => {
     for (const key of ['hull', 'sail', 'trim', 'emblem', 'glyph', 'label'] as const) expect(new Set(ALL.map(id => SHIPS[id][key])).size).toBe(ALL.length);
   });
 
-  it('the chart and the battle agree: depth-2 battles are the Black Fin, depth-4 the salvage rig, the boss the Pale Sovereign', () => {
+  it('the chart and the battle agree: depth-2 battles are the Black Fin, depth-4 the salvage rig or the Salt Witch (#30), the boss the Pale Sovereign', () => {
     for (let seed = 0; seed < 50; seed++) for (const n of generateChart(seed).nodes) {
       const id = enemyAt(n);
       if (n.kind === 'boss') expect(id).toBe('pale-sovereign');
-      else if (n.kind === 'battle') expect(id).toBe(n.depth >= 4 ? 'salvage' : 'black-fin');
+      else if (n.kind === 'battle') expect(id).toBe(n.depth < 4 ? 'black-fin' : n.enemy ?? 'salvage');
       else expect(id).toBeNull();
     }
   });
@@ -75,7 +75,7 @@ describe('ship identities (#31)', () => {
   it('battle canvas draws each identity’s own emblem path, label and trim, at phone and desktop sizes', () => {
     for (const [w, h] of [[844, 160], [667, 117], [1280, 420]] as const) {
       const seen = new Set<string>();
-      for (const enemy of ['black-fin', 'salvage', 'pale-sovereign'] as ShipIdentityId[]) {
+      for (const enemy of ['black-fin', 'salvage', 'salt-witch', 'pale-sovereign'] as ShipIdentityId[]) {
         const { canvas, texts, paths } = recordingCanvas(w, h);
         const c = createCombat(makeShip(), enemy === 'pale-sovereign');
         drawBattle(canvas, c, null, false, 0, { identities: { player: 'wayward', enemy } });
@@ -84,7 +84,7 @@ describe('ship identities (#31)', () => {
         seen.add(emblemPaths);
         expect(emblemPaths.length).toBeGreaterThan(0);
       }
-      expect(seen.size).toBe(3);
+      expect(seen.size).toBe(4);
     }
   });
 });

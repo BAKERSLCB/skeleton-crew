@@ -6,9 +6,9 @@ export function soundFor(cue: Cue): Sfx | null {
   switch (cue.kind) {
     case 'cannon': return 'cannon';
     case 'impact': return 'hull';
-    case 'ward-hit': return 'ward';
-    case 'ward-break': return 'ward-break';
-    case 'curse': return 'mutiny';
+    case 'ward-hit': case 'ward-raised': return 'ward';
+    case 'ward-break': case 'ward-felled': return 'ward-break';
+    case 'curse': case 'ward-chant': return 'mutiny';
     case 'curse-broken': return 'heal';
     case 'ignite': return 'fire';
     case 'extinguish': case 'sealed': case 'smothered': return cue.ship === 'player' ? 'heal' : null;
