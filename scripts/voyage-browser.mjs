@@ -519,6 +519,31 @@ async function salvage(v, url) {
   const { journal } = await v.save(); assert.match(journal.at(-1), /^Sank The Black Fin salvage rig\. Plundered 35 gold\./);
   await v.press('[data-node="sea-4-0"]', { scrolls: true }); await v.says('[data-detail]', /^The Black Fin salvage rig · battle(?!.*(gold|strip))/); await v.snap('rig-sunk');
 }
+/** Seed 10: the Salt Witch holds the last battle before the Sovereign (#30). The chart says so from the first day; her great ward is stopped by a shot, left to rise, brought down by Nell, and she is sunk. */
+async function ward(v, url) {
+  const her = /^The Salt Witch · battle(?!.*bell).*⚠ Her Ward-witch raises a great ward · \+35 gold if you sink her$/, after = async seconds => { await v.resume(); assert.equal(await v.page.evaluate(s => window.voyageAdvance(s), seconds), 'running'); await v.pause(); };
+  const hint = text => v.says('#hint-primary', text), label = text => v.$(v.room('enemy', 1)).getAttribute('aria-label').then(own => assert.match(own, text)), lines = [/^⚠ Great ward in 15s: your shots will do a quarter\. Hit her Ward-witch, or hold it for 3s\.$/, /^Great ward in \d+s\. Your next shot, in \d+s, will stop it\.$/];
+  await v.open(url); await v.newVoyage(10);
+  await v.press('[data-node="sea-4-1"]', { scrolls: true }); await v.says('[data-detail]', her); await v.says('[data-node="sea-4-1"]', /Salt Witch/); await v.snap('witch-far-off');
+  await v.page.evaluate(key => {
+    const save = JSON.parse(localStorage.getItem(key)), way = ['sea-1-0', 'sea-2-0', 'sea-3-0'];
+    Object.assign(save, { arrival: way.length, currentNode: way.at(-1), clearedNodeIds: ['anchorage', ...way], fogFront: 1, tutorial: { aim: true, hook: true, fire: true } }); localStorage.setItem(key, JSON.stringify(save));
+  }, SAVE_KEY);
+  await v.reload(); await v.sail('sea-4-1', her); await v.opening(); await hint(/^Sink the Salt Witch: .*her Ward-witch raises a great ward/); await v.allReachable(); await v.snap('witch-opening');
+  await v.press('#help'); await v.says('.help-grid > div:last-child', /The great ward.*announced 15s ahead and stands for 30s/, true); await v.press('#close', { scrolls: true });
+  const before = await v.save(), tip = () => v.tip(/^She is raising a great ward! *It rises in 15s and stands for 30s\. Your shots then do a quarter\. *Try: tap ✹ Cannons, then her Ward-witch\. Or board it and hold it for 3s\./, 'witch-tip');
+  await v.resume(); await v.unanswered(60); await tip(); await v.reload(); assert.deepEqual(await v.save(), before); await v.opening(); await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(60)), 'tip'); await tip();
+  await v.seen(); await v.press('#coach-ok'); assert.equal((await v.save()).tutorial.ward, true); await hint(lines[0]); await label(/raises a great ward in 15s, hit or hold it to stop that/); await v.allReachable(); await v.snap('witch-rising');
+  // A boarder of hers may have the one line by now: the label says where the guns are laid.
+  const lay = async room => { v.note(`lay ${room}`); await v.press('[data-select-system="cannons"]'); await v.press(v.room('enemy', room)); };
+  await lay(1); await v.snap('witch-aimed'); await after(5); await hint(lines[1]); await v.allReachable(); await v.snap('witch-shot-due');
+  await after(6); assert.doesNotMatch(await v.$('#command-hint').textContent(), /great ward/i); await v.snap('witch-stopped'); await lay(0);
+  // The next one is left alone. A reload is not needed to see it stand: the tip comes once.
+  await after(44); await hint(/^Her great ward stands for \d+s: your shots do a quarter\. Hit her Ward-witch, or hold it for 3s, to bring it down\.$/); await label(/keeps the great ward up for \d+s/); await v.allReachable(); await v.snap('witch-up');
+  await v.raid('nell', 1); await v.says('#command-hint', /Nell is bringing down her great ward in her Ward-witch: \ds\./); await v.snap('witch-breaking');
+  await after(3.2); assert.doesNotMatch(await v.$('#command-hint').textContent(), /great ward/i); await v.snap('witch-broken');
+  await v.retreat('nell'); await v.win(35); const { journal, bell } = await v.save(); assert.equal(bell, undefined); assert.match(journal.at(-1), /^Sank The Salt Witch\. Plundered 35 gold\. .*great ward/); await v.snap('witch-sunk');
+}
 /** Seed 22: the prize in the salvage rig's hold (#28). Nell takes her bell, a reload hangs it back, and on the second try she brings it home. It is there once after the win and after every reload. */
 async function bell(v, url) {
   const use = BELL_USE, card = text => v.says('[data-crew="nell"] .crew-location', text), hint = text => v.says('#hint-primary', text), hold = async text => assert.match(await v.$(v.room('enemy', 4)).getAttribute('aria-label'), text);
@@ -1036,6 +1061,8 @@ const scenarios = [
   { name: 'second-crew', size: COMPACT, seeds: [22, 9], run: secondCrew },
   { name: 'salvage', size: COMPACT, seeds: [22], run: salvage },
   { name: 'salvage', size: REGULAR, seeds: [22], run: salvage },
+  { name: 'ward', size: COMPACT, seeds: [10], run: ward },
+  { name: 'ward', size: REGULAR, seeds: [10], run: ward },
   { name: 'bell', size: COMPACT, seeds: [22], run: bell },
   { name: 'bell', size: REGULAR, seeds: [22], run: bell },
   { name: 'curse', size: COMPACT, seeds: [22], run: curse },

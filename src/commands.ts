@@ -359,8 +359,8 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
   const lines: { text: string; tone: Tone }[] = [];
   const threats = c.result ? [] : playerThreats(c), aimed = threats.find(t => t.kind === 'aimed');
   const boarding = threats.find(t => t.kind !== 'aimed');
-  const p = findOwned(c, ui.selectedId), spoken = liveCurse(c), great = liveWard(c), rising = great?.phase === 'rising';
-  // No battle has both, so her great ward simply takes the curse's place here.
+  const p = findOwned(c, ui.selectedId), spoken = liveCurse(c), great = liveWard(c), rising = great?.phase === 'rising' || !!great && !!wardBreaker(c);
+  // No battle has both, so her great ward simply takes the curse's place here: while it rises, and while one of ours is at work on it.
   const curse = spoken ? { seconds: spoken.seconds, text: curseText(c, spoken), met: curseMet(c), breaker: curseBreaker(c) } : great && rising ? { seconds: great.seconds, text: wardText(c, great), met: wardMet(c), breaker: wardBreaker(c) } : null;
   const pressing = !!curse && !curse.met && !(p && c.paused);
   const ablaze = (pressing || !!aimed?.fire && !aimed.held) && threats.every(t => t.kind === 'aimed' || harmless(t) || covered(c, t.room));

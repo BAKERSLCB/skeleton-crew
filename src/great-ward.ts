@@ -16,8 +16,8 @@ import { ROOM_NAMES } from './locations';
 export const GREAT_WARD = {
   /** Her room it is raised in. */
   room: 1,
-  /** Quiet seconds before the first, and after each one ends or is stopped. */
-  first: 12, rest: 26,
+  /** Quiet seconds before the first, once her first boarder and first broadside are past and the warning line is free, and after each one ends or is stopped. */
+  first: 24, rest: 26,
   /** Long enough for a reload at the usual power, or to board her once the hook is ready. */
   warning: 15,
   /** How long it stands if nobody brings it down, and the share of our damage it lets through. */

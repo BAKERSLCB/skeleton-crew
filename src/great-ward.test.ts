@@ -129,7 +129,9 @@ describe('the one warning line', () => {
   it('says a shot too late to stop it will bring it down', () => { const c = rising(); run(c, 5); c.player.power.cannons = 2; c.target = WITCH; c.player.charge = 0; expect(wardText(c, c.greatWard!)).toMatch(/^Great ward in 10s\. Your next shot, in 1\ds, will bring it down\.$/); });
   it('tells a standing ward as a state, below an answer and a selected pirate', () => {
     const c = up(), ui = createCommandUI(); expect(lead(c, ui)).toEqual({ tone: 'info', text: `Her great ward stands for ${stands}s: your shots do a quarter. Hit her Ward-witch, or hold it for 3s, to bring it down.` });
-    c.paused = true; selectCrew(c, ui, 'vesper'); expect(lead(c, ui).text).toMatch(/^Vesper/);
+    c.paused = true; selectCrew(c, ui, 'vesper'); expect(lead(c, ui).text).toMatch(/^Vesper in /);
+    // Whoever is bringing it down is not to be called away unawares.
+    aboard(c, 'nell'); expect(lead(c, ui)).toEqual({ tone: 'info', text: 'Nell is bringing down her great ward in her Ward-witch: 3s.' });
   });
   it('retires an answer given before it is announced, each time', () => {
     const c = fight(), ui = createCommandUI(), tick = (s: number) => { for (let i = 0; i < s * 10; i++) { step(c, .1); syncCommands(c, ui); } };
@@ -169,8 +171,9 @@ describe('who waits at the last battle before the Sovereign', () => {
 
 describe('a voyage with her in it', () => {
   it('meets the same ship and the same opening after a reload in the middle, and pays once', () => {
-    let r = atWitch(); const c = openBattle(r, false); expect(enemyOf(c)).toBe('salt-witch'); c.paused = false; run(c, 30); expect(c.greatWard!.rose + c.greatWard!.stopped).toBeGreaterThan(0);
-    r = reload(r); const again = openBattle(r, false); expect(again.greatWard).toEqual({ phase: 'quiet', seconds: first, breaking: 0, rose: 0, stopped: 0 }); expect(again.elapsed).toBe(0); again.paused = false; run(again, 30);
+    // The app writes its checkpoint as the battle opens, never in the middle of one.
+    let r = atWitch(); const saved = JSON.stringify(snapshotRun(r)), c = openBattle(r, false); expect(enemyOf(c)).toBe('salt-witch'); c.paused = false; run(c, first + warning + 1); expect(c.greatWard!.rose + c.greatWard!.stopped).toBeGreaterThan(0);
+    const back = parseSave(saved); if (back.status !== 'ok') throw new Error('refused'); r = hydrateRun(back.data); const again = openBattle(r, false); expect(again.greatWard).toEqual({ phase: 'quiet', seconds: first, breaking: 0, rose: 0, stopped: 0 }); expect(again.elapsed).toBe(0); again.paused = false; run(again, first + warning + 1);
     expect([again.greatWard, again.player.hull, again.enemy.hull]).toEqual([c.greatWard, c.player.hull, c.enemy.hull]);
     const gold = r.gold, id = r.activeVisit!.id; shoot(again, WITCH); again.result = 'win'; expect(completeVisit(r, id, { kind: 'battle', combat: again })).toBe(true); expect(completeVisit(r, id, { kind: 'battle', combat: again })).toBe(false);
     r = reload(r); expect(r.gold).toBe(gold + 35); expect(r.bell).toBeUndefined(); expect(r.journal.filter(l => /great ward/.test(l))).toEqual([expect.stringMatching(/^Sank The Salt Witch\. Plundered 35 gold\. .*[Hh]er great ward/)]);
