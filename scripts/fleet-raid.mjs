@@ -42,6 +42,10 @@ export async function playRaid(browser, engine, url, width, height, hull) {
         const b = el.getBoundingClientRect();
         if (b.width && bounds.left < b.right && bounds.right > b.left && bounds.top < b.bottom && bounds.bottom > b.top) errors.push('order covers ' + el.textContent);
       }
+      if (!bar.hidden) for (const room of document.querySelectorAll('#field.framed [data-side="1"]:not([hidden])')) {
+        const b = room.getBoundingClientRect();
+        if (bounds.left < b.right && bounds.right > b.left && bounds.bottom > b.top + .5) errors.push('order covers ' + room.getAttribute('aria-label'));
+      }
       return errors;
     });
     assert.deepEqual(failures, [], label);
@@ -103,6 +107,12 @@ export async function playRaid(browser, engine, url, width, height, hull) {
     const rooms = await page.locator('[data-side="1"]:visible').count();
     assert.equal(rooms, 20);
     await report('target');
+    if (width === 480) {
+      // Enough width for a longer caption, but still only 300px for the header, four decks and orders.
+      await page.setViewportSize({ width: 600, height }); await advance(500);
+      await report('short');
+      await page.setViewportSize({ width, height }); await advance(500);
+    }
     await tap(target, .1, .82, 750);
     const c = await state();
     assert.equal(c.elapsed, 0);
@@ -140,6 +150,11 @@ export async function playRaid(browser, engine, url, width, height, hull) {
       await reload(); await visible('#party'); await tap('#pause');
     }
     await advance(4400); await report('rail');
+    if (width < 500) {
+      // The captain is busy defending the wheel when Nell picks up the chest.
+      await tap('#wheel', .5, .5, 400);
+      await visible('#back');
+    }
     if (width === 568) {
       // A long press to pick the party spans the last part of opening the chest.
       // The button becomes Come home under the finger. Releasing must not issue that new order.
@@ -159,6 +174,10 @@ export async function playRaid(browser, engine, url, width, height, hull) {
     assert(!(await page.isVisible('#result')));
     await advance(1100);
     await tap('#party'); await advance(400); await report('return');
+    if (width < 500) {
+      await visible('#back');
+      assert.deepEqual((await state()).helm.orders.player, theft.helm.orders.player);
+    }
     assert((await state()).player.crew.find(p => p.id === theft.raid.chest.by).transit.retreat);
     for (let i = 0; i < 24; i++) {
       const person = (await state()).player.crew.find(p => p.id === theft.raid.chest.by);
@@ -205,10 +224,29 @@ export async function playRaid(browser, engine, url, width, height, hull) {
       await tap('#party');
       assert.equal(await text('#raid-board'), 'Board with 2 ›');
       await tap('#raid-board', .5, .5, 700); await tap('#targets [data-chest]', .82, .27, 700);
-      await tap('#pause'); await waitFor('#party', 'recall', 28000);
+      // Keep aiming during the relief party's attempt. The chest on Sea must leave all 20 targets clear.
+      await tap('#clear'); await tap('#aim', .5, .5, 700);
+      const previous = (await state()).target;
+      await tap('#pause');
+      for (let i = 0; i < 70 && !await page.isVisible('#wide .treasure:visible'); i++) await advance(400);
+      await visible('#wide .treasure:visible');
+      assert.match(await page.getAttribute('#wide', 'aria-label'), /Vesper has the chest/);
+      assert.match(await text('#spoken'), /Vesper has the chest · Sea to recall/);
+      assert.equal(await page.locator('[data-side="1"]:visible').count(), 20);
+      assert.match(await text('#order'), /Tap an enemy room/);
+      await report('relief-aim');
+      await tap('#wide', .5, .5, 500);
+      await visible('#party[data-action=recall]');
       assert.match(await text('#order'), /Vesper has the chest/);
       await report('relief');
-      await tap('#party'); await advance(13000);
+      await tap('#party'); await visible('#cancel');
+      assert.equal((await state()).target, previous);
+      assert.match(await text('#notice'), /Vesper is bringing the chest home/);
+      await tap('#enemy', .5, .5, 600);
+      const next = previous === 4 ? 2 : 4;
+      await tap(`[data-side="1"][data-bay="${next}"]`, .6, .65, 500);
+      assert.equal((await state()).target, next);
+      await advance(13000);
       await visible('#result'); assert.match(await text('#ashore'), /Vesper got home/);
       console.log(tag, 'solo guard, reinforcement to victory and three independent saves passed');
     }

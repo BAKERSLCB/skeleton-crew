@@ -117,6 +117,13 @@ header:has(#pressure:not([hidden])) #range { font-size:10px; min-width:0 }
   #wide svg { display:none }
   header,footer { padding-block:2px }
 }
+/* Four 44px rows leave a narrow strip even on a wide phone in landscape. */
+@media (max-height:320px) {
+  #field.framed #order { margin-top:0; padding-block:1px; font-size:11px; gap:6px }
+  #field.framed #order b { padding:2px 3px }
+  #field.framed #order svg { width:14px; height:14px }
+  #field.framed #notice { margin-top:0; font-size:11px; padding-block:3px }
+}
 @container (max-width:580px) {
   header:has(#pressure:not([hidden])) :is(.vessel strong,#range) { display:none }
   header:has(#pressure:not([hidden])) #views :is(#anchor,#flag) { display:block }

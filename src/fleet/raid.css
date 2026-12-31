@@ -32,6 +32,12 @@
 #earlier svg { transform:rotate(180deg) }
 #raid-board { min-width:150px }
 #order.prize { --order:var(--gold) }
+/* Point back to the recall without covering an enemy room or dismissing a pending order. */
+#wide:not(.loot) .treasure,#wide.loot > svg:first-child,#wide span .treasure { display:none }
+#wide.loot { color:var(--gold); background:#392813; box-shadow:inset 0 0 0 1px #b98136 }
+#wide span .treasure { width:22px; height:18px; margin-right:4px; vertical-align:middle }
+@media (max-height:340px) { #wide.loot span .treasure { display:inline-block } }
+header:has(#pressure:not([hidden])) #wide.loot span .treasure { display:block; margin-inline:auto }
 #order.prize b { background:#392813; color:var(--gold); padding-block:1px }
 #order.prize .treasure { width:22px; height:20px }
 #order.prize #party { color:var(--gold) }

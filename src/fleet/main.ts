@@ -93,7 +93,7 @@ function caption(id: string, icon: string, text: string, detail = '') {
   if (b.textContent !== text + detail) b.innerHTML = icon + '<span>' + text + (detail ? '<small>' + safe(detail) + '</small>' : '') + '</span>';
 }
 
-const mates = () => picked.map(id => c.player.crew.find(p => p.id === id)!).filter(Boolean);
+const mates = (ids = picked) => ids.map(id => c.player.crew.find(p => p.id === id)!).filter(Boolean);
 /** Those who can take an order now. Somebody freed takes none. */
 const able = () => mates().filter(p => p.health > 0 && p.transit?.phase !== 'crossing' && p.captivity?.state !== 'freed');
 /** Everyone chosen is held aboard, so what they can be told is where to go, or that they are free (#78). */
@@ -102,7 +102,9 @@ const captive = () => picked.length > 0 && mates().every(isHeld);
 const spokenUp = () => captiveEvents(c.player.crew).flatMap(e => eventText(e) ?? []);
 
 el('mark').innerHTML = art.turn; el('anchor').innerHTML = art.anchor; el('flag').innerHTML = art.flag;
-el('wide').innerHTML = art.sea + '<span>Sea<small id="range"></small></span>'; el('help').innerHTML = art.help; el('crew').innerHTML = art.crew + 'Crew';
+// Wide screens swap the sea icon in place. Short headers have room for a smaller chest beside the name.
+el('wide').innerHTML = art.sea + chestIcon + '<span>' + chestIcon + 'Sea<small id="range"></small></span>';
+el('help').innerHTML = art.help; el('crew').innerHTML = art.crew + 'Crew';
 
 function begin(next: Combat, note: string) {
   cancel();
@@ -260,15 +262,15 @@ function select(ids: string[], move = true) {
 /** Losing the wheel or the whole ship's company is worth a second tap. Everything else is only reported. */
 const GRAVE = /^Leaves nobody (at the helm|to work the ship)/;
 /** Gives one order to everyone chosen and says who goes, who stays and why. */
-function command(order: Order, summary: string): boolean {
-  const ids = [...picked], plan = previewOrder(c, ids, order), grave = plan.warnings.find(w => GRAVE.test(w)), key = JSON.stringify([ids, order]);
+function command(order: Order, summary: string, ids = picked): boolean {
+  const plan = previewOrder(c, ids, order), grave = plan.warnings.find(w => GRAVE.test(w)), key = JSON.stringify([ids, order]);
   if (grave && asked !== key && plan.people.some(p => p.ok)) { ask(key, `${grave} · Tap again to send`, 6000); return false; }
   const told = applyOrder(c, ids, order), going = told.filter(p => p.ok), stay = told.filter(p => !p.ok);
   const head = !going.length ? '' : going.length === 1 && told.length === 1 ? going[0].note : `${going.length === told.length ? going.length > 2 ? `All ${going.length}` : going.map(p => p.name).join(' and ') : `${going.length} of ${told.length}`} ${summary}`;
   const waiting = order.kind === 'board' && boardingProblem(c, 'player');
   const rest = plan.warnings.filter(w => !GRAVE.test(w) && w !== waiting);
   // The party's destination stays on the chart. Keep the short notice for anyone left behind.
-  const sent = (order.kind === 'board' || order.kind === 'retreat' && mission(c, mates())) && going.length === told.length ? '' : head;
+  const sent = (order.kind === 'board' || order.kind === 'retreat' && mission(c, mates(ids))) && going.length === told.length ? '' : head;
   info([sent, ...stay.slice(0, 2).map(p => p.note), ...(stay.length > 2 ? [`${stay.length - 2} more stay`] : []), ...(going.length ? rest.slice(0, 1) : [])].filter(Boolean).join('\n'), 2600 + 1500 * stay.length);
   if (going.length && (order.kind === 'board' || order.kind === 'move')) acknowledge(order.kind === 'board' || order.ship === 'enemy' ? 1 : 0, order.space, order.kind);
   return order.kind !== 'board' || !!going.length;
@@ -524,10 +526,13 @@ function checkParty() {
 function partyAction(action?: string) {
   if (action === 'muster') return muster();
   if (action === 'recall') {
-    const group = ashoreRaiders(c);
-    if (c.raid?.chest.state !== 'carried' || !group.some(p => p.id === carrier(c)?.id)) return;
-    select(group.map(p => p.id), false);
-    command({ kind: 'retreat' }, 'heading home');
+    const group = ashoreRaiders(c), by = carrier(c);
+    if (c.raid?.chest.state !== 'carried' || !by || !group.includes(by)) return;
+    // A captain can recall the thieves while aiming, steering or defending their own deck.
+    const ids = group.map(p => p.id);
+    if (mode === 'inspect' && mates().every(abroad)) select(ids, false);
+    command({ kind: 'retreat' }, 'heading home', ids);
+    if (targeting() && by.transit?.retreat && !message) info(labelOf(c, by) + ' is bringing the chest home');
     if (c.paused) store.save();
     return;
   }
@@ -622,7 +627,7 @@ function placeAlerts(count: number, uneasy: boolean) {
   host.classList.toggle('concise', concise);
   return concise;
 }
-function alerts(threats: Threat[], order: OrderLine | null) {
+function alerts(threats: Threat[], order: OrderLine | null, recall: string) {
   const shown = warnings(threats), host = el('alerts'), unrest = uneasy();
   const short = placeAlerts(shown.length, !!unrest);
   while (host.children.length > shown.length) host.lastChild!.remove();
@@ -641,7 +646,7 @@ function alerts(threats: Threat[], order: OrderLine | null) {
   });
   // Announce a new instruction or phase once. Reading out every metre or second drowns out danger.
   const phase = order && `${order.verb}, ${order.subject}, ${order.detail.replace(/^\d+ m · /, '').replace(/ · \d+s$/, '')}`.replace(/\d+ HP/g, hp => parseInt(hp) < 40 ? 'low health' : 'healthy');
-  const say = [unrest, ...shown.map(t => `${alertTitle(t)}, ${spaceName(c.player, t.room)}`), phase].filter(Boolean).join('. ');
+  const say = [unrest, ...shown.map(t => `${alertTitle(t)}, ${spaceName(c.player, t.room)}`), recall, phase].filter(Boolean).join('. ');
   if (say !== spoken || news) { spoken = say; put(el('spoken'), [news, say].filter(Boolean).join('. ')); news = ''; }
 }
 
@@ -658,6 +663,10 @@ function intent(over: boolean) {
 }
 function orderLine(chosen: Pirate[]): Report | null {
   const room = camera.canOrder && camera.side === 1;
+  // Keep the target prompt over the deck. Returning to Sea always exposes the recall, even mid-order.
+  if (c.raid?.chest.state === 'carried' && (mode === 'helm' || camera.whole && !carrier(c)?.transit)) {
+    return raidReport(c, null, camera.whole);
+  }
   if (mode === 'aim') {
     const one = c.player.guns!.find(g => g.space === gun);
     const now = one ? ' · Now on ' + spaceName(c.enemy, gunTarget(c, one)) : '';
@@ -683,7 +692,8 @@ function showOrder(line: Report | null) {
   field.classList.toggle('aim', mode === 'aim');
   const party = button('party');
   const action = line?.action;
-  party.hidden = !line || !camera.whole || mode !== 'inspect' || !action && (mates().some(abroad) || !c.player.crew.some(abroad));
+  party.hidden = !line || !camera.whole || mode !== 'inspect' && action !== 'recall' ||
+    !action && (mates().some(abroad) || !c.player.crew.some(abroad));
   bar.classList.toggle('prize', !!line?.prize);
   bar.classList.toggle('hurt', !!line?.prize && c.raid?.chest.state === 'carried' && (carrier(c)?.health ?? 100) < 40);
   if (!party.hidden) {
@@ -805,7 +815,12 @@ function controls(threats: Threat[], aimed: Set<number>, landings: Set<number>) 
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>('#pause,#crew,#decks button,#actions button')) b.disabled = over;
   const order = over ? null : orderLine(chosen);
-  alerts(over ? [] : threats, order);
+  const by = !over && !camera.whole && c.raid?.chest.state === 'carried' ? carrier(c) : undefined;
+  const wide = button('wide'), recall = by && !by.transit ? labelOf(c, by) + ' has the chest · Sea to recall' : '';
+  wide.classList.toggle('loot', !!recall);
+  if (!recall) wide.removeAttribute('aria-label');
+  else if (wide.getAttribute('aria-label') !== recall) wide.setAttribute('aria-label', recall);
+  alerts(over ? [] : threats, order, order?.prize ? '' : recall);
   showOrder(order);
   const tip = over ? '' : message || (steering ? helm.text : !order && c.paused && camera.whole && !threats.some(live) ? 'Paused' : '');
   el('notice').hidden = !tip; el('notice').classList.toggle('low', !camera.whole); put(el('notice'), tip);
