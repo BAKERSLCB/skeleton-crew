@@ -9,7 +9,7 @@ interface Stroke {
 }
 
 export function gestures(canvas: HTMLCanvasElement, lens: () => Camera, pick: (p: Point) => void,
-  moved: () => void, quiet: () => boolean) {
+  moved: () => void, quiet: () => boolean, press?: (p: Point | null) => void) {
   const fingers = new Map<number, Point>();
   let stroke: Stroke | undefined;
   const local = (e: MouseEvent) => {
@@ -27,6 +27,7 @@ export function gestures(canvas: HTMLCanvasElement, lens: () => Camera, pick: (p
       row: cam.row, canSwipe: cam.scale <= cam.deckScale * 1.08,
     };
     fingers.set(e.pointerId, start);
+    press?.(stroke?.start ?? null);
   });
   function move(e: PointerEvent) {
     const before = fingers.get(e.pointerId);
@@ -34,7 +35,8 @@ export function gestures(canvas: HTMLCanvasElement, lens: () => Camera, pick: (p
     const pos = local(e);
     if (pos.x === before.x && pos.y === before.y) return;
     if (stroke) {
-      if (!stroke.dragged && distance(stroke.start, pos) < 7) return;
+      if (!stroke.dragged && distance(stroke.start, pos) < (e.pointerType === 'touch' ? 10 : 7)) return;
+      if (!stroke.dragged) press?.(null);
       stroke.dragged = true;
     }
     const other = [...fingers.entries()].find(([id]) => id !== e.pointerId)?.[1];
@@ -52,6 +54,7 @@ export function gestures(canvas: HTMLCanvasElement, lens: () => Camera, pick: (p
     if (!fingers.delete(e.pointerId)) return;
     const path = stroke;
     stroke = undefined;
+    press?.(null);
     if (!path || e.type !== 'pointerup' || lens().moving) return;
     if (!path.dragged) return pick(path.start);
 
@@ -73,6 +76,7 @@ export function gestures(canvas: HTMLCanvasElement, lens: () => Camera, pick: (p
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
     stroke = undefined;
+    press?.(null);
     const cam = lens(), p = local(e);
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? cam.h : 1;
     if (e.ctrlKey || e.metaKey || (!e.shiftKey && Math.abs(e.deltaX) < 1 && Math.abs(e.deltaY) >= 40))
@@ -81,5 +85,5 @@ export function gestures(canvas: HTMLCanvasElement, lens: () => Camera, pick: (p
     moved();
   }, { passive: false });
 
-  return Object.assign(() => { fingers.clear(); stroke = undefined; }, { held: () => fingers.size > 0 });
+  return Object.assign(() => { fingers.clear(); stroke = undefined; press?.(null); }, { held: () => fingers.size > 0 });
 }

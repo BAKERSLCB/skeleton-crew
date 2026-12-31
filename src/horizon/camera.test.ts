@@ -138,17 +138,35 @@ function touch(quiet = true) {
   const canvas = Object.assign(new EventTarget(), {
     setPointerCapture() {}, getBoundingClientRect: () => ({ left: 20, top: 32 }),
   });
-  const pick = vi.fn();
-  const cancel = gestures(canvas as unknown as HTMLCanvasElement, () => cam, pick, () => {}, () => quiet);
-  function send(type: string, x: number, y: number, ms = 0, id = 1) {
+  const pick = vi.fn(), press = vi.fn();
+  const cancel = gestures(canvas as unknown as HTMLCanvasElement, () => cam, pick, () => {}, () => quiet, press);
+  function send(type: string, x: number, y: number, ms = 0, id = 1, pointerType = 'mouse') {
     const event = new Event(type === 'lostpointercapture' ? type : 'pointer' + type);
     Object.defineProperty(event, 'timeStamp', { value: ms });
-    canvas.dispatchEvent(Object.assign(event, { pointerId: id, button: 0, clientX: x + 20, clientY: y + 32 }));
+    canvas.dispatchEvent(Object.assign(event, { pointerId: id, pointerType, button: 0, clientX: x + 20, clientY: y + 32 }));
   }
-  return { cam, cancel, pick, send };
+  return { cam, cancel, pick, press, send };
 }
 
 describe('landscape gestures', () => {
+  it('uses the first contact despite a little thumb slip and clears the preview on drag or pinch', () => {
+    const { send, pick, press } = touch();
+    send('down', 120, 70, 0, 1, 'touch');
+    expect(press).toHaveBeenLastCalledWith({ x: 120, y: 70 });
+    send('up', 128, 74, 120, 1, 'touch');
+    expect(pick).toHaveBeenCalledExactlyOnceWith({ x: 120, y: 70 });
+    expect(press).toHaveBeenLastCalledWith(null);
+    send('down', 130, 70);
+    send('move', 143, 70);
+    expect(press).toHaveBeenLastCalledWith(null);
+    send('up', 130, 70);
+    send('down', 130, 70);
+    send('down', 180, 70, 50, 2);
+    expect(press).toHaveBeenLastCalledWith(null);
+    send('up', 130, 70);
+    send('up', 180, 70, 100, 2);
+    expect(pick).toHaveBeenCalledTimes(1);
+  });
   it('swipes from sea, clamps the borrowed deck and honours reduced motion', () => {
     const { cam, send, pick } = touch();
     send('down', 220, 105);

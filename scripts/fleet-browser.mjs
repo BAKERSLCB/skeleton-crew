@@ -2,6 +2,7 @@
 //   node scripts/fleet-browser.mjs [url] [--engines chromium,webkit]     CAPTURES=dir saves pictures
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { touchOrders } from './fleet-touch.mjs';
 const core = process.env.PLAYWRIGHT_CORE;
 const playwright = core ? await import(core) : createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2), flag = args.indexOf('--engines');
@@ -29,7 +30,18 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const centre = async s => { const b = await page.locator(s).boundingBox(); assert(b && b.width >= 44 && b.height >= 44, 'Unreachable ' + s); return [b.x + b.width / 2, b.y + b.height / 2]; };
   // The page takes a tap on the deck within 0.4 s of one that closed a list, at the same spot, for the rest of a double tap.
   let listed = false;
-  const touch = async s => { if (listed) await page.waitForTimeout(420); listed = false; await page.touchscreen.tap(...await centre(s)); await settled(); };
+  const touch = async (s, label = false) => {
+    if (listed) await page.waitForTimeout(420);
+    listed = false;
+    const point = await centre(s);
+    if (label) {
+      // In an occupied room the centre can be someone's body. Tap the printed destination.
+      const b = await page.locator(s).boundingBox();
+      const left = /to (?:Sails|Ward|Pumps|Quarters)/.test(await page.getAttribute(s, 'aria-label'));
+      point[0] = b.x + (left ? 21 : b.width - 21); point[1] = b.y + 13;
+    }
+    await page.touchscreen.tap(...point); await settled();
+  };
   /** A slow drag pans. A quick one is a swipe to the other ship, and some engines send thirty moves in no time. */
   const drag = async (from, to, steps = 12) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps }); await page.waitForTimeout(430); await page.mouse.up(); await settled(); };
   const check = async () => {
@@ -81,12 +93,12 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await tap(`[data-deck="${rows - 1}"]`);
   const visible = await page.evaluate(() => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)));
   const goal = visible.filter(n => n >= cols * (rows - 1)).at(0);
-  await touch(bay(0, goal)); assert.match(await text('#notice'), /helm · Tap again/); await touch(bay(0, goal));
+  await touch(bay(0, goal), true); assert.match(await text('#notice'), /helm · Tap again/); await touch(bay(0, goal), true);
   assert.match(await text('#duty'), /→ .+ \d+s/);
   assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, goal);
   await tap('#post'); await tap('#recall'); assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, 0);
   // A space can become someone's own post, and all hands go back to it.
-  await touch(bay(0, goal)); await touch(bay(0, goal)); await tap('#post'); await tap('#keep');
+  await touch(bay(0, goal), true); await touch(bay(0, goal), true); await tap('#post'); await tap('#keep');
   assert.equal((await state()).player.crew.find(p => p.id === 'kit').post, goal);
   await tap('#clear'); await tap('#posts'); assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, goal);
 
@@ -147,7 +159,9 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const takeWheel = async () => {
     await tap('#posts'); await tap('#crew'); await tap('[data-mate="kit"]'); await tap('#home'); await tap('[data-deck="0"]');
     for (let i = 0; i < 4 && !await page.isVisible(bay(0, 0)); i++) { const sea = await page.locator('#sea').boundingBox(); await drag([sea.x + 200, sea.y + 90], [sea.x + 440, sea.y + 90], 30); }
-    await touch(bay(0, 0)); await tap('#clear'); await tap('#pause');
+    await touch(bay(0, 0), true);
+    assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, 0, 'Kit did not take the helm order');
+    await tap('#clear'); await tap('#pause');
     await page.waitForFunction(() => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem('skeleton-crew.fleet-battle')).player.crew.find(p => p.id === 'kit').room === 0; }, null, { timeout: 15000 });
   };
   await takeWheel();
@@ -158,7 +172,7 @@ async function play(browser, name, [id, cols, rows, crew]) {
   // A finger held on a room while the camera follows someone still means that room.
   await tap('#crew'); await tap('[data-mate="kit"]'); await tap('[data-deck="0"]');
   const far = await page.evaluate(() => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)).at(-1));
-  await touch(bay(0, far)); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, far));
+  await touch(bay(0, far), true); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, far), true);
   await tap('#locate'); await tap('#pause'); await page.waitForTimeout(500);
   const still = await page.evaluate(async () => {
     const sea = document.querySelector('#sea'), r = sea.getBoundingClientRect(), at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -239,7 +253,7 @@ async function play(browser, name, [id, cols, rows, crew]) {
   // The wheel changes hands in the pause. The new hand starts again at once, and keeps at it when the clock runs.
   await tap('#back'); await tap('#crew'); await tap('[data-mate="kit"]'); await tap('#home'); await tap(`[data-deck="${rows - 1}"]`);
   const below = await page.evaluate(n => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)).find(b => b >= n), cols * (rows - 1));
-  await touch(bay(0, below)); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, below));
+  await touch(bay(0, below), true); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, below), true);
   await tap('#clear'); await tap('#wheel'); assert.equal(await text('#cut'), 'Cut theirs'); await tap('#cut'); await tap('#pause');
   // Stop the clock from inside the page as soon as the work has moved: she lets the line go after two seconds, and on a slow machine a tap from outside can be later than that.
   await page.evaluate(key => new Promise(done => { const look = () => { dispatchEvent(new Event('pagehide')); if (JSON.parse(localStorage.getItem(key)).enemy.harpoons[0].cut === 0) return requestAnimationFrame(look); document.querySelector('#pause').click(); done(true); }; look(); }), KEY);
@@ -389,6 +403,8 @@ const openings = [['brigantine', 'frigate', 'board'], ['galleon', 'brigantine', 
 for (const name of engines) {
   const browser = await playwright[name].launch();
   try {
+    await touchOrders(browser, name, url);
+    console.log(name, 'passed direct selection, switching, a crowded room and occupied destinations');
     await Promise.all(ships.map(ship => play(browser, name, ship)));
     console.log(name, 'passed on all four ships: every space, orders, aiming, power, boarding, harpoons, cutting lines, rotation, reload and seven screen sizes');
     await Promise.all(openings.map((opening, i) => tactics(browser, name, opening, phones[i])));

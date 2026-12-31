@@ -63,6 +63,10 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #roster { grid-template-columns:repeat(auto-fill,minmax(164px,1fr)) }
 #roster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #roster button > span { min-width:0; flex:1 }
+#nearby { display:grid; grid-template-columns:repeat(auto-fit,minmax(154px,1fr)); gap:8px }
+#nearby button { text-align:left; justify-content:flex-start; padding:6px 10px }
+#nearby canvas { width:42px; height:42px }
+dialog:has(#nearby) { width:min(460px,95vw) }
 @container (max-width:700px) { #guns button { padding-inline:5px } }
 @container (max-width:640px) { #intent { width:150px; padding-inline:7px } #field.sea #alerts { right:160px } #field.sea #alerts button,#intent { font-size:12px; padding-inline:5px } #field.sea #alerts:empty ~ #uneasy { max-width:calc(100% - 170px) } #field.sea #alerts:empty ~ #uneasy[hidden] ~ #notice { top:54px; max-width:90% } }
 @container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px }

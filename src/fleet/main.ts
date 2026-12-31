@@ -31,10 +31,11 @@ import { rivalIntent, rivalNews, type Opening } from '../rival';
 import { playerThreats, type Threat } from '../threats';
 import { live, warnings } from './alerts';
 import { Keep } from './keep';
-import { crewMarkup, duty, everyone, found, type Search } from './crew-list';
+import { crewMarkup, duty, everyone, found, safe, type Search } from './crew-list';
 import { Shows } from './effects';
 import { applyOrder, previewOrder, type Order } from './orders';
-import { toggle as pickMany } from './roster';
+import { labelOf, toggle as pickMany } from './roster';
+import { crewAt } from './touch';
 import { between, Cast, type Pose } from './people';
 import { lookOf, portrait } from './figures';
 import { Sea, SHIP, SINKING } from './scene';
@@ -59,7 +60,10 @@ let before: Pose[] = [], lag = 0, wasGap = 0;
 let picked: string[] = [], several = false, following = false, mode: Mode = 'inspect', gun: number | null = null;
 let quiet = motion.matches, turns = 0, labels = true, dirty = true, last = 0, drawn = 0, message = '', expires = 0, deckSide: Side | undefined;
 let targets: HTMLButtonElement[][], ended = -1e9, spoken = '', pressed: Element | null = null, search: Search = everyone(), asked = '', advised = '', news = '';
-const cancel = gestures(canvas, () => camera, pick, detach, () => quiet);
+let displayed: Pose[] = [], touched: Pose[] = [];
+const cancel = gestures(canvas, () => camera, pick, detach, () => quiet, p => {
+  if (p) touched = displayed;
+});
 const put = (node: Element, text: string) => { if (node.textContent !== text) node.textContent = text; };
 const toggle = (node: Element, value: boolean) => { if (node.getAttribute('aria-pressed') !== String(value)) node.setAttribute('aria-pressed', String(value)); };
 /** A new notice, or none, also takes back any question the last one asked. */
@@ -203,11 +207,16 @@ function show(p: Pirate) {
 function select(ids: string[], move = true) {
   cancel(); detach(); asked = '';
   picked = ids; mode = 'inspect';
-  const [first] = mates();
+  const chosen = mates(), [first] = chosen;
   if (!first) return;
   if (move) show(first);
-  const no = mates().map(p => p.health > 0 && defiance(c, p));
-  info(no.every(Boolean) ? mates().length > 1 ? `${names(mates())} take no orders` : `${first.name} takes no orders: ${no[0]}` : able().length ? `Tap where ${names(able())} should go` : mates().every(p => p.health <= 0) ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} down and cannot take orders` : mates().some(p => p.captivity?.state === 'freed') ? `${names(mates())} ${mates().length > 1 ? 'are' : 'is'} free and waiting for the next harbour` : `${names(mates())} cannot take orders while crossing`);
+  const no = chosen.map(p => p.health > 0 && defiance(c, p)), group = chosen.length > 1;
+  if (no.every(Boolean)) return info(group ? `${names(chosen)} take no orders` : `${first.name} takes no orders: ${no[0]}`);
+  if (able().length) return info(group ? `Tap a room to send ${names(able())}` : `Tap a room name to move ${first.name} · Tap a pirate to switch`);
+  const who = `${names(chosen)} ${group ? 'are' : 'is'}`;
+  if (chosen.every(p => p.health <= 0)) return info(`${who} down and cannot take orders`);
+  if (chosen.some(p => p.captivity?.state === 'freed')) return info(`${who} free and waiting for the next harbour`);
+  info(`${names(chosen)} cannot take orders while crossing`);
 }
 /** Losing the wheel or the whole ship's company is worth a second tap. Everything else is only reported. */
 const GRAVE = /^Leaves nobody (at the helm|to work the ship)/;
@@ -273,23 +282,36 @@ function describe(side: Side, space: number): string {
   return [spaceName(ship, space), ...state, crew.length ? crew.map(p => p.name).join(', ') : 'nobody here'].join(' · ');
 }
 function pick(p: Point) {
-  const sea = canvas.getBoundingClientRect();
-  if (c.result || camera.moving || slipped(sea.x + p.x, sea.y + p.y, performance.now(), 400)) return;
+  const rect = canvas.getBoundingClientRect();
+  if (c.result || camera.moving || slipped(rect.x + p.x, rect.y + p.y, performance.now(), 400)) return;
   for (const side of sides) {
     const ship = vessels[side], local = camera.local(side, p), col = Math.floor(local.x / W), row = Math.floor(local.y / H) + 1;
     if (local.x < -235 || local.x > ship.cols * W + 235 || local.y < -ship.rise || local.y > ship.decks * H + 120) continue;
     // Her canvas is the one thing big enough to aim at from Sea.
     if (mode === 'aim' && side === 1 && row < 0) return aimAt(riggingBy(Math.min(ship.cols - 1, Math.max(0, col))));
-    if (!camera.canOrder) return goto(side, Math.min(ship.decks, Math.max(0, row)));
-    if (mode === 'helm' || mode === 'inspect' && !picked.length) {
-      const own = cast.poses.filter(q => q.faction === 'player' && q.ship === SHIP[side] && q.action !== 'cross');
-      const distance = (q: Pose) => Math.hypot((local.x - q.x) / Math.max(51, 22 / camera.scale), (local.y - q.y + 75) / Math.max(80, 22 / camera.scale));
-      const near = own.length ? own.reduce((a, b) => distance(a) < distance(b) ? a : b) : undefined;
-      if (near && distance(near) <= 1) return select([near.id]);
+    if (!camera.canOrder) {
+      // Keep the tapped end of a long deck in view. Looking from Sea never sends anybody.
+      cancel(); detach();
+      return camera.around(side, { x: local.x, y: (Math.min(ship.decks, Math.max(0, row)) - .5) * H }, !quiet);
+    }
+    // A party chosen in Crew keeps the whole room for its shared order.
+    if ((mode === 'helm' || mode === 'inspect' && picked.length <= 1) && !sea.onMoveLabel(p)) {
+      const ids = crewAt(touched, SHIP[side], local, camera.scale);
+      if (ids.length > 1) return nearby(ids);
+      if (ids.length) { audio.play('tap'); return select(ids, false); }
     }
     if (row >= 0 && row <= ship.decks && col >= 0 && col < ship.cols) return choose(side, row * ship.cols + col);
     if (row < 0) return goto(side, 0);
   }
+}
+
+/** A short choice only when the thumb covers more than one pirate. The battle waits for the answer. */
+function nearby(ids: string[]) {
+  const people = c.player.crew.filter(p => ids.includes(p.id));
+  modal('Choose a pirate', '<div id="nearby">' + people.map(p =>
+    `<button data-near="${safe(p.id)}" aria-pressed="${picked.includes(p.id)}"><canvas width="84" height="84"></canvas><span><strong>${safe(labelOf(c, p))}</strong><small>${safe(duty(c, p.id))}</small></span></button>`
+  ).join('') + '</div>');
+  dialog.querySelectorAll('canvas').forEach((node, i) => portrait(node.getContext('2d')!, lookOf(people[i], c.player.crew.indexOf(people[i]))));
 }
 
 /** A rebuilt control keeps the keyboard. If it is gone or disabled, its neighbour takes over. */
@@ -396,7 +418,7 @@ function postMenu() {
 function guide() {
   modal('Captain’s guide',
     '<p><strong>Look around.</strong> Tap a ship or a deck. Drag to pan, pinch to zoom. Sea shows both ships. Looking never gives an order.</p>' +
-    '<p><strong>Crew.</strong> Tap a pirate, then a space. They walk there and do what it needs: fires first, then leaks, repairs and the station. Guns only load while someone works them.</p>' +
+    '<p><strong>Crew.</strong> Tap a pirate to select or switch. If they overlap, pick a name. Tap a room name or open floor to send them. They handle fires first, then leaks, repairs and the station. Guns only load while someone works them.</p>' +
     '<p><strong>Aim.</strong> Point every gun at one room, or pick a gun and give it a target of its own.</p>' +
     '<p><strong>Helm.</strong> Someone at the wheel can close in, hold range, evade or pull away. Sails do the pushing, so give them power. The number under Sea is the gap between the ships.</p>' +
     '<p><strong>Board.</strong> Choose a pirate and tap Board, then a room on the Black Fin. The ships must be within 60 m. They cross from rail to rail. Bring them home with Come home.</p>' +
@@ -489,7 +511,7 @@ function controls(threats: Threat[]) {
   el('actions').hidden = !!chosen.length || special; el('helm').hidden = !steering; el('guns').hidden = !aiming;
   if (chosen.length) {
     const [p] = chosen;
-    put(el('chosen'), chosen.length > 1 ? `${chosen.length} crew` : isHeld(p) ? `${p.name} · Held` : p.captivity?.state === 'freed' ? `${p.name} · Free` : p.name);
+    put(el('chosen'), chosen.length > 1 ? `${chosen.length} crew` : labelOf(c, p) + (isHeld(p) ? ' · Held' : p.captivity?.state === 'freed' ? ' · Free' : ''));
     put(el('duty'), chosen.length > 1 ? chosen.map(q => q.name).join(', ') : duty(c, p.id));
     if (faced !== p.id) { faced = p.id; portrait(el('locate').querySelector('canvas')!.getContext('2d')!, lookOf(p, c.player.crew.indexOf(p))); }
     toggle(el('locate'), following); button('post').disabled = chosen.every(q => q.health <= 0);
@@ -549,9 +571,14 @@ function slipped(x: number, y: number, at: number, wait = 600, near = 24, again 
   if (slip) tapped.at = at;
   return slip;
 }
+// A touch can open the nearby list on pointerup. Mobile browsers can then deliver
+// the same contact's click to a newly visible button, even with pointer capture.
+let beganOnDeck = false;
+document.addEventListener('pointerdown', e => { beganOnDeck = e.target === canvas; }, true);
 document.addEventListener('click', e => {
   const b = (e.target as Element).closest('button');
   if (b && e.detail) {
+    if (beganOnDeck) return;
     // Pause lies beside Done on a small phone and is wanted in a hurry, so only a true double tap misses it.
     if (b.id === 'pause' ? slipped(e.clientX, e.clientY, e.timeStamp, 280, 9) : slipped(e.clientX, e.clientY, e.timeStamp, 600, b.dataset.sure ? Infinity : 24, !!(b.dataset.free || b.dataset.sure))) return;
     tapped = { x: e.clientX, y: e.clientY, at: e.timeStamp, on: screenName() };
@@ -566,6 +593,7 @@ document.addEventListener('click', e => {
   if (b.dataset.foe !== undefined) { foe = (b.dataset.foe || null) as HullId | null; shipsMenu(true); }
   else if (b.dataset.opening !== undefined) { opening = (b.dataset.opening || null) as Opening | null; shipsMenu(true); }
   else if (ship) { if (b.dataset.sure) { dialog.close(); setOut(ship as HullId); } else if (ship === going(offered === 'cruise')?.hull) resume(); else askNew(ship as HullId); }
+  else if (b.dataset.near) { dialog.close(); select([b.dataset.near], false); }
   else if (mate) {
     if (several) { picked = pickMany(picked, mate); roster(true); }
     else { dialog.close(); select([mate]); }
@@ -712,9 +740,11 @@ function frame(now: number) {
   const led = following && running && !camera.moving && !cancel.held() ? poses.find(q => q.id === picked[0]) : undefined;
   if (led && footing(led) !== trailed) follow();
   else if (led && led.action !== 'cross') camera.near(led.ship === 'player' ? 0 : 1, { x: led.x, y: led.y - 80 }, false);
+  displayed = poses;
   sea.draw(camera, {
     c, vessels, poses, now: c.elapsed - (1 - share) * TICK,
-    picked: new Set(picked), trails: trails(), aiming: mode === 'aim', boarding: mode === 'board', labels, quiet, threats, shows, ending,
+    picked: new Set(picked), trails: trails(), moving: new Set(mode === 'inspect' ? able().map(p => p.shipId) : []),
+    aiming: mode === 'aim', boarding: mode === 'board', labels, quiet, threats, shows, ending,
     aimed: new Set(c.player.guns!.map(g => gunTarget(c, g))),
   });
   controls(threats);
