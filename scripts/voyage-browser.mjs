@@ -21,7 +21,7 @@ const LEFTOVER = 750;
 const COMPACT = phone(667, 320), SMALL = phone(667, 375), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
 /** With a notch at each side and a home indicator. Only Chromium can pretend to have them. */
 /** What the salvage rig's bell is good for (`BELL.use` in src/bell.ts), and her line on the chart, as patterns. */
-const BELL_USE = 'A trophy: it changes no fight\\.', HER_BELL = `Optional: her bell, if its carrier gets home alive before she sinks\\. ${BELL_USE}$`;
+const BELL_USE = 'It breaks the Sovereign’s curse, once\\.', HER_BELL = `Optional: her bell, if its carrier gets home before she sinks\\. ${BELL_USE}$`;
 const notched = (size, side = 47) => ({ ...size, insets: { left: side, right: side, top: 0, bottom: 21 } });
 
 // ---- static server: dist/ at the Pages path, nothing anywhere else -------------------

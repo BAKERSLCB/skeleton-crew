@@ -28,8 +28,8 @@ export interface BattleFacts {
   together?: true;
   /** Hull the salvage rig's boarders had out of Cargo hold (#27), in a battle that was lost: no save ever holds one. */
   stripped?: number;
-  /** The Pale Sovereign's curse (#29): the hull it took, or who broke it with a bell or aboard her. Never in a save either. */
-  cursed?: number; broke?: { name: string; bell: boolean };
+  /** The Pale Sovereign's curse (#29): the hull it took, or who broke it with a bell or aboard her, and the hull a bell saved. Never in a save either. */
+  cursed?: number; broke?: { name: string; saved?: number };
   /** The Wayward's hull going in, if known, and at the end. */
   before?: number; after: number;
   /** On their feet when it ended, of everyone aboard. */
@@ -59,7 +59,7 @@ export function noteBattle(run: RunState, c: Combat, ledger?: BattleLedger) {
   const down = crew.filter(p => p.health <= 0), weakest = [...up].sort((a, b) => a.health - b.health)[0];
   run.tale.battles.push({
     nodeId: run.currentNode, won: c.result === 'win', seconds: Math.round(c.elapsed), ...(c.result === 'lose' && c.enemy.hull <= 0 ? { together: true } : {}), ...(c.result === 'lose' && c.strip?.taken ? { stripped: c.strip.taken } : {}),
-    ...(c.curse?.end === 'fell' && c.curse.hull ? { cursed: c.curse.hull } : c.curse?.end === 'bell' || c.curse?.end === 'seized' ? { broke: { name: c.curse.by![0], bell: c.curse.end === 'bell' } } : {}),
+    ...(c.curse?.end === 'fell' && c.curse.hull ? { cursed: c.curse.hull } : c.curse?.end === 'bell' || c.curse?.end === 'seized' ? { broke: { name: c.curse.by![0], ...(c.curse.end === 'bell' ? { saved: c.curse.hull! } : {}) } } : {}),
     ...(ledger ? { before: ledger.startHull } : {}), after: c.player.hull, standing: up.length, crew: crew.length,
     boarded: names(ledger?.boarded ?? []), held: [...ledger?.held ?? []].flatMap(([id, room]) => names([id]).map(name => ({ name, room }))),
     downed: down.map(p => p.name), carried: down.filter(p => c.result === 'win' && ledger?.away.has(p.id)).map(p => p.name), weakest: weakest && weakest.health < HURT ? { name: weakest.name, health: Math.ceil(weakest.health) } : null,
@@ -87,9 +87,11 @@ const keptDeals = (run: RunState) => run.tale.kept.flatMap(o => dealOf(run.chart
 /** One true thing worth remembering: a boarding first, then a close call, then a promise that came true. */
 function highlightOf(run: RunState, whole: boolean): string | null {
   const battles = [...run.tale.battles].reverse(), at = run.bell && nodeAt(run.chart, run.bell.from), enemy = (b: BattleFacts) => called(nodeAt(run.chart, b.nodeId)!);
+  // What the bell did says more than how it was won, and names the same pirate.
+  const broken = battles.find(b => b.broke), broke = broken?.broke;
+  if (broke) return broke.saved === undefined ? `${broke.name} boarded ${enemy(broken!)} and broke her curse.` : `The bell ${broke.name} recovered broke the curse of ${enemy(broken!)} and saved ${hullText(broke.saved, run.player.maxHull)} hull.`;
   if (at) return `${run.bell!.name} took the bell of ${called(at)} and brought it home.`;
   const tell: ((b: BattleFacts) => string | false | null | undefined)[] = [
-    b => b.broke && (b.broke.bell ? `The bell ${b.broke.name} recovered broke the curse of ${enemy(b)}.` : `${b.broke.name} boarded ${enemy(b)} and broke her curse.`),
     b => { const h = b.held[0]; return h && `${h.name} boarded ${enemy(b)} and captured her ${ROOM_NAMES[h.room]}.`; },
     b => { const name = b.boarded[0]; return name && `${name} boarded ${enemy(b)}${b.won && b.carried.includes(name) ? ' and had to be carried home' : ''}.`; },
     b => b.won && b.downed.length > 0 && `${list(b.downed)} went down fighting ${enemy(b)}.`,

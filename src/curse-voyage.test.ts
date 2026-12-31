@@ -43,7 +43,7 @@ describe('a voyage that ends with the Pale Sovereign’s curse (#29)', () => {
   it('is won by standing in the room, by boarding without a bell, by the bell and without any answer, and paid once each time', () => {
     for (const [orders, bell, end, log, highlight] of [
       [guard, undefined, 'defended', /^Nell and Vesper stood in .* and held off her curse\.$/, null], [board, undefined, 'seized', /^Nell broke her curse in her own Ward-witch\.$/, 'Nell boarded the Pale Sovereign and broke her curse.'],
-      [ringBell, BELL, 'bell', /^The bell Nell recovered broke her curse on our .* and saved 20 hull\.$/, 'The bell Nell recovered broke the curse of the Pale Sovereign.'], [undefined, undefined, 'fell', /^Her curse fell on our .*: −20 hull\.$/, null],
+      [ringBell, BELL, 'bell', /^The bell Nell recovered broke her curse on our .* and saved 20 hull\.$/, 'The bell Nell recovered broke the curse of the Pale Sovereign and saved 20 hull.'], [undefined, undefined, 'fell', /^Her curse fell on our .*: −20 hull\.$/, null],
     ] as const) {
       const run = atBoss(22, bell), fight = play(run, orders as Orders); expect([end, fight.c.result, fight.c.curse?.end]).toEqual([end, 'win', end]); settle(run, fight);
       expect(run.gold).toBe(25 + 65); expect(run.terminalOutcome).toBe('win'); expect(lines(run, log)).toHaveLength(1); expect(lines(run, /curse/)).toHaveLength(1); expect(lines(run, /^Sank .* Plundered 65 gold/)).toHaveLength(1);

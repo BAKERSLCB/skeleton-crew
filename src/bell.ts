@@ -1,5 +1,6 @@
 /**
  * The salvage rig's bell (#28): a prize for a captain who dares, never needed to win. It hangs in her Cargo hold.
+ * Once won it goes to the Pale Sovereign's fight as `Combat.bell`, where `ringBell` in `curse.ts` spends it (#29).
  *
  * Whoever of ours has that hold when it is captured picks it up: one pirate, so two raiders still make one bell. It is
  * won once that pirate has come home over the rail while she floats, and she is then sunk. If they go down first, on her
@@ -12,10 +13,10 @@ import { emitCue } from './cues';
 
 export const BELL = { room: 4, /** Seconds the news of a bell brought home, or dropped, holds the command line. */ news: 8,
   /** What it is good for: the chart, the crew list and the field guide all say this one sentence. */
-  use: 'A trophy: it changes no fight.' } as const;
+  use: 'It breaks the Sovereign’s curse, once.' } as const;
 /** `carrier` has it, or brought it home. `fell` is whoever dropped it last, and `at` when that or the return happened. */
 export interface Prize { carrier: string | null; home: boolean; fell: string | null; at: number }
-/** The bell a voyage has won: whoever carried it home, and the stop where she sank. */
+/** The bell a voyage has won: whoever carried it home, the stop where she sank, and whether it has been rung. */
 export interface Bell { by: string; name: string; from: string; spent?: true }
 export const createPrize = (): Prize => ({ carrier: null, home: false, fell: null, at: 0 });
 

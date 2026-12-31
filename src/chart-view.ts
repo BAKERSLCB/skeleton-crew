@@ -43,7 +43,7 @@ export function stopOffers(run: RunState, id: string): { arrival: string[]; offe
   if (n.kind === 'battle') {
     if (run.bell?.from === id) return { arrival, offers: '', prize: `${run.bell.name} brought her bell home. ${BELL.use}` };
     if (p.ok ? p.fatal : id === run.currentNode || !reachableFrom(run.chart, run.currentNode).has(id)) return { arrival, offers: '' };
-    return { arrival, offers: `${habit ? `⚠ ${upper(habit)} · ` : ''}+${REWARDS.battle} gold if you sink her`, ...(PROFILES[enemy!].bell ? { prize: `Optional: her bell, if its carrier gets home alive before she sinks. ${BELL.use}` } : {}) };
+    return { arrival, offers: `${habit ? `⚠ ${upper(habit)} · ` : ''}+${REWARDS.battle} gold if you sink her`, ...(PROFILES[enemy!].bell ? { prize: `Optional: her bell, if its carrier gets home before she sinks. ${BELL.use}` } : {}) };
   }
   if (n.kind !== 'boss' || !atApproach(run)) return { arrival, offers: '' };
   return { arrival, offers: run.refit ? `✓ The last shipwright ${REFITS[run.refit].done}.` : '' };
