@@ -36,8 +36,8 @@ This round ran from #88 to #108. "Built" means merged, with unit tests and with 
 | Look, sound, endings, second crew | #31, #32, #33, #34, #35 | Built | Sound and battery on an iPhone, a licence for the art, players' views |
 | Benchmark and browser checks | #15, #36 | Built | |
 | Salvage ship | #27 | Built | A person playing it |
-| Stealing the bell | #28 | Built, a trophy for now | A person playing it |
-| The Sovereign's second phase | #29 | Being built, see the branch below | |
+| Stealing the bell | #28 | Built. It breaks the Sovereign's curse once | A person playing it |
+| The Sovereign's second phase | #29 | Built | A person playing it |
 | Ward specialist | #30 | Not started | |
 | Playtest, guide and release | #37, #38 | Not started | Five new captains with iPhones |
 | Resuming a battle where it stopped | #49 | Not started | The owner's agreement |
@@ -64,7 +64,7 @@ Everything up to #108 is merged, and so is the roadmap (#39). Newer pull request
 
 1. **Close #25** (Chainshot), which is finished. The other finished issues are closed.
 2. **Go on balancing the fleet voyage (#81).** Chain shot and the distance at the start of a raid are done. Read [FLEET-BALANCE.md](FLEET-BALANCE.md) for what comes next: she treats a damaged ship as sound when she chooses her plan, and a Crownfall that pays nobody wins only half her voyages.
-3. **The next round of the public voyage**, in this order: the Sovereign's second phase (#29), a ward specialist (#30). The salvage ship (#27) and her bell (#28) are built. Work on #29 is on the branch `claude/sovereign-curse`, where the bell also gets its use.
+3. **The next round of the public voyage**: a ward specialist (#30). The salvage ship (#27), her bell (#28) and the Sovereign's second phase (#29) are built.
 4. **Then** the guide and release check (#38). Ask the owner before starting #49, resuming a battle where it stopped.
 
 ## Needs a person

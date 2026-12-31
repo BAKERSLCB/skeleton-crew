@@ -84,7 +84,7 @@ const called = (n: ChartNode) => nodeName(n).replace(/^The /, 'the ');
 const sailed = (run: RunState) => { const route = [...run.clearedNodeIds, ...run.clearedNodeIds.includes(run.currentNode) ? [] : [run.currentNode]]; return route.slice(1).flatMap((to, i) => run.chart.edges.find(e => e.from === route[i] && e.to === to) ?? []); };
 const keptDeals = (run: RunState) => run.tale.kept.flatMap(o => dealOf(run.chart, o) || []);
 
-/** One true thing worth remembering: a boarding first, then a close call, then a promise that came true. */
+/** One true thing worth remembering: who broke the Pale Sovereign's curse, then who stole the bell, then a boarding, then a close call, then a promise that came true. */
 function highlightOf(run: RunState, whole: boolean): string | null {
   const battles = [...run.tale.battles].reverse(), at = run.bell && nodeAt(run.chart, run.bell.from), enemy = (b: BattleFacts) => called(nodeAt(run.chart, b.nodeId)!);
   // What the bell did says more than how it was won, and names the same pirate.

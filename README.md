@@ -26,6 +26,8 @@ A fantasy pirate, FTL-style real-time-with-pause roguelite for **landscape iPhon
 
 **The Sovereign’s curse:** at half hull she curses one of your rooms. After 25 seconds that costs 20 hull and wrecks half the room. Stand two crew there, or have one hold her Ward-witch for 3 seconds, and it is broken.
 
+**The stolen bell:** a bell hangs in the salvage rig’s Cargo hold. Taking it is optional. Board that hold, keep it for 3 seconds, then order whoever has the bell to **Retreat**: it is yours once they are home and she is sunk. Against the Sovereign, **Ring bell** breaks her curse at once. It works once in a voyage.
+
 A fight with the Black Fin lasts about **1½ to 2½ active minutes**, the Pale Sovereign about **3 to 5**, excluding tactical pauses. The game saves your voyage in this browser. If you reload during combat, **Continue** restores the start of that battle, paused.
 
 
