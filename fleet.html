@@ -28,6 +28,7 @@
           <span id="flag"></span>
         </button>
       </nav>
+      <div id="pressure" hidden></div>
       <div id="options"><button id="pause"></button><button id="help" aria-label="Captain’s guide"></button></div>
     </header>
     <section id="field" aria-label="Ocean">
@@ -40,7 +41,7 @@
       <div id="alerts" role="group" aria-label="Threats to your ship"></div>
       <button id="intent" hidden><span><strong></strong><small></small></span></button>
       <button id="uneasy" data-stand hidden><span><strong></strong><small></small></span></button>
-      <div id="order" hidden><b></b><strong></strong><span></span></div>
+      <div id="order" hidden><b></b><strong></strong><span></span><button id="party" hidden>Pick ›</button></div>
       <div id="notice" role="status" hidden></div>
       <p id="spoken" role="status" class="unseen"></p>
       <div id="result" hidden>
@@ -50,7 +51,7 @@
     <footer>
       <button id="crew"></button>
       <div id="selection" hidden>
-        <button id="locate"><canvas width="84" height="84"></canvas><span><strong id="chosen"></strong><small id="duty"></small></span></button>
+        <button id="locate"><canvas width="84" height="84"></canvas><span><strong id="chosen"></strong><small id="duty"></small><span id="vitals" role="img" class="meter"><i></i></span></span></button>
         <button id="clear" aria-label="Deselect">×</button>
       </div>
       <nav id="decks" aria-label="Jump to deck"></nav>

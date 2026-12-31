@@ -2,7 +2,7 @@ import { H, W, type Bay, type Vessel } from '../explore/ships';
 
 export type Side = 0 | 1;
 export interface Point { x: number; y: number }
-interface Frame extends Point { scale: number; rooms?: Side }
+interface Frame extends Point { scale: number; rooms?: Side; deck?: number }
 
 const rim = 235, deckPadding = 48;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -16,7 +16,7 @@ export class Camera {
   h = 1;
   private frame: Frame = { x: 0, y: 0, scale: 1 };
   private motion?: { from: Frame; to: Frame; start: number; across: boolean };
-  constructor(public ships: [Vessel, Vessel], private gap: number, private minRoom = 58) {}
+  constructor(public ships: [Vessel, Vessel], private gap: number, private minRoom = 58, private deckInset = 0) {}
 
   private get bow() { return span(this.ships[0]) + 2 * rim; }
   private get width() { return this.bow + this.gap + 2 * rim + span(this.ships[1]); }
@@ -29,6 +29,7 @@ export class Camera {
   private sideAt(f: Frame): Side { return f.x <= this.bow + this.gap / 2 ? 0 : 1; }
   get side(): Side { return this.whole ? 0 : this.sideAt(this.target); }
   get row() {
+    if (this.target.deck !== undefined) return this.target.deck;
     const last = this.ships[this.side].decks;
     return this.whole ? 0 : clamp(Math.floor(this.target.y / H) + last + 1, 0, last);
   }
@@ -37,7 +38,11 @@ export class Camera {
   }
   private deck(side: Side) {
     // On a wide hull leave some bays offscreen to keep a row at least 77 px high.
-    return Math.min(this.h / 305, Math.max(.35, this.w / (span(this.ships[side]) + 2 * deckPadding)));
+    const natural = Math.min(this.h / 305, Math.max(.35, this.w / (span(this.ships[side]) + 2 * deckPadding)));
+    // Reserve room for alerts above adjacent decks. An alert coming and going
+    // must never move the deck under the player's finger.
+    if (!this.deckInset) return natural;
+    return Math.min(natural, Math.max(.35, (this.h - this.deckInset) / (3 * H)));
   }
   get deckScale() { return this.deck(this.side); }
   private get close() { return Math.min(this.w / 510, this.h / 262); }
@@ -65,6 +70,7 @@ export class Camera {
     this.w = w;
     this.h = h;
     if (f.rooms !== undefined) return this.showRooms(f.rooms);
+    if (f.deck !== undefined) return this.focus(side, f.deck, false);
     const scale = deck ? this.deck(side) : close ? this.close : max ? this.max : f.scale;
     this.go(sea ? this.home() : { ...f, scale }, false);
   }
@@ -145,13 +151,20 @@ export class Camera {
     const ship = this.ships[side];
     const scale = this.deck(side);
     const centre = this.world(side, { x: span(ship) / 2, y: (clamp(row, 0, ship.decks) - .5) * H });
+    // A short screen has room for the requested deck and the one just above it.
+    // Line both up beneath the alerts without shrinking the crew any further.
+    if (this.deckInset) {
+      const clear = Math.min(this.deckInset, this.h - 2 * H * scale);
+      const shift = row > 0 ? Math.max(this.deckInset / 2, clear + 1.5 * H * scale - this.h / 2) : this.deckInset / 2;
+      centre.y -= shift / scale;
+    }
     // Follow the same column down a long ship, keeping the outermost room
     // fully visible. Coming from Sea or crossing vessels starts amidships.
     if (!this.whole && side === this.side) {
       const travel = Math.max(0, span(ship) / 2 + deckPadding - this.w / (2 * scale));
       centre.x = clamp(this.target.x, centre.x - travel, centre.x + travel);
     }
-    this.go({ ...centre, scale }, ease);
+    this.go({ ...centre, scale, deck: this.deckInset ? clamp(row, 0, ship.decks) : undefined }, ease);
   }
   near(side: Side, point: Point, ease = true) {
     this.go({ ...this.world(side, point), scale: this.close }, ease);
@@ -161,7 +174,7 @@ export class Camera {
     // Someone at the end of the ship stands to one side of the picture, so it shows rooms rather than open water.
     const scale = this.deck(side), half = this.w / 2 / scale, wide = span(this.ships[side]);
     const x = half * 2 > wide + 2 * rim ? wide / 2 : clamp(point.x, half - rim, wide + rim - half);
-    this.go({ ...this.world(side, { x, y: point.y }), scale }, ease);
+    this.go({ ...this.world(side, { x, y: point.y - this.deckInset / (2 * scale) }), scale }, ease);
   }
   room(side: Side, bay: Bay, ease = true) {
     this.near(side, { x: (bay.col + .5) * W, y: (bay.row - .5) * H }, ease);
@@ -172,7 +185,7 @@ export class Camera {
     const stops = [this.fit, this.deckScale, this.close, this.max];
     const scale = direction === 1 ? stops.find(s => s > f.scale + .0001) ?? this.max :
       stops.reverse().find(s => s < f.scale - .0001) ?? this.fit;
-    this.go({ ...f, scale }, ease);
+    this.go({ x: f.x, y: f.y, scale }, ease);
   }
   pan(dx: number, dy: number) {
     const { x, y, scale } = this.frame;

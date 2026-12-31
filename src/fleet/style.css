@@ -56,20 +56,68 @@ footer.gunnery #guns [data-iron] { flex-direction:row }
 #order svg { width:17px; height:17px }
 #order span { color:var(--soft); overflow:hidden; text-overflow:ellipsis; padding-left:8px; border-left:1px solid var(--edge) }
 .aim #order { --order:var(--gold) }
-#field.sea #order,#field:not(.framed) #alerts:not(:empty) ~ #order { top:auto; bottom:6px; max-width:calc(100% - 116px) }
-#field.sea #order:not([hidden]) ~ #notice,#field:not(.framed) #alerts:not(:empty) ~ #order:not([hidden]) ~ #notice { top:auto; bottom:48px; max-width:calc(100% - 116px) }
+#field.sea #order { left:6px; transform:none; max-width:calc(100% - 198px) }
+#field.sea #alerts:not(:empty) ~ #order,#field.sea #uneasy:not([hidden]) ~ #order {
+  left:auto; top:54px; right:6px; max-width:calc(100% - 18px);
+}
+#field.sea #alerts.full ~ #order { max-width:calc(100% - 218px) }
+#field.sea #alerts.full.concise ~ #order { max-width:calc(100% - 128px) }
+#field.sea #order:not([hidden]) ~ #notice { top:auto; bottom:5px; max-width:calc(100% - 116px) }
+#order:has(#party:not([hidden])) { min-height:44px; padding-right:56px }
+#party { position:absolute; inset:-1px; color:var(--mint); pointer-events:auto; justify-content:flex-end; padding:0 9px; font-size:12px }
+#party:active { background:#79e4cf18 }
 /* The status strip sits above the rail. Leave the floor and the room under the thumb clear. */
-#field.framed { display:flex; justify-content:center; align-items:flex-start; gap:5px; padding:0 5px }
-#field.framed :is(#order,#alerts,#uneasy,#notice) { position:relative; inset:auto; transform:none; min-width:0 }
-#field.framed #order { margin-top:5px }
+#field:not(.sea) { display:flex; justify-content:center; align-items:flex-start; gap:5px; padding:0 5px }
+#field:not(.sea,.framed) #zoom { display:flex; top:0; bottom:auto; right:3px }
+#field:not(.sea,.framed) { padding-right:98px }
+#field.sea #minus:disabled { display:none }
+#field:not(.sea) :is(#order,#alerts,#uneasy),#field.framed #notice { position:relative; inset:auto; transform:none; min-width:0 }
+#field:not(.sea) #order { margin-top:5px }
 #field.framed #notice { margin-top:5px; padding:6px 10px; font-size:12px; max-width:100% }
-#field.framed #alerts { gap:3px; flex-shrink:2 }
-#field.framed #alerts:empty { display:none }
-#field.framed #alerts button,#field.framed #uneasy { font-size:11px; padding:0 5px; min-width:44px; max-width:154px }
-#field.framed #alerts > :nth-child(3) { position:static }
-#field.framed #alerts small { font-size:11px; overflow:hidden; text-overflow:ellipsis }
+#field:not(.sea) #alerts { gap:3px; flex-shrink:2 }
+#field:not(.sea) #alerts:empty { display:none }
+#field:not(.sea) #alerts button,#field:not(.sea) #uneasy { font-size:12px; padding:0 6px; min-width:44px; max-width:190px }
+#field:not(.sea) #alerts > :nth-child(3) { position:static }
+#field:not(.sea) #alerts small { font-size:11px; overflow:hidden; text-overflow:ellipsis }
+#field #alerts.concise button { min-width:55px; padding:0 7px }
+#field:not(.sea) #alerts.concise { flex-shrink:0 }
+#field:not(.sea) #alerts.concise ~ #order { flex-shrink:1 }
+#field:not(.sea) #alerts.concise:not(:empty) ~ #order {
+  display:grid; grid-template-columns:auto minmax(0,1fr); gap:1px 6px; margin-top:0; padding:3px 7px 3px 3px;
+  line-height:1.2; font-size:12px; text-align:left;
+}
+#field:not(.sea) #alerts.concise ~ #order b { grid-row:1 / 3 }
+#field:not(.sea) #alerts.concise ~ #order span { padding:0; border:0 }
+#field:not(.sea) #order strong { min-width:0; overflow:hidden; text-overflow:ellipsis }
+/* On short phones the header can hold three action buttons beside the ship shortcuts. */
+header:has(#pressure:not([hidden])) { display:flex; gap:2px; padding-inline:3px }
+header:has(#pressure:not([hidden])) #views { display:flex; gap:2px }
+header:has(#pressure:not([hidden])) #fleet { width:44px }
+header:has(#pressure:not([hidden])) :is(#anchor,#flag,#fleet span,#fleet svg:last-child,#wide svg) { display:none }
+header:has(#pressure:not([hidden])) #fleet svg:first-child { display:block }
+header:has(#pressure:not([hidden])) :is(#home,#enemy) { flex-direction:column; gap:1px; padding:0 3px }
+header:has(#pressure:not([hidden])) .vessel { flex:none; gap:2px }
+header:has(#pressure:not([hidden])) .vessel strong { font-size:11px }
+header:has(#pressure:not([hidden])) #wide { padding:0 2px; min-width:44px }
+header:has(#pressure:not([hidden])) #range { font-size:10px; min-width:0 }
+#pressure { display:flex; justify-content:center; flex:1; min-width:0; gap:2px }
+#pressure #alerts { position:static; gap:2px; min-width:0 }
+#pressure :is(#alerts button,#uneasy) { position:static; font-size:11px; padding-inline:5px; max-width:130px; min-width:44px }
+#pressure small { font-size:10px; overflow:hidden; text-overflow:ellipsis }
+@media (max-height:340px) {
+  #wide svg { display:none }
+  header,footer { padding-block:2px }
+}
+@container (max-width:580px) {
+  header:has(#pressure:not([hidden])) :is(.vessel strong,#range) { display:none }
+  header:has(#pressure:not([hidden])) #views :is(#anchor,#flag) { display:block }
+  header:has(#pressure:not([hidden])) .vessel { width:34px }
+  header:has(#pressure:not([hidden])) #options { flex:none }
+  #field #alerts.concise button { padding-inline:4px; font-size:11px }
+  #field #alerts.concise small { font-size:10px }
+}
 #field.framed #order:has(~ #notice:not([hidden])) { flex-shrink:0; max-width:65% }
-#field.framed #alerts:not(:empty) ~ #order:not([hidden]) ~ #notice { position:absolute; top:auto; bottom:4px; max-width:calc(100% - 120px) }
+#field.framed #alerts:not(:empty) ~ #order:not([hidden]) ~ #notice { font-size:11px; margin-top:1px; padding:5px; max-width:40% }
 #targets .preview { background:#79e4cf44; box-shadow:inset 0 0 0 3px var(--mint) }
 .aim #targets .preview { background:#ffbd5844; box-shadow:inset 0 0 0 3px var(--gold) }
 @container (max-width:700px) {
@@ -80,8 +128,13 @@ footer.gunnery #guns [data-iron] { flex-direction:row }
 @container (max-width:526px) {
   footer.aiming.gunnery #guns { grid-column:1/-1 }
   #field.framed #order { margin-top:0 }
+  #field.framed #notice { margin-top:0; font-size:11px; padding-block:3px }
   #order { top:0; padding-block:1px; font-size:11px }
   #order svg { width:14px; height:14px }
+  #field.framed #order b { padding-inline:3px }
+  footer.picked #decks button { white-space:normal; font-size:10.5px }
+  footer.picked #decks button svg { display:none }
+  footer.picked #locate { width:95px }
 }
 #guns #sails { color:var(--mint) } #guns #sails,#guns [data-gun=all] { white-space:normal; width:min-content; min-width:52px; line-height:1.15 }
 #foes,#openings { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:7px } #choices ~ h3 { font:700 14px system-ui; margin:12px 0 0 }
@@ -105,9 +158,11 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #tools { display:flex; gap:7px; margin-bottom:9px; flex-wrap:wrap }
 #tools button,#anew { background:var(--panel); color:var(--mint); padding-inline:12px }
 #anew { margin-top:9px }
-#roster .meter { display:block; height:4px; margin-top:4px; border-radius:2px; background:var(--edge); overflow:hidden }
-#roster .meter i { display:block; height:100%; background:var(--mint) }
-#roster .hurt .meter i { background:var(--red) }
+.meter { display:block; height:4px; margin-top:4px; border-radius:2px; background:var(--edge); overflow:hidden }
+.meter i { display:block; height:100%; background:var(--mint) }
+#roster .hurt .meter i,#vitals.hurt i { background:var(--red) }
+#locate > span { flex:1 }
+#vitals { height:3px; margin-top:3px }
 #roster { grid-template-columns:repeat(auto-fill,minmax(164px,1fr)) }
 #roster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #roster button > span { min-width:0; flex:1 }
@@ -137,6 +192,18 @@ dialog:has(#nearby) { width:min(460px,95vw) }
 #wide small[data-trend=opening] { color:var(--mint) }
 #wide { line-height:1.1 }
 #actions button { min-width:44px }
+#actions span,#actions small { min-width:0; overflow:hidden; text-overflow:ellipsis }
+#actions small { font-size:11px; line-height:1.35 }
+#actions .bad small { color:var(--red) }
+@container (max-width:920px) {
+  #actions button:has(small) svg { display:none }
+  #actions button:has(small) { padding-inline:1px }
+}
+@container (max-width:640px) {
+  #field.sea #order { max-width:calc(100% - 166px) }
+  #field.sea #alerts.full ~ #order { max-width:calc(100% - 207px) }
+  #actions small { font-size:10.5px }
+}
 /* The result sits in the sky, so the beaten ship can be seen going down. */
 #result { align-content:start; gap:10px; padding-top:14px; background:linear-gradient(#061628e8,#061628b0 38%,transparent 66%) }
 

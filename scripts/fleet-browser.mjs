@@ -379,6 +379,28 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
     assert.deepEqual(cut, [], `Card ${width}x${height}`);
     if (process.env.CAPTURES) await tab.screenshot({ path: `${process.env.CAPTURES}/${name}-${width}x${height}-${rival}-${plan}-three.png`, scale: 'css' });
     assert.equal(await tab.locator('#alerts button').count(), 3); assert.deepEqual(faults, [], `Three warnings ${width}x${height}`);
+    // Even three live warnings leave every marked destination available, including the top corners.
+    await tab.tap('#aim');
+    await tab.waitForSelector('[aria-label^="Target "]');
+    if (width === 844) await tab.setViewportSize({ width: 480, height: 300 });
+    await tab.waitForTimeout(200);
+    const blocked = await tab.evaluate(() => {
+      const buttons = [...document.querySelectorAll('#alerts button')];
+      const rooms = [...document.querySelectorAll('[data-side="1"]')];
+      const boxes = [...buttons, document.querySelector('#order')].map(b => b.getBoundingClientRect());
+      const overlap = (a, b) => a.left < b.right - .5 && a.right > b.left + .5 && a.top < b.bottom - .5 && a.bottom > b.top + .5;
+      return [
+        ...buttons.filter((b, i) => {
+          const r = boxes[i];
+          return r.height < 43.98 || r.width < 43.98 || b.firstChild.scrollWidth > b.firstChild.clientWidth + 1 ||
+            !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }).map(b => b.textContent),
+        ...rooms.filter(b => b.hidden || boxes.some(r => overlap(r, b.getBoundingClientRect()))).map(b => b.dataset.bay),
+      ];
+    });
+    if (process.env.CAPTURES) await tab.screenshot({ path: `${process.env.CAPTURES}/${name}-busy-aim-${width}.png`, scale: 'css' });
+    assert.deepEqual(blocked, [], 'Aiming covered a warning or an enemy room');
+    await tab.tap('#cancel'); await tab.tap('#wide'); await tab.waitForTimeout(500);
     await tab.tap('#alerts [data-line="yes"]'); await tab.waitForTimeout(150); assert.equal(await tab.textContent('#cut'), 'Cut theirs'); await tab.close();
   }
   // Advice on a plan she has given up goes at once, and what she does now takes its place.
@@ -406,7 +428,7 @@ for (const name of engines) {
   const browser = await playwright[name].launch();
   try {
     await touchOrders(browser, name, url);
-  console.log(name, 'passed direct selection, switching, a crowded room, occupied destinations, split fire and queued boarding');
+    console.log(name, 'passed direct selection, occupied rooms, split fire and a boarding trip home under fire without opening Crew');
     await Promise.all(ships.map(ship => play(browser, name, ship)));
     console.log(name, 'passed on all four ships: every space, orders, aiming, power, boarding, harpoons, cutting lines, rotation, reload and seven screen sizes');
     await Promise.all(openings.map((opening, i) => tactics(browser, name, opening, phones[i])));

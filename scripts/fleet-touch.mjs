@@ -132,6 +132,53 @@ export async function touchOrders(browser, engine, url) {
     assert.match(await text('#notice'), /helm · Tap again/);
     assert.equal((await crew('kit')).transit, null);
     await tap('#board'); assert.equal((await crew('kit')).transit, null);
+    await tap('#clear'); await tap('#posts'); await tap('#wide');
+
+    // Give the orders together. No crew list, sound, room labels or fixture edits.
+    await tap('#help'); await tap('#labels');
+    if ((await text('#mute')) === 'Sound off') await tap('#mute');
+    await tap('#done'); await tap('#home');
+    assert.match(await text('#wheel'), /Kit/);
+    await touch(0, 9, .34, .53); assert.equal(await text('#chosen'), 'Bo');
+    await touch(0, 2, .55, .6);
+    assert.equal((await state()).player.crew.find(p => p.name === 'Bo').destination, 2);
+    await tap('#clear'); assert.match(await text('#posts'), /moving/);
+    await tap('#aim'); await touch(1, 0, .5, .55);
+    assert.match(await text('#aim'), /Helm/);
+    await tap('#aim'); await tap('[data-gun="2"]:visible'); await touch(1, 1, .5, .55);
+    assert.match(await text('#aim'), /2 rooms/);
+    await tap('#wheel'); await tap('[data-helm="close"]'); await tap('#back');
+    await tap('#home'); await tap('[data-deck="0"]'); await touch(0, 3, .35, .54);
+    assert.equal(await text('#chosen'), 'Nell');
+    await tap('#board'); await touch(1, 7, .5, .55); await tap('#clear'); await tap('#wide');
+    await page.setViewportSize({ width: 667, height: 320 }); await settled();
+    assert.match(await text('#order'), /Queued.*Nell → Cannons 1/);
+    assert(await page.isVisible('#party'));
+    await tap('#pause');
+    await page.waitForFunction(() => /Crossing/.test(document.querySelector('#order').textContent)
+      && document.querySelectorAll('#alerts button').length >= 2, null, { timeout: 60000 });
+    await snap('under-fire');
+    await page.waitForFunction(() => /Aboard/.test(document.querySelector('#order').textContent), null, { timeout: 15000 });
+    await tap('#pause');
+    const aboard = await state();
+    assert.equal(aboard.player.crew.find(p => p.id === 'nell').shipId, 'enemy');
+    await tap('#party');
+    assert.equal(await text('#chosen'), 'Nell');
+    assert.equal(await text('#board'), 'Come home');
+    assert.equal(await page.getAttribute('#wide', 'aria-pressed'), 'true');
+    assert.deepEqual(await state(), aboard, 'Picking the party gave an order');
+    await tap('#board');
+    assert.match(await text('#order'), /Return.*Nell/);
+    assert.equal((await crew('nell')).transit.destinationShip, 'player');
+    await tap('#pause');
+    await page.waitForSelector('#order', { state: 'hidden', timeout: 20000 });
+    await tap('#pause'); await snap('returned');
+    const end = await state();
+    assert.equal(end.player.crew.find(p => p.id === 'nell').shipId, 'player');
+    assert.equal(end.player.crew.find(p => p.id === 'nell').transit, null);
+    assert.deepEqual(end.player.guns.map(g => g.aim), [1, null]);
+    assert.equal(end.target, 0);
+    assert.equal(await page.getAttribute('#vitals', 'aria-label'), Math.round((await crew('nell')).health) + '% health');
     assert.deepEqual(errors, []);
   } catch (e) {
     await snap('failure');

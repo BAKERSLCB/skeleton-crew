@@ -14,6 +14,20 @@ function checkPoint(p: Point, target: Point) {
 }
 
 describe('battlefield projection', () => {
+  it('keeps the requested fleet deck and the one above it below the warnings on a short phone', () => {
+    const c = new Camera([hulls[1], hulls[2]], 900, 44, 50);
+    c.resize(844, 284);
+    c.focus(0, 1, false);
+    for (const [w, h] of [[667, 222], [480, 202], [844, 284]]) {
+      c.resize(w, h);
+      expect(c.row).toBe(1);
+      expect(c.screen(0, { x: 0, y: -H }).y).toBeGreaterThanOrEqual(44);
+      expect(c.screen(0, { x: 0, y: H }).y).toBeLessThanOrEqual(h + .1);
+    }
+    c.showRooms(1);
+    c.step(1, false);
+    expect(c.framed).toBe(false);
+  });
   it('fits every Black Fin target on a phone without waiting for a camera move', () => {
     for (const player of hulls) for (const enemy of hulls.slice(1, 3)) {
       const c = new Camera([player, enemy], 1200, 44);

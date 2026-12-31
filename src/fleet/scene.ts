@@ -22,6 +22,7 @@ import { oarReport } from '../oars';
 import { kindAt, spaceName } from '../plans';
 import { station } from '../explore/crew';
 import { labelOf } from './roster';
+import { stationWatch } from './watch';
 
 type Brush = CanvasRenderingContext2D;
 export const SHIP: Record<Side, ShipId> = { 0: 'player', 1: 'enemy' };
@@ -213,7 +214,9 @@ export class Sea {
       }
       const marks = [r.fire > .01 && 'Fire', r.breach > .01 ? 'Leak' : r.water > .15 && 'Flooded', taken && (side ? 'Yours' : 'Taken')].filter(Boolean) as string[];
       if (!v.labels && !move && !choosing && !target && !landing && !threat && !marks.length && r.health > 99) continue;
-      const name = (move ? '→ ' : '') + spaceName(v.c[id], b.id), text = marks.length ? `${name} · ${marks[0]}` : name, short = move ? name : marks[0] ?? name;
+      const watch = !move && side === 0 && v.labels ? stationWatch(v.c, b.id) : null;
+      const name = (move ? '→ ' : '') + spaceName(v.c[id], b.id), state = marks[0] ?? watch?.text;
+      const text = state ? `${name} · ${state}` : name, short = move ? name : marks[0] ?? name;
       const label = c.measureText(text).width + 19 <= width ? text : choosing ? name : short;
       const wide = Math.min(width - 8, c.measureText(label).width + 12);
       if (wide < 42 && c.measureText(label).width > wide) continue;
@@ -223,7 +226,7 @@ export class Sea {
       const green = goal || landing && !v.aiming, amber = target && !v.boarding;
       c.fillStyle = hot ? '#5a1c1cf2' : green ? '#79e4cf' : amber ? '#ffb84d' : '#061628ee';
       c.beginPath(); c.roundRect(x, top + 4, wide, high, 4); c.fill();
-      c.fillStyle = hot ? '#ffd9c8' : amber || green ? '#061628' : move || choosing && v.boarding ? '#79e4cf' : '#fff1ce';
+      c.fillStyle = hot ? '#ffd9c8' : amber || green ? '#061628' : move || choosing && v.boarding ? '#79e4cf' : watch && !watch.staffed ? '#ffbd58' : '#fff1ce';
       c.fillText(label, x + 6, top + 4.5 + high / 2, wide - 12);
       const bar = (share: number, color: string, line: number) => {
         c.fillStyle = '#061628ee'; c.fillRect(x, top + high + 6 + line * 6, wide, 5);
@@ -241,12 +244,18 @@ export class Sea {
     const c = this.c;
     c.save();
     for (const side of sides) for (const b of v.vessels[side].rooms) {
-      const id = SHIP[side], r = v.c[id].rooms[b.id], threat = side === 0 && v.threats.some(t => t.room === b.id && live(t));
+      const id = SHIP[side], r = v.c[id].rooms[b.id], threat = side === 0 && v.threats.find(t => t.room === b.id && live(t));
       const color = threat ? '#ff5f45' : r.fire > .01 ? '#ff9b3d' : r.breach > .01 || r.water > .4 ? '#6fd9ee' : '';
       const p = cam.screen(side, { x: (b.col + .5) * W, y: (b.row - .5) * H });
       if (side === 1 && v.aimed.has(b.id)) marker(c, p.x + (color || v.landings.has(b.id) ? 9 : 0), p.y, 'gun', .68);
       if (side === 1 && v.landings.has(b.id)) marker(c, p.x - (color || v.aimed.has(b.id) ? 9 : 0), p.y, 'flag', .68);
       if (!color) continue;
+      if (threat && threat.kind === 'aimed') {
+        c.beginPath(); c.moveTo(p.x, p.y - 10); c.lineTo(p.x + 9, p.y + 7); c.lineTo(p.x - 9, p.y + 7); c.closePath();
+        c.strokeStyle = black; c.lineWidth = 3; c.stroke(); c.fillStyle = '#ff9075'; c.fill();
+        c.fillStyle = black; c.font = '900 13px system-ui'; c.textAlign = 'center'; c.fillText('!', p.x, p.y + 6);
+        continue;
+      }
       c.beginPath(); c.arc(p.x, p.y, threat ? 7 : 5, 0, 2 * Math.PI); c.lineWidth = 2.5;
       c.strokeStyle = black; c.stroke(); c.lineWidth = 1.5; c.strokeStyle = color; c.stroke();
       if (threat) { c.fillStyle = color; c.beginPath(); c.arc(p.x, p.y, 3, 0, 2 * Math.PI); c.fill(); }
