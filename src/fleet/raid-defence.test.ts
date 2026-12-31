@@ -32,11 +32,12 @@ function attack(allHands: boolean) {
         applyOrder(c, ids, { kind: 'retreat' });
       }
       advance(c);
-      if (c.result || !party.some(conscious)) break;
+      if (c.result) break;
       most = Math.max(most, c.enemy.crew.filter(p => conscious(p) && p.shipId === 'enemy' && !p.transit && p.job?.kind === 'repel').length);
       if (!operator(c, 'enemy', plan.helm!) && !plan.stations.cannons.some(id => operator(c, 'enemy', id))) abandoned += STEP;
+      if (!party.some(conscious)) break;
     }
-    return { most, abandoned, survivors: c.enemy.crew.filter(conscious).length,
+    return { most, abandoned, elapsed: c.elapsed, survivors: c.enemy.crew.filter(conscious).length,
       thieves: party.filter(conscious).length, result: c.result, chest: c.raid!.chest.state };
   } finally { if (changed) changed.mockRestore(); }
 }
@@ -45,7 +46,8 @@ describe('the cost of an all-hands defence', () => {
   it('can stop a small party by leaving the wheel and every gun empty', () => {
     const rush = attack(true);
     expect(rush).toMatchObject({ most: 10, thieves: 0, survivors: 10, chest: 'hold', result: null });
-    expect(rush.abandoned).toBeGreaterThan(10);
+    expect(rush.elapsed).toBeCloseTo(27.6);
+    expect(rush.abandoned).toBeCloseTo(11.7);
     expect(attack(false)).toMatchObject({ most: 3, abandoned: 0, survivors: 10, thieves: 2, chest: 'home', result: 'win' });
   });
 });

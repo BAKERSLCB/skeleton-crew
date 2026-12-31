@@ -18,7 +18,7 @@ Voyage, Single fight and Cargo raid have separate saves. A raid resumes paused. 
 
 ## Why would anyone stay at their post?
 
-We tried sending every defender to Cargo as soon as the hook held. On Wayward’s opening, **both thieves fell by 27.5 seconds**. All ten enemies survived. For 11.7 seconds the Black Fin had nobody at the wheel or working a gun. Even five pirates from the brigantine failed to take the chest. A full galleon could brute-force its way through. That made the size of your roster decide too much.
+We tried sending every defender to Cargo as soon as the hook held. On Wayward’s opening, **both thieves were down at 27.6 seconds**. All ten enemies survived. For 11.7 seconds the Black Fin had nobody at the wheel or working a gun. Even five pirates from the brigantine failed to take the chest. A full galleon could brute-force its way through. That made the size of your roster decide too much.
 
 The playable version responds to what the Black Fin can see. A boarding order in a paused menu tells her nothing. When the line holds, she sends spare hands to guard Cargo and meet the landing. A bigger party landing or a thief moving the prize calls more of her crew off stations. She keeps a hand for the wheel and a gun. Defenders travel through the ship, so they can arrive late. Her own boarding party can keep fighting on your ship.
 
