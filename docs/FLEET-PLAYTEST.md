@@ -1,6 +1,6 @@
 # Fleet playtest · Giving orders under fire
 
-31 December 2026 · [#115](https://github.com/BAKERSLCB/skeleton-crew/issues/115) · Baseline `04e10db` · Fleet controls through `a1fc87e`
+31 December 2026 · [#115](https://github.com/BAKERSLCB/skeleton-crew/issues/115) · Baseline `04e10db`
 
 **Keep direct selection, the full view of the target ship and the visible boarding order. Try crew stories before adding a new map.** The developer runs the replays, checks the resulting orders and decides what to keep after each change. Reopen a decision whenever a new replay or a player finds a counterexample.
 
@@ -24,6 +24,8 @@ For the combined replay, put Bo on Deck gun, aim at Helm, split Deck gun to Deck
 On a 667×320 WebKit run, Nell was securing the hook at 12.8 s. At 16 s she was crossing while the enemy hook and a broadside aimed at Helm both counted down. At 18.3 s she was aboard. The recall reached home by 22.9 s. Both gun orders survived. Playing on ended in a win. These times describe one fight. The regression checks the events in order so a different frame rate is fine.
 
 Early pictures showed warnings over the top deck. A separate stress case with a shot, raiders and a line to cut still hid rooms at 480×300. Short screens now use space in the header. Keep separate warnings and a way to pick the party from Sea. Skip permanent nameplates for everyone at that scale.
+
+Watch Harpoon when Nell gets home. In the recording, “Rust BOARDS” rose into “CLASH” as the first blow landed. The latest callout now sits closest to the fight. Earlier ones keep a line of clearance as they rise. The [spacing check](../src/fleet/effects.test.ts) repeats the landing, clash and hit at both text sizes with motion on and off.
 
 ## Which experiment earned a place?
 
