@@ -156,21 +156,22 @@ if (part === 'battles') {
     setSail(cruise); return toBattle(cruise)!;
   };
   const measure = (c: ReturnType<typeof staged>, who: CaptainId) => { const start = c.player.hull, { record, c: end } = play(c, captain(who), undefined, FIGHT_LIMIT); return { ...record, spent: start - Math.max(0, record.hull), idle: end.player.crew.filter(conscious).length }; };
-  const tail = (all: ReturnType<typeof measure>[]) => [mean(all.map(f => f.seconds)), `${Math.max(...all.map(f => f.seconds))}`, share(all.map(f => f.empty)), mean(all.map(f => f.guns)), mean(all.map(f => f.spent)), mean(all.map(f => f.downed))];
+  const tail = (all: ReturnType<typeof measure>[]) => [mean(all.map(f => f.seconds)), `${Math.max(...all.map(f => f.seconds))}`, share(all.map(f => f.empty)), mean(all.map(f => f.guns)), mean(all.map(f => f.downed))];
+  const cell = (all: ReturnType<typeof measure>[]) => all.length ? `${ends(all)}, ${mean(all.map(f => f.spent))}` : '-';
   if (part === 'fittings') {
     const n = Number(fighter) || 6, WAYS = [['As she is', 0, null, 0], ['A deck gun at the rail', PRICES.deckgun, 'deckgun', 0], ['A harpoon at the rail', PRICES.harpoon, 'harpoon', 0], ['One bank of benches', PRICES.oars, 'oars', 0], ['Two hands instead', 2 * FEE.hand, null, 2], ['Three hands instead', 3 * FEE.hand, null, 3]] as const;
-    console.log(`Seeds ${given}, legs 5 and 6, ${n} people unless said. Won / lost / got away / no end.\n`);
-    head(['Who fights', 'Bought', 'Gold', ...HULL_IDS.map(name), 'Seconds', 'Longest', 'Empty posts', 'Guns worked', 'Hull lost', 'Went down']);
+    console.log(`Seeds ${given}, legs 5 and 6, ${n} people unless said. Won / lost / got away / no end, then hull lost in a fight.\n`);
+    head(['Who fights', 'Bought', 'Gold', ...HULL_IDS.map(name), 'Seconds', 'Longest', 'Empty posts', 'Guns worked', 'Went down']);
     for (const who of (only ?? 'answer,close').split(',') as CaptainId[]) for (const [label, gold, fit, more] of WAYS) {
       const all = HULL_IDS.map(hull => n + more > BERTHS[hull] || (fit === 'oars' && !HULL_PLANS[hull].banks.length) ? [] : seeds.flatMap(seed => [5, LAST].map(leg => measure(staged(seed, hull, leg, n + more, fit), who))));
-      row([who, label, gold || '-', ...all.map(a => a.length ? ends(a) : '-'), ...tail(all.flat())]);
+      row([who, label, gold || '-', ...all.map(cell), ...tail(all.flat())]);
     }
   } else {
-    console.log(`Seeds ${given}, legs 4 to 6, the captain called ${fighter}. Won / lost / got away / no end.\n`);
-    head(['Ship', 'People', 'Leg 4', 'Leg 5', 'Leg 6', 'Seconds', 'Longest', 'Empty posts', 'Guns worked', 'Hull lost', 'Went down']);
+    console.log(`Seeds ${given}, legs 4 to 6, the captain called ${fighter}. Won / lost / got away / no end, then hull lost in a fight.\n`);
+    head(['Ship', 'People', 'Leg 4', 'Leg 5', 'Leg 6', 'Seconds', 'Longest', 'Empty posts', 'Guns worked', 'Went down']);
     for (const hull of HULL_IDS.filter(h => !only || only.split(',').includes(h))) for (const n of [4, 6, 8, 10, 12, 14, 16, 20, 24].filter(n => n <= BERTHS[hull])) {
       const legs = [4, 5, LAST].map(leg => seeds.map(seed => measure(staged(seed, hull, leg, n), fighter as CaptainId)));
-      row([name(hull), n, ...legs.map(ends), ...tail(legs.flat())]);
+      row([name(hull), n, ...legs.map(cell), ...tail(legs.flat())]);
     }
   }
 } else {
