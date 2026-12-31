@@ -767,9 +767,9 @@ async function interrupted(v, url) {
   const target = await v.save();
   await v.press(v.room('enemy', 5)); await v.says('#pause', /^Resume/); await still(); assert.deepEqual(await v.save(), target);
   v.note('portrait over a dialog');
-  await v.press('#help'); await turn(390, 844); await v.$('.rotate-overlay').waitFor();
+  await v.press('#help'); await v.says('.help-grid > div:first-child b', '01 / Goal'); await turn(390, 844); await v.$('.rotate-overlay').waitFor();
   await turn(v.size.width, v.size.height); await v.$('.rotate-overlay').waitFor({ state: 'hidden' });
-  await v.snap('help'); await v.press('#close'); await v.resume(); await moves();
+  await v.snap('help'); await v.press('#close', { scrolls: true }); await v.resume(); await moves();
 }
 /** Seed 22 without a mouse: dialogs hold focus, give it back and refuse Escape only when an answer is due. */
 async function keyboard(v, url) {
