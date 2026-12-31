@@ -60,6 +60,30 @@ export async function playRaid(browser, engine, url, width, height, hull) {
     const selected = () => page.locator('[data-raider][aria-pressed=true]').evaluateAll(es => es.map(e => e.dataset.raider));
     assert.deepEqual(await selected(), ['nell', 'vesper']);
     await snap('party');
+    if (hull === 'galleon') {
+      // All 14 hands must be within reach, with Board and Done out of the way.
+      const seen = new Set();
+      const through = async step => {
+        for (let pageNo = 0; pageNo < 8; pageNo++) {
+          const visible = await page.locator('#muster').evaluate(list => {
+            const viewport = list.getBoundingClientRect();
+            return [...list.children].filter(b => {
+              const r = b.getBoundingClientRect();
+              return r.top >= viewport.top - 1 && r.bottom <= viewport.bottom + 1;
+            }).map(b => b.dataset.raider);
+          });
+          for (const id of visible) seen.add(id);
+          if (await page.isDisabled(step)) return;
+          await tap(step);
+        }
+        assert.fail('The crew list did not reach the end');
+      };
+      await through('#later'); assert.equal(seen.size, 14);
+      const last = '#muster button:last-child';
+      await tap(last); assert.equal((await selected()).length, 3);
+      await tap(last); await through('#earlier');
+      assert.deepEqual(await selected(), ['nell', 'vesper']);
+    }
     await tap('[data-raider=vesper]'); assert.deepEqual(await selected(), ['nell']);
     await tap('[data-raider=vesper]'); assert.deepEqual(await selected(), ['nell', 'vesper']);
   };
@@ -169,7 +193,16 @@ export async function playRaid(browser, engine, url, width, height, hull) {
       assert.equal((await state()).elapsed, one.elapsed);
       assert.equal((await saved(SINGLE)).player.hullClass, 'sloop'); assert.deepEqual(await saved(VOYAGE), cruise);
       assert.match(await text('#order'), /Blocked/);
-      console.log(tag, 'solo guard, reinforcement and three independent saves passed');
+      // Pick up the same attempt and send the suggested relief party through the same hold.
+      await tap('#party');
+      assert.equal(await text('#raid-board'), 'Board with 2 ›');
+      await tap('#raid-board', .5, .5, 700); await tap('#targets [data-chest]', .82, .27, 700);
+      await tap('#pause'); await waitFor('#party', 'recall', 28000);
+      assert.match(await text('#order'), /Vesper has the chest/);
+      await report('relief');
+      await tap('#party'); await advance(13000);
+      await visible('#result'); assert.match(await text('#ashore'), /Vesper got home/);
+      console.log(tag, 'solo guard, reinforcement to victory and three independent saves passed');
     }
     assert.deepEqual(errors, []);
   } catch (e) {

@@ -7,7 +7,7 @@
 ## Play
 
 1. Open [Cargo raid](http://localhost:5173/skeleton-crew/fleet.html?mission=raid) with `npm run dev`, or choose **Cargo raid** in Fleet. Try the brigantine Wayward first.
-2. In **Sea**, tap **Pick crew**. The suggestions leave Kit at the wheel and Rook at Cannons. Change any portrait to see who would give up their post. The clock waits while the list is open.
+2. In **Sea**, tap **Pick crew**. The suggestions leave Kit at the wheel and Rook at Cannons. Tap portraits to change who goes. Swipe or use the arrows to reach everyone on a crowded ship. The clock waits while the list is open.
 3. Tap **Board with 2**, then tap anywhere in the gold frame around **Cargo 1**. The other hold has no chest. Press play. The ships start 120 m apart, already closing. The pirates can cross at 60 m.
 4. Follow the party on the order strip. One guard can tie up one pirate. A free hand needs one uninterrupted second at the chest. A lone pirate might need help. The hook has to cool down before anyone else can board.
 5. Wait for a name and **has the chest**. Tap **Come home** in Sea to recall the pirates who have landed. The chest follows the carrier back to the rail and across the rope. You can also recall one person through their own orders.
@@ -52,7 +52,11 @@ These are scripted runs on a fixed opening. The captain orders the party out bef
 
 **Keep the one-second pickup and the growing response for now.** In the first version, Nell alone and Nell with Vesper both made the trip in 34.1 seconds. A guard makes the escort matter. A larger party gave the carrier more protection but took longer to get out and left fewer hands at home. Kestrel, Tempest and Crownfall also won with two pirates, in 25.6, 31.6 and 36.1 seconds respectively.
 
+**A blocked opening is recoverable.** With Nell pinned, the captain sent Vesper and Ada when the hook was ready. Nell went down, but Vesper got the chest home at 57 seconds with 79 HP. Sending just Vesper left the chest in the hold after 100 seconds. The phone test now takes the rescue through to victory after switching saves.
+
 On three complete Wayward voyages (seeds 11–13, hire first), a pair earned the third fight’s 70 gold including the chest. Two pirates also earned 90 in the fifth fight against a frigate. Against either galleon in those saves, two never reached the hold within 85 seconds. Five got the chest home in 32.5 and 35.5 seconds and both fights paid 90. The picker now suggests more hands against a voyage galleon. The player can still choose any party.
+
+A second pass used touch controls from the seed 11 harbour saves. After delivery and a reload, both purses stayed put until victory. The third fight took the purse from 50 to 120, the fifth from 149 to 239. The log named Nell and Vesper respectively. A separate [revolt test](../src/fleet/cruise-revolt.test.ts) covers the carrier leaving in the boat after delivery. The gold stays on board.
 
 ## Repeat the checks
 

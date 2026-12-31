@@ -3,6 +3,7 @@
 import { atChest, CARGO, carrier, chestRoom, heist } from '../cargo-raid';
 import type { Combat, Pirate } from '../combat';
 import { escapeText, inBoardingRange } from '../helm';
+import { art } from '../horizon/icons';
 import { planOf, spaceName } from '../plans';
 import { duty, safe } from './crew-list';
 import { abroad, landing, mission, rangeText, type OrderLine } from './mission';
@@ -46,7 +47,11 @@ export function musterMarkup(c: Combat, ready: Pirate[], chosen: string[]) {
     return `<button data-raider="${safe(p.id)}" aria-pressed="${chosen.includes(p.id)}"><canvas width="84" height="84"></canvas><span><strong>${safe(labelOf(c, p))}</strong><small>${safe(task)}</small><span class="meter" role="img" aria-label="${hp}% health"><i style="width:${hp}%"></i></span></span></button>`;
   });
   return `<div id="brief">${chestIcon}<span><strong>${holdName(c)}</strong> ${tip} ${goal}</span></div>` +
-    (tiles.length ? `<div id="muster">${tiles.join('')}</div><div id="send"><span>Tap a pirate to add or drop them.</span><button class="primary" id="raid-board"></button></div>` :
+    (tiles.length ? `<div id="muster">${tiles.join('')}</div><div id="send">
+      <span id="pick-tip">Tap a pirate to add or drop them.</span>
+      <div id="browse" hidden><button id="earlier" aria-label="Previous crew">${art.drop}</button>
+        <span></span><button id="later" aria-label="More crew">${art.drop}</button></div>
+      <button class="primary" id="raid-board"></button></div>` :
       '<p>No free hands aboard. Wait for someone to recover or return.</p>');
 }
 

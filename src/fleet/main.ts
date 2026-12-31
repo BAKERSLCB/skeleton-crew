@@ -208,6 +208,7 @@ function resize() {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!(w && h && landscape.matches)) return;
   camera.resize(w, h); sea.resize(w, h);
+  if (dialog.open) browseParty();
   dirty = true; last = 0;
 }
 function detach() { following = false; dirty = true; message = ''; asked = ''; }
@@ -490,7 +491,29 @@ function muster() {
   const people = candidates(c), chosen = suggestParty(c, people, picked);
   modal('Choose the raiding party', musterMarkup(c, people, chosen));
   dialog.querySelectorAll('canvas').forEach((node, i) => portrait(node.getContext('2d')!, lookOf(people[i], c.player.crew.indexOf(people[i]))));
-  if (people.length) checkParty();
+  if (people.length) {
+    checkParty(); browseParty();
+    el('muster').onscroll = () => browseParty();
+  }
+}
+/** Swipe, tab or page through a large crew. Page to the first portrait that didn't fit in full. */
+function browseParty(direction = 0) {
+  const list = dialog.querySelector<HTMLElement>('#muster');
+  if (!list?.clientHeight) return;
+  const more = list.scrollHeight > list.clientHeight + 1;
+  el('pick-tip').hidden = more; el('browse').hidden = !more;
+  if (!more) return;
+  const frame = list.getBoundingClientRect(), rows = [...list.children].map(b => b.getBoundingClientRect());
+  const first = rows.filter(r => r.top < frame.top - 1).length;
+  const last = rows.filter(r => r.bottom <= frame.bottom + 1).length;
+  if (direction) {
+    if (direction < 0 && first) list.scrollTop += rows[first - 1].bottom - frame.bottom;
+    if (direction > 0 && last < rows.length) list.scrollTop += rows[last].top - frame.top;
+    return;
+  }
+  button('earlier').disabled = !first;
+  button('later').disabled = last === rows.length;
+  put(el('browse').querySelector('span')!, first < last ? `Crew ${first + 1}–${last} of ${rows.length}` : `${rows.length} crew`);
 }
 function checkParty() {
   const ids = [...dialog.querySelectorAll<HTMLElement>('[data-raider][aria-pressed="true"]')].map(b => b.dataset.raider!);
@@ -861,6 +884,7 @@ document.addEventListener('click', e => {
     case 'onward': if (tour.current || !reload()) harbour(); break;
     case 'crew': search = everyone(); roster(); break;
     case 'party': partyAction(b.dataset.action); break;
+    case 'earlier': case 'later': browseParty(b.id === 'earlier' ? -1 : 1); break;
     case 'raid-board': select(checkParty(), false); dialog.close(); mode = 'board'; showTargets(); break;
     case 'several': several = !several; roster(true); break;
     case 'shown': picked = pickMany(picked, found(c, search).filter(p => p.state !== 'down').map(p => p.id)); roster(true); break;

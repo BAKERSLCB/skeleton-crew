@@ -11,7 +11,13 @@
 }
 #brief .treasure { width:48px; height:40px; flex:none }
 #brief strong { font:900 18px/1 Georgia,serif; margin-right:7px }
-#muster { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:7px }
+/* Scroll the portraits alone. A focused pirate must never be hidden behind Board. */
+@media (orientation:landscape) {
+  dialog[open]:has(#muster) { display:flex; flex-direction:column }
+  dialog:has(#muster) > :not(#muster) { flex:none }
+}
+#muster { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); grid-auto-rows:max-content;
+  gap:7px; min-height:48px; overflow-y:auto; overscroll-behavior:contain }
 #muster button { position:relative; padding:7px 20px 7px 5px; text-align:left; justify-content:start; min-width:0 }
 #muster button[aria-pressed=true] { background:#103536 }
 #muster button::after { content:''; position:absolute; width:14px; height:14px; top:6px; right:6px; border:1px solid #58737f; border-radius:50% }
@@ -19,7 +25,11 @@
 #muster canvas { width:45px; height:45px }
 #muster button > span { min-width:0; flex:1 }
 #muster small { white-space:normal; color:var(--soft) }
-#send { position:sticky; bottom:-14px; display:flex; justify-content:space-between; align-items:center; gap:10px; padding-block:10px; background:var(--ink); color:var(--soft); font-size:13px }
+#send { display:flex; justify-content:space-between; align-items:center; gap:10px; padding-block:10px; color:var(--soft); font-size:13px }
+#browse { display:flex; align-items:center; gap:6px; font-variant-numeric:tabular-nums }
+#browse span { min-width:8em; text-align:center }
+#browse button { color:var(--mint) }
+#earlier svg { transform:rotate(180deg) }
 #raid-board { min-width:150px }
 #order.prize { --order:var(--gold) }
 #order.prize b { background:#392813; color:var(--gold); padding-block:1px }
@@ -70,5 +80,5 @@
   #muster button[aria-pressed=true]::after { font-size:10px }
   #muster canvas { width:31px; height:31px }
   #muster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
-  #send { bottom:-8px; padding-block:6px 3px }
+  #send { padding-block:6px 3px }
 }
