@@ -7,6 +7,7 @@ import { stationWorker, aimThreshold, clamp, healingRate, incomingBroadside, ROO
 import { arrivalSeconds, walking } from './movement';
 import { isDeck, LOCATION_NAMES } from './locations';
 import { roomIndex, crewColor, drawCrew, type CrewArt } from './render-crew';
+import { CURSE, curseBadge, curseBreaker, curseMet, liveCurse, sourceBadge, type Curse } from './curse';
 import { isJammed, jamText } from './chainshot';
 import { loadsFire } from './fire-shot';
 import { enemyOf } from './profiles';
@@ -284,7 +285,7 @@ function shipStatus(ctx: Context, c: Combat, boxes: Box[], compact: boolean, id:
   // The shortest screens have one strip above the deck. There the enemy's name moves right of its
   // charge gauge, and ours gives way while a warning tab needs the space (the status bar names both).
   const shared = y + 2 > roomTab(b, 0).y;
-  if (shared && !b.enemy && tabs.some(t => t.room < 3 && t.x < boxes[1].x + b.w)) return;
+  if (shared && (b.enemy ? liveCurse(c) : tabs.some(t => t.room < 3 && t.x < boxes[1].x + b.w))) return;
   const x = b.x + (shared && b.enemy ? chargeTabWidth(b) + 4 : 0);
   drawEmblem(ctx, id.emblem, x + 6, y - 3, compact ? 11 : 14, id.palette.label);
   ctx.textAlign = 'left'; ctx.font = compact ? 'bold 9px ui-monospace, monospace' : 'bold 11px ui-monospace, monospace';
@@ -432,19 +433,37 @@ function drawThreats(ctx: Context, rooms: Map<number, Threat>, boxes: Box[]) {
     ctx.restore();
   }
 }
-interface ThreatTab { room: number; label: string; boarding: Threat | undefined; aimed: Threat | undefined; x: number; y: number; w: number; h: number }
+interface ThreatTab { room: number; label: string; boarding: Threat | undefined; aimed: Threat | undefined; curse?: Curse; x: number; y: number; w: number; h: number }
+/** The Pale Sovereign's curse (#29): a dotted line round the room it falls on, and round the room of hers it is spoken in. */
+const CURSED = '#d9b8ff';
+function drawCurse(ctx: Context, b: Box, color: string) {
+  ctx.save(); ctx.lineWidth = 4; ctx.strokeStyle = '#1d1030'; ctx.strokeRect(b.x, b.y, b.w, b.h);
+  ctx.lineWidth = 2.5; ctx.strokeStyle = color; ctx.setLineDash([3, 5]); ctx.strokeRect(b.x, b.y, b.w, b.h); ctx.restore();
+}
+function crown(ctx: Context, x: number, y: number, r: number, color: string) {
+  ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x - r, y + r * .8);
+  for (const [dx, dy] of [[-1, -.7], [-.45, .05], [0, -1], [.45, .05], [1, -.7], [1, .8]]) ctx.lineTo(x + r * dx, y + r * dy);
+  ctx.closePath(); ctx.fill();
+}
+/** Green once it will be stopped as things stand, like a braced room. */
+const curseColor = (met: boolean) => met ? '#c9ffe6' : CURSED;
+/** The tab beside her Ward-witch while there is a curse to break. */
+function drawSource(ctx: Context, c: Combat, k: Curse, b: Box) {
+  ctx.save(); ctx.font = TAB_FONT; const label = sourceBadge(k), tab = roomTab(b, Math.min(b.w, ctx.measureText(label).width + 24)); ctx.restore();
+  drawThreatTab(ctx, { ...tab, room: b.index, label, boarding: undefined, aimed: undefined, curse: k }, !!curseBreaker(c));
+}
 /**
- * One labelled tab per threatened room of ours. Boarders and a broadside in the same room share it. A tab may
+ * One labelled tab per threatened room of ours. Boarders, a broadside and a curse in the same room share it. A tab may
  * be wider than its room, over the hull beside it, but never over a neighbour's tab or past the ship's ends.
  */
-function threatTabs(ctx: Context, boarding: Map<number, Threat>, aimed: Threat | undefined, boxes: Box[], healing: boolean): ThreatTab[] {
-  const rooms = new Set([...boarding.keys(), ...(aimed ? [aimed.room] : [])]);
+function threatTabs(ctx: Context, boarding: Map<number, Threat>, aimed: Threat | undefined, boxes: Box[], healing: boolean, c: Combat): ThreatTab[] {
+  const cursed = liveCurse(c), rooms = new Set([...boarding.keys(), ...(aimed ? [aimed.room] : []), ...(cursed ? [cursed.room] : [])]);
   const taken = (room: number) => rooms.has(room) || (healing && room === SICK_BAY.room);
   ctx.save(); ctx.font = TAB_FONT;
   const tabs = [...rooms].map(room => {
-    const b = boxes[room], boarder = boarding.get(room), shot = aimed?.room === room ? aimed : undefined;
-    const label = boarder && shot ? `${sharedBadge(boarder)} · ${threatBadge(shot)}` : threatBadge(boarder ?? shot!);
-    const width = ctx.measureText(label).width + (shot ? 24 : 10);
+    const b = boxes[room], boarder = boarding.get(room), shot = aimed?.room === room ? aimed : undefined, curse = cursed?.room === room ? cursed : undefined;
+    const label = [boarder && (shot || curse ? sharedBadge(boarder) : threatBadge(boarder)), shot && threatBadge(shot), curse && curseBadge(c, curse, !!boarder || !!shot)].filter(Boolean).join(' · ');
+    const width = ctx.measureText(label).width + (shot || curse ? 24 : 10);
     const start = room - room % 3, reach = (step: -1 | 1) => {
       let edge = room;
       while (edge + step >= start && edge + step < start + 3 && !taken(edge + step)) edge += step;
@@ -453,7 +472,7 @@ function threatTabs(ctx: Context, boarding: Map<number, Threat>, aimed: Threat |
       return edge + step < start || edge + step >= start + 3 ? far + step * 6 : (near + far) / 2;
     };
     const left = reach(-1), right = reach(1), w = Math.min(width, right - left);
-    return { ...roomTab(b, w), x: clamp(b.x + (b.w - w) / 2, left, right - w), room, label, boarding: boarder, aimed: shot };
+    return { ...roomTab(b, w), x: clamp(b.x + (b.w - w) / 2, left, right - w), room, label, boarding: boarder, aimed: shot, curse };
   });
   ctx.restore();
   return tabs;
@@ -499,13 +518,13 @@ function drawIncoming(ctx: Context, threat: Threat, b: Box, clock: number) {
   ctx.restore();
 }
 /** Boarders make a tab red; an aimed broadside adds its reticle, or a shield once someone braces. */
-function drawThreatTab(ctx: Context, tab: ThreatTab) {
-  const { aimed } = tab, middle = tab.y + tab.h / 2, color = tab.boarding ? '#ffd2c4' : incomingColor(aimed!);
+function drawThreatTab(ctx: Context, tab: ThreatTab, met: boolean) {
+  const { aimed, curse } = tab, middle = tab.y + tab.h / 2, color = tab.boarding ? '#ffd2c4' : aimed ? incomingColor(aimed) : curseColor(met);
   ctx.save();
-  ctx.fillStyle = tab.boarding ? '#3a1414' : '#091b20'; ctx.fillRect(tab.x, tab.y, tab.w, tab.h);
+  ctx.fillStyle = tab.boarding ? '#3a1414' : aimed ? '#091b20' : '#1d1030'; ctx.fillRect(tab.x, tab.y, tab.w, tab.h);
   ctx.strokeStyle = tab.boarding ? '#ff8a73' : color; ctx.lineWidth = 1; ctx.strokeRect(tab.x + .5, tab.y + .5, tab.w - 1, tab.h - 1);
-  if (aimed?.bracer && !aimed.held) shield(ctx, tab.x + 10, middle, 4, incomingColor(aimed)); else if (aimed?.fire) flame(ctx, tab.x + 10, middle, 13, incomingColor(aimed)); else if (aimed) reticle(ctx, tab.x + 10, middle, 4.5, incomingColor(aimed));
-  const inset = aimed ? 19 : 5;
+  if (aimed?.bracer && !aimed.held) shield(ctx, tab.x + 10, middle, 4, incomingColor(aimed)); else if (aimed?.fire) flame(ctx, tab.x + 10, middle, 13, incomingColor(aimed)); else if (aimed) reticle(ctx, tab.x + 10, middle, 4.5, incomingColor(aimed)); else if (curse) crown(ctx, tab.x + 10, middle, 4.5, curseColor(met));
+  const inset = aimed || curse ? 19 : 5;
   ctx.font = TAB_FONT; ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText(tab.label, tab.x + inset, middle + .5, tab.w - inset - 3);
   ctx.restore();
@@ -605,7 +624,7 @@ export function drawBattle(canvas: HTMLCanvasElement, c: Combat, selected: numbe
   const hidden = drawCrew(ctx, c, boxes, selectedPirate, clock, options.marks, reduced, options.crewArt);
   for (const effect of c.effects) drawShot(ctx, effect, boxes, reduced, !!vfx);
   const threats = playerThreats(c), boarding = boardingThreats(threats), aimed = threats.find(t => t.kind === 'aimed');
-  const tabs = threatTabs(ctx, boarding, aimed, boxes, c.player.crew.some(p => healingRate(c, p) > 0));
+  const tabs = threatTabs(ctx, boarding, aimed, boxes, c.player.crew.some(p => healingRate(c, p) > 0), c), curse = liveCurse(c), met = !!curse && curseMet(c);
   if (!options.cutawayLabels) {
     for (const rooms of ships) shipStatus(ctx, c, rooms, w < 750, SHIPS[ids[rooms[0].enemy ? 'enemy' : 'player']], tabs);
   }
@@ -625,8 +644,9 @@ export function drawBattle(canvas: HTMLCanvasElement, c: Combat, selected: numbe
   drawEnemyCharge(ctx, c, boxes[6]);
   drawThreats(ctx, boarding, boxes);
   drawHealing(ctx, c, boxes[SICK_BAY.room], tabs.some(t => t.room === SICK_BAY.room), selectedPirate, w < 750);
+  if (curse) { drawCurse(ctx, boxes[curse.room], curseColor(met)); drawCurse(ctx, boxes[roomIndex('enemy', CURSE.source)], curseColor(!!curseBreaker(c))); drawSource(ctx, c, curse, boxes[roomIndex('enemy', CURSE.source)]); }
   if (aimed) drawIncoming(ctx, aimed, boxes[aimed.room], clock);
-  for (const tab of tabs) drawThreatTab(ctx, tab);
+  for (const tab of tabs) drawThreatTab(ctx, tab, met);
   return boxes;
 }
 

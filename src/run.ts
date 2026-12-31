@@ -10,6 +10,7 @@ import { bearer, bellWon } from './bell';
 import { promise, settleOwed } from './owed';
 import { ROUGH } from './story-deck';
 import { hullText } from './text';
+import { curseLog } from './curse';
 import { createTale, noteBattle, type Ending } from './recap';
 export const FOG = { initialFront: -2, damage: 30, fatalContacts: 2, /** Depths between ship and fog after a first contact. */ escape: 1 } as const;
 export const REWARDS = { battle: 35, boss: 65, morale: 8 } as const;
@@ -108,6 +109,8 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     if (combat.result === 'escaped') return false;
     // The recap needs the battle as it ended: the rescue and the recovery below hide a close call.
     noteBattle(run, combat, outcome.ledger);
+    if (combat.curse?.end === 'bell' && run.bell) run.bell = { ...run.bell, spent: true };
+    const curse = curseLog(combat); if (curse) run.journal.push(curse);
     if (combat.result === 'lose' || run.player.hull <= 0) { endRun(run, 'lose', `The Wayward sank to ${nodeName(node)}`); run.journal.push(run.terminalReason); return true; }
     // B's rescue/cleanup must happen before the canonical award and recovery.
     run.pendingTransition = true;

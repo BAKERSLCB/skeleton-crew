@@ -26,7 +26,8 @@ import { ignoreLeftovers, LEFTOVER_MS } from './leftover';
 import { mountCrewChoice, victoryMark } from './crew-choice';
 import { skillsText, type CrewId } from './crews';
 import { Logbook } from './logbook';
-import { allHands, awayFromPost, chooseBoard, chooseCancel, chooseRetreat, commandPrompt, createCommandUI, makePost, roomLabel, selectCrew, selectSystem, syncCommands, tapRoom, type CommandUI, type Outcome } from './commands';
+import { CURSE, curseTipText, liveCurse } from './curse';
+import { allHands, awayFromPost, chooseBoard, chooseCancel, chooseRetreat, commandPrompt, createCommandUI, makePost, roomLabel, selectCrew, selectSystem, soundBell, syncCommands, tapRoom, type CommandUI, type Outcome } from './commands';
 import { fireTipText, fireWarning, firstVisibleHook, hookTipText } from './threats';
 import { systemLabel, systemReadout } from './readouts';
 import { describeSave, hydrateRun, VoyageStore, type LoadResult, type StorageLike } from './save';
@@ -59,7 +60,7 @@ export interface AppEnv {
 }
 export interface AppHandle {
   readonly screen: AppScreen; readonly run: RunState | null; readonly battle: Combat | null; readonly ui: CommandUI;
-  readonly store: VoyageStore; readonly coach: 'aim' | 'hook' | 'fire' | null; readonly modal: boolean; readonly audio: AudioController;
+  readonly store: VoyageStore; readonly coach: Tip | null; readonly modal: boolean; readonly audio: AudioController;
   /** Runs one animation frame at `time` milliseconds (tests drive frames manually). */
   frame(time: number): void;
   syncOrientation(): void;
@@ -72,6 +73,7 @@ const labels: Record<System, string> = { cannons: 'Cannons', ward: 'Ward-witch',
 const shortLabels: Record<System, string> = { cannons: '✹ Cannons', ward: 'Ward', sails: 'Sails', pumps: 'Pumps' };
 /** Heaviest duty first, as in `DUTY_WEIGHTS`. */
 const JOB_LEGEND: Record<JobKind, string> = { repel: 'fighting', fire: 'fire', breach: 'breach', repair: 'repairs', post: 'at their post', rest: 'badly hurt' };
+type Tip = 'aim' | 'hook' | 'fire' | 'curse';
 const crewColors = ['#e3b474', '#91d6af', '#82b8cf', '#d5a4ce', '#b6cc79'];
 
 export function createApp(env: AppEnv): AppHandle {
@@ -98,7 +100,7 @@ export function createApp(env: AppEnv): AppHandle {
   let battle: Combat | null = null;
   let screen: AppScreen = 'start', modal = false, saveFailed = false, restoredBattle = false;
   let ui: CommandUI = createCommandUI();
-  let coach: 'aim' | 'hook' | 'fire' | null = null, coachReturnFocus: HTMLElement | null = null, coachSelected: string | null = null, coachMode: CommandUI['mode'] = 'inspect', tipAt = -Infinity;
+  let coach: Tip | null = null, coachReturnFocus: HTMLElement | null = null, coachSelected: string | null = null, coachMode: CommandUI['mode'] = 'inspect', tipAt = -Infinity;
   let view: MountedView | null = null;
   let boardingView: (MountedView & { render?(): void }) | null = null;
   let boxes: Box[] = [], accumulated = 0, previous = 0, uiClock = 0, frameId = 0, disposed = false;
@@ -408,7 +410,7 @@ export function createApp(env: AppEnv): AppHandle {
   function showHelp(opener?: HTMLElement) {
     if (modal) return;
     pause();
-    overlay(`<p class="eyebrow">A CAPTAIN’S FIELD GUIDE</p><h2 id="dialog-title">Command the chaos.</h2><div class="help-grid"><div><b>01 / Goal</b><p>Sail east and sink the Pale Sovereign at depth 6. Fog advances only when you sail. The first time it catches you costs 30 hull, then you slip one depth clear. A second contact ends the voyage.</p></div><div><b>02 / Pause & orders</b><p>Battles open paused. Tap the battlefield while running to pause; taps never give orders while running. Select a pirate, then one of your rooms. They walk room by room, so fires and boarders on the way hurt them. All hands appears when someone is off their post and sends everyone free back. Resume ▶ to act. Space also pauses.</p></div><div><b>03 / Aim</b><p>Tap ✹ Cannons, then an enemy room. Cannons fire there every time they charge. Only an aim order changes the target. If you own two weapons, load either in port, or in Crew orders before a fight starts.</p></div><div><b>04 / Boarders</b><p>A lone boarder captures a room in 3s and stops its system. Send crew to the threatened room; control returns when no boarder remains. The salvage rig’s boarders make for Cargo hold and strip it: ${STRIP.hull} hull every ${STRIP.seconds}s, until your crew fight them there or board hers. In hers hangs a bell: hold it alone for ${BOARDING.capture}s, then order whoever has it to Retreat. It is yours once they are home and she is sunk; if they fall, it goes back. ${BELL.use} Crew orders lets your pirates board and retreat.</p></div><div><b>05 / Broadsides</b><p>The gauge over the enemy Cannons shows their charge. For the last 4s the target room is marked AIMED. A pirate standing there braces it, halving the fire and breach risk. Power Sails before it lands to dodge. A flame on the gauge means fire shot: marked 8s ahead, it passes your ward and burns an empty room, but a pirate standing there smothers it.</p></div><div><b>06 / Power</b><p>Six power total. Use − then +. The rail shows what each system really does and the main thing slowing it; tap it for the fix.</p></div><div><b>07 / Chart key</b><p>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Fog · ┄ Treacherous +2 fog, with a wreck (◈) to pick over on the way. A pirate, charm or bond aboard can open a third answer in an encounter. A last shipwright waits at depth 5.</p></div><div><b>08 / Enemy crew</b><p>They leave their posts for trouble aboard, so your aim can empty a room before a raid. Their symbols: ${(Object.keys(JOB_LEGEND) as JobKind[]).map(kind => `<span class="job-key">${jobSvg(kind)} ${JOB_LEGEND[kind]}</span>`).join(' · ')}.</p></div><div><b>09 / Quarters</b><p>Your sick bay. Hurt crew standing there heal 3 health a second, less with morale below 35. Fighting, fire, deep water or capture stops it. The fallen stay down. Enemy crew do not heal in theirs.</p></div></div><p class="story help-traits">${esc(skillsText(run?.player.crew))} Crew orders → Make this their post gives anyone another room. Every pirate wears one mark (▲ ● ◆ ■ ★ with an initial) on their card and on the ship. Pirates remember fires, wounds, wins and hard choices: low loyalty and low morale breed mutiny, shown on the chart. Open Crew there to see bonds (∞) and grudges (⚔).</p><div class="dialog-actions"><button id="close" class="primary">Aye, captain →</button>${run ? `<button class="secondary" id="to-title">Save &amp; return to title</button>` : ''}</div>${screen === 'battle' ? '<p class="modal-foot">Returning to the title keeps this battle’s opening: Continue restarts it paused.</p>' : ''}`, opener);
+    overlay(`<p class="eyebrow">A CAPTAIN’S FIELD GUIDE</p><h2 id="dialog-title">Command the chaos.</h2><div class="help-grid"><div><b>01 / Goal</b><p>Sail east and sink the Pale Sovereign at depth 6. Fog advances only when you sail. The first time it catches you costs 30 hull, then you slip one depth clear. A second contact ends the voyage.</p></div><div><b>02 / Pause & orders</b><p>Battles open paused. Tap the battlefield while running to pause; taps never give orders while running. Select a pirate, then one of your rooms. They walk room by room, so fires and boarders on the way hurt them. All hands appears when someone is off their post and sends everyone free back. Resume ▶ to act. Space also pauses.</p></div><div><b>03 / Aim</b><p>Tap ✹ Cannons, then an enemy room. Cannons fire there every time they charge. Only an aim order changes the target. If you own two weapons, load either in port, or in Crew orders before a fight starts.</p></div><div><b>04 / Boarders</b><p>A lone boarder captures a room in 3s and stops its system. Send crew to the threatened room; control returns when no boarder remains. The salvage rig’s boarders make for Cargo hold and strip it: ${STRIP.hull} hull every ${STRIP.seconds}s, until your crew fight them there or board hers. In hers hangs a bell: hold it alone for ${BOARDING.capture}s, then order whoever has it to Retreat. It is yours once they are home and she is sunk; if they fall, it goes back. ${BELL.use} Crew orders lets your pirates board and retreat.</p></div><div><b>05 / Broadsides</b><p>The gauge over the enemy Cannons shows their charge. For the last 4s the target room is marked AIMED. A pirate standing there braces it, halving the fire and breach risk. Power Sails before it lands to dodge. A flame on the gauge means fire shot: marked 8s ahead, it passes your ward and burns an empty room, but a pirate standing there smothers it.</p></div><div><b>06 / Power</b><p>Six power total. Use − then +. The rail shows what each system really does and the main thing slowing it; tap it for the fix.</p></div><div><b>07 / Chart key</b><p>☠ Battle · ◇ Encounter · ☼ Port · ♛ Boss · ▧ Fog · ┄ Treacherous +2 fog, with a wreck (◈) to pick over on the way. A pirate, charm or bond aboard can open a third answer in an encounter. A last shipwright waits at depth 5.</p></div><div><b>08 / Enemy crew</b><p>They leave their posts for trouble aboard, so your aim can empty a room before a raid. Their symbols: ${(Object.keys(JOB_LEGEND) as JobKind[]).map(kind => `<span class="job-key">${jobSvg(kind)} ${JOB_LEGEND[kind]}</span>`).join(' · ')}.</p></div><div><b>09 / Quarters</b><p>Your sick bay. Hurt crew standing there heal 3 health a second, less with morale below 35. Fighting, fire, deep water or capture stops it. The fallen stay down. Enemy crew do not heal in theirs.</p></div><div><b>10 / The curse</b><p>At half hull the Pale Sovereign curses one of your rooms, once. After ${CURSE.seconds}s it costs ${CURSE.hull} hull and wrecks half the room. ${CURSE.crew} of your crew standing there when it falls hold it off. So does one who holds her Ward-witch for ${CURSE.hold}s, or the salvage rig’s bell, if you brought it home: Ring bell breaks it at once, and the bell is spent.</p></div></div><p class="story help-traits">${esc(skillsText(run?.player.crew))} Crew orders → Make this their post gives anyone another room. Every pirate wears one mark (▲ ● ◆ ■ ★ with an initial) on their card and on the ship. Pirates remember fires, wounds, wins and hard choices: low loyalty and low morale breed mutiny, shown on the chart. Open Crew there to see bonds (∞) and grudges (⚔).</p><div class="dialog-actions"><button id="close" class="primary">Aye, captain →</button>${run ? `<button class="secondary" id="to-title">Save &amp; return to title</button>` : ''}</div>${screen === 'battle' ? '<p class="modal-foot">Returning to the title keeps this battle’s opening: Continue restarts it paused.</p>' : ''}`, opener);
     $('#close')!.addEventListener('click', closeModal);
     $('#to-title')?.addEventListener('click', () => { closeModalSilently(); renderStart(); });
   }
@@ -428,7 +430,7 @@ export function createApp(env: AppEnv): AppHandle {
     app.innerHTML = header() + `<main class="battle-screen">
       <div class="battle-status"><div class="ship-status"><span class="status-label">${emblemSvg(SHIPS.wayward.emblem, 12)} WAYWARD</span><span class="hull-bar"><i id="player-hull-bar"></i></span><b id="player-hull"></b><span class="ward-label" id="player-ward"></span></div><div class="time-label" id="battle-time">00:00</div><div class="ship-status enemy-status"><span class="status-label">${emblemSvg(enemyShip.emblem, 12)} ${enemyShip.label.replace(/^THE /, '').replace(/ · .*/, '<span class="ship-kind">$&</span>')}</span><span class="hull-bar"><i id="enemy-hull-bar"></i></span><b id="enemy-hull"></b><span class="ward-label" id="enemy-ward"></span></div></div>
       <div class="battlefield" id="battlefield"><canvas id="battle-canvas" aria-label="Side-on cutaway view of your ship on the left and the enemy ship on the right"></canvas><div id="room-controls"></div><div class="pause-banner" id="pause-banner" aria-hidden="true"><span>Ⅱ PAUSED</span></div></div>
-      <div class="command-strip"><section class="coach" id="coach" hidden aria-labelledby="coach-title" aria-live="polite"><div class="coach-text"><b id="coach-title"></b> <span id="coach-body"></span> <em id="coach-example"></em></div><div class="coach-actions"><button class="primary" id="coach-ok">Got it</button><button class="secondary" id="coach-skip">Skip tips</button></div></section><p id="command-hint" aria-live="polite"><b id="hint-primary"></b><span id="hint-secondary"></span></p><span class="charge-badge" id="charge-badge"></span><span class="last-event" id="last-event"></span><button class="orders-button all-hands" id="all-hands" hidden>All hands</button><button class="orders-button" id="boarding-orders" aria-haspopup="dialog">Crew orders</button><button class="resume" id="pause">Resume ▶</button></div>
+      <div class="command-strip"><section class="coach" id="coach" hidden aria-labelledby="coach-title" aria-live="polite"><div class="coach-text"><b id="coach-title"></b> <span id="coach-body"></span> <em id="coach-example"></em></div><div class="coach-actions"><button class="primary" id="coach-ok">Got it</button><button class="secondary" id="coach-skip">Skip tips</button></div></section><p id="command-hint" aria-live="polite"><b id="hint-primary"></b><span id="hint-secondary"></span></p><span class="charge-badge" id="charge-badge"></span><span class="last-event" id="last-event"></span><button class="orders-button ring-bell" id="ring-bell" hidden>Ring bell</button><button class="orders-button all-hands" id="all-hands" hidden>All hands</button><button class="orders-button" id="boarding-orders" aria-haspopup="dialog">Crew orders</button><button class="resume" id="pause">Resume ▶</button></div>
       <div class="crew-roster" style="--crew-count:${player.crew.length}" aria-label="Crew">${player.crew.map((p, i) => `<button class="crew-card" data-crew="${esc(p.id)}" data-mark="${marks.get(p.id) ?? ''}" aria-pressed="false" style="--crew-color:${crewColors[i % 5]}"><span class="crew-avatar" aria-hidden="true"><span class="crew-mark">${markSvg(pirateMark(p.name, marks.get(p.id) ?? 'circle'), 18)}</span></span><span class="crew-name" id="crew-name-${i}"></span><span class="crew-trait" id="crew-trait-${i}"></span><span class="crew-location" id="crew-location-${i}"></span><span class="crew-vitals"><span class="crew-hp" id="crew-health-${i}"></span><span class="crew-morale" id="crew-morale-${i}"></span></span><span class="health-track"><i id="health-bar-${i}"></i></span></button>`).join('')}</div>
       <div class="power-rail"><div class="power-budget" id="power-budget" role="img"><small>POWER</small><strong id="power-free">0</strong><small>spare</small></div>${SYSTEMS.map(s => `<div class="system" data-system="${s}"><button class="power-step" data-power="${s}" data-delta="-1" aria-label="Remove power from ${labels[s]}">−</button><button class="system-label" data-select-system="${s}" aria-label="${esc(systemLabel(battle!, s))}"><span class="sym">${symbols[s]}</span><strong><span class="long">${labels[s]}</span><span class="short">${shortLabels[s]}</span></strong><small><b id="system-value-${s}"></b><span class="unit" id="system-unit-${s}"></span></small><em class="system-cause" id="system-cause-${s}"></em><span class="power-pips" id="pips-${s}"></span></button><button class="power-step" data-power="${s}" data-delta="1" aria-label="Add power to ${labels[s]}">+</button></div>`).join('')}</div></main>`;
     // Restored names are text, never markup.
@@ -456,6 +458,7 @@ export function createApp(env: AppEnv): AppHandle {
     app.querySelectorAll<HTMLButtonElement>('[data-select-system]').forEach(b => b.addEventListener('click', () => act(c => selectSystem(c, ui, b.dataset.selectSystem as System))));
     app.querySelectorAll<HTMLButtonElement>('[data-power]').forEach(b => b.addEventListener('click', () => { if (!battle || battle.result) return; pause(); allocate(player, b.dataset.power as System, Number(b.dataset.delta)); ui.feedback = null; updateBattleUI(); }));
     $('#all-hands')!.addEventListener('click', () => act(c => allHands(c, ui, features)));
+    $('#ring-bell')!.addEventListener('click', () => { act(c => soundBell(c, ui)); if (coach === 'curse' && battle && !liveCurse(battle)) dismissCoach(false); });
     $('#boarding-orders')!.addEventListener('click', event => showBoarding(event.currentTarget as HTMLElement));
     $('#coach-ok')!.addEventListener('click', () => dismissCoach(false));
     $('#coach-skip')!.addEventListener('click', () => dismissCoach(true));
@@ -474,7 +477,7 @@ export function createApp(env: AppEnv): AppHandle {
     command(battle); accumulated = 0; updateBattleUI(); draw();
   }
   // ---- teaching tips (#14) ------------------------------------------------
-  function showCoach(kind: 'aim' | 'hook' | 'fire') {
+  function showCoach(kind: Tip) {
     if (!battle || !run) return;
     const el = $('#coach')!;
     if (kind === 'aim') {
@@ -483,7 +486,7 @@ export function createApp(env: AppEnv): AppHandle {
       $('#coach-example')!.textContent = 'To aim: tap ✹ Cannons, then an enemy room. Then Resume ▶.';
       el.dataset.dock = 'crew';
     } else {
-      const tip = kind === 'hook' ? hookTipText(battle, firstVisibleHook(battle)!) : fireTipText(battle, fireWarning(battle)!);
+      const tip = kind === 'curse' ? curseTipText(battle, liveCurse(battle)!) : kind === 'hook' ? hookTipText(battle, firstVisibleHook(battle)!) : fireTipText(battle, fireWarning(battle)!);
       $('#coach-title')!.textContent = tip.title; $('#coach-body')!.textContent = tip.body; $('#coach-example')!.textContent = tip.example;
       el.dataset.dock = 'power';
     }
@@ -497,17 +500,17 @@ export function createApp(env: AppEnv): AppHandle {
     if (!run) return;
     const kind = coach; hideCoach();
     if (kind) run.tutorial[kind] = true;
-    if (skipAll) { run.tutorial.aim = true; run.tutorial.hook = true; run.tutorial.fire = true; }
+    if (skipAll) { run.tutorial.aim = true; run.tutorial.hook = true; run.tutorial.fire = true; run.tutorial.curse = true; }
     store.updateTutorial(run.tutorial);
     if (coachReturnFocus?.isConnected) coachReturnFocus.focus(); else $('#pause')?.focus({ preventScroll: true });
     coachReturnFocus = null;
     updateBattleUI();
   }
   function hideCoach() { const el = $('#coach'); if (el) el.hidden = true; coach = null; }
-  /** The first visible hostile hook and the first fire shot each pause once per voyage; later threats only warn. A tip counts as seen when the captain answers it, so a reload before that shows it again. */
+  /** The first visible hostile hook, the first fire shot and the Pale Sovereign's curse each pause once per voyage; later threats only warn. A tip counts as seen when the captain answers it, so a reload before that shows it again. */
   function checkTips(): boolean {
     if (!battle || !run || battle.result) return false;
-    const kind = !run.tutorial.hook && firstVisibleHook(battle) ? 'hook' : !run.tutorial.fire && fireWarning(battle) ? 'fire' : null;
+    const kind = !run.tutorial.curse && liveCurse(battle) ? 'curse' : !run.tutorial.hook && firstVisibleHook(battle) ? 'hook' : !run.tutorial.fire && fireWarning(battle) ? 'fire' : null;
     if (!kind) return false;
     battle.paused = true; accumulated = 0;
     showCoach(kind); updateBattleUI();
@@ -609,14 +612,17 @@ export function createApp(env: AppEnv): AppHandle {
     // selected, or an order armed, when the boarding tip paused the battle is no answer: that tip must still be seen.
     $('#coach')?.classList.toggle('yields', !!coach && (!!ui.feedback || (ui.mode !== 'inspect' && ui.mode !== coachMode) || (!!ui.selectedId && ui.selectedId !== coachSelected)));
     const hint = $('#command-hint'); if (hint && hint.dataset.tone !== prompt.primary.tone) hint.dataset.tone = prompt.primary.tone;
-    // Only the hint gives way to All hands: Crew orders and Resume keep their place, so a second tap as it
-    // leaves lands on the hint, never on Resume.
+    // Only the hint gives way to All hands and Ring bell: every other button keeps its place, so a second tap as one
+    // of them leaves lands on the hint, never on another order.
     const muster = $<HTMLButtonElement>('#all-hands'), away = awayFromPost(c);
     if (muster) {
       if (muster.hidden !== !away.length) { if (!away.length && doc.activeElement === muster) $('#pause')?.focus({ preventScroll: true }); muster.hidden = !away.length; }
       const label = `All hands: send crew back to their posts (${away.map(p => p.name).join(', ')} away)`;
       if (away.length && muster.getAttribute('aria-label') !== label) muster.setAttribute('aria-label', label);
     }
+    const bell = $<HTMLButtonElement>('#ring-bell'), ready = !!c.bell && !!liveCurse(c);
+    if (bell && bell.hidden === ready) { if (!ready && doc.activeElement === bell) $('#pause')?.focus({ preventScroll: true }); bell.hidden = !ready; }
+    if (bell && ready) { const label = `Ring the bell ${c.bell!.name} recovered: breaks the curse at once and spends the bell`; if (bell.getAttribute('aria-label') !== label) bell.setAttribute('aria-label', label); }
     set('last-event', c.events.at(-1) || '');
     set('charge-badge', `✹ ${Math.floor(player.charge * 100)}%`);
     player.crew.forEach((p, i) => {

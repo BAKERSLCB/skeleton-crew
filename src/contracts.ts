@@ -17,8 +17,8 @@ export type CommandMode = 'inspect' | 'move' | 'aim' | 'board' | 'retreat';
 export type Screen = 'map' | 'encounter' | 'battle' | 'port' | 'end';
 /** `battleSeed` is fixed at arrival so a reloaded battle reproduces the same opening (#21). */
 export interface Visit { id: string; nodeId: string; stock?: unknown; battleSeed?: number }
-/** Teaching tips already acknowledged or skipped on this voyage (#14). `fire` (#16) is absent until its tip was shown, as in older saves. */
-export interface TutorialState { aim: boolean; hook: boolean; fire?: boolean }
+/** Teaching tips already acknowledged or skipped on this voyage (#14). `fire` (#16) and `curse` (#29) are absent until their tip was shown, as in older saves. */
+export interface TutorialState { aim: boolean; hook: boolean; fire?: boolean; curse?: boolean }
 export interface RunState {
   seed: number; player: Ship; gold: number; equipment: Equipment; chart: Chart;
   currentNode: string; activeVisit: Visit | null; clearedNodeIds: string[];
@@ -31,7 +31,7 @@ export interface RunState {
   owed?: Owed[]; refit?: RefitId;
   /** The choice after the first battle won (#24). Absent on a voyage saved before there was one. */
   spoils?: Spoils;
-  /** The salvage rig's bell, once somebody has brought it home and she was sunk (#28). */
+  /** The salvage rig's bell, once somebody has brought it home and she was sunk (#28). It breaks one curse of the Pale Sovereign's (#29). */
   bell?: Bell;
   /** What happened, for the end of the voyage, and how it ended (#33). */
   tale: Tale; ending?: Ending;

@@ -28,6 +28,8 @@ export interface BattleFacts {
   together?: true;
   /** Hull the salvage rig's boarders had out of Cargo hold (#27), in a battle that was lost: no save ever holds one. */
   stripped?: number;
+  /** The Pale Sovereign's curse (#29): the hull it took, or who broke it with a bell or aboard her, and the hull a bell saved. Never in a save either. */
+  cursed?: number; broke?: { name: string; saved?: number };
   /** The Wayward's hull going in, if known, and at the end. */
   before?: number; after: number;
   /** On their feet when it ended, of everyone aboard. */
@@ -57,6 +59,7 @@ export function noteBattle(run: RunState, c: Combat, ledger?: BattleLedger) {
   const down = crew.filter(p => p.health <= 0), weakest = [...up].sort((a, b) => a.health - b.health)[0];
   run.tale.battles.push({
     nodeId: run.currentNode, won: c.result === 'win', seconds: Math.round(c.elapsed), ...(c.result === 'lose' && c.enemy.hull <= 0 ? { together: true } : {}), ...(c.result === 'lose' && c.strip?.taken ? { stripped: c.strip.taken } : {}),
+    ...(c.curse?.end === 'fell' && c.curse.hull ? { cursed: c.curse.hull } : c.curse?.end === 'bell' || c.curse?.end === 'seized' ? { broke: { name: c.curse.by![0], ...(c.curse.end === 'bell' ? { saved: c.curse.hull! } : {}) } } : {}),
     ...(ledger ? { before: ledger.startHull } : {}), after: c.player.hull, standing: up.length, crew: crew.length,
     boarded: names(ledger?.boarded ?? []), held: [...ledger?.held ?? []].flatMap(([id, room]) => names([id]).map(name => ({ name, room }))),
     downed: down.map(p => p.name), carried: down.filter(p => c.result === 'win' && ledger?.away.has(p.id)).map(p => p.name), weakest: weakest && weakest.health < HURT ? { name: weakest.name, health: Math.ceil(weakest.health) } : null,
@@ -81,9 +84,12 @@ const called = (n: ChartNode) => nodeName(n).replace(/^The /, 'the ');
 const sailed = (run: RunState) => { const route = [...run.clearedNodeIds, ...run.clearedNodeIds.includes(run.currentNode) ? [] : [run.currentNode]]; return route.slice(1).flatMap((to, i) => run.chart.edges.find(e => e.from === route[i] && e.to === to) ?? []); };
 const keptDeals = (run: RunState) => run.tale.kept.flatMap(o => dealOf(run.chart, o) || []);
 
-/** One true thing worth remembering: a boarding first, then a close call, then a promise that came true. */
+/** One true thing worth remembering: who broke the Pale Sovereign's curse, then who stole the bell, then a boarding, then a close call, then a promise that came true. */
 function highlightOf(run: RunState, whole: boolean): string | null {
   const battles = [...run.tale.battles].reverse(), at = run.bell && nodeAt(run.chart, run.bell.from), enemy = (b: BattleFacts) => called(nodeAt(run.chart, b.nodeId)!);
+  // What the bell did says more than how it was won, and names the same pirate.
+  const broken = battles.find(b => b.broke), broke = broken?.broke;
+  if (broke) return broke.saved === undefined ? `${broke.name} boarded ${enemy(broken!)} and broke her curse.` : `The bell ${broke.name} recovered broke the curse of ${enemy(broken!)} and saved ${hullText(broke.saved, run.player.maxHull)} hull.`;
   if (at) return `${run.bell!.name} took the bell of ${called(at)} and brought it home.`;
   const tell: ((b: BattleFacts) => string | false | null | undefined)[] = [
     b => { const h = b.held[0]; return h && `${h.name} boarded ${enemy(b)} and captured her ${ROOM_NAMES[h.room]}.`; },
@@ -103,7 +109,7 @@ function whyOf(run: RunState, ending: Ending, last: BattleFacts | undefined, who
   if (ending === 'victory' || ending === 'sunk') {
     if (!last) return '';
     const enemy = called(nodeAt(run.chart, last.nodeId)!);
-    if (ending === 'sunk') return `${last.before === undefined ? 'She' : `She went in with ${hullText(last.before, run.player.maxHull)} of ${run.player.maxHull} hull and`} held out for ${clock(last.seconds)}.${last.stripped ? ` Boarders had stripped ${hullText(last.stripped, run.player.maxHull)} hull from her Cargo hold.` : ''}${last.together ? ` ${upper(enemy)} went down with her.` : ''}`;
+    if (ending === 'sunk') return `${last.before === undefined ? 'She' : `She went in with ${hullText(last.before, run.player.maxHull)} of ${run.player.maxHull} hull and`} held out for ${clock(last.seconds)}.${last.stripped ? ` Boarders had stripped ${hullText(last.stripped, run.player.maxHull)} hull from her Cargo hold.` : ''}${last.cursed ? ` A curse had cost her ${hullText(last.cursed, run.player.maxHull)} hull.` : ''}${last.together ? ` ${upper(enemy)} went down with her.` : ''}`;
     const { carried } = last, stood = last.standing ? `${last.standing} of ${last.crew} ${last.standing > 1 ? 'were' : 'was'}` : 'Nobody was';
     return `${last.boarded.length ? 'Guns and boarders' : 'The guns alone'} sank ${enemy} in ${clock(last.seconds)}.${last.standing < last.crew ? ` ${stood} still standing${carried.length ? `; ${list(carried)} ${carried.length > 1 ? 'were' : 'was'} carried home` : ''}.` : ''}`;
   }

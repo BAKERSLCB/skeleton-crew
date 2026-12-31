@@ -7,6 +7,7 @@ import { comeToBlows, defends, foes, isRebel } from './revolt';
 import { haulIn, leaveLine, stepParties, type Line } from './parties';
 import { kindAt, planOf, spaceName, validLocation, type HullPlan } from './plans';
 import { captain, raidParty, rivalHelm } from './rival';
+import { liveCurse } from './curse';
 import { STRIP } from './strip';
 export type Faction = 'player' | 'enemy';
 export type ShipId = Faction;
@@ -116,7 +117,7 @@ function ai(c: Combat) {
   }
   // The final defender never leaves the ship. The next raider is always the first pirate at home: while a fire
   // or a repair keeps them busy the raid waits, rather than sending a fresh pirate and emptying another post.
-  if (invaded || jobs.size < 2 || c.boarding.hooks.enemy.cooldown > 0 || c.enemy.crew.some(p => p.shipId === 'player' || p.transit)) return;
+  if (invaded || jobs.size < 2 || liveCurse(c) || c.boarding.hooks.enemy.cooldown > 0 || c.enemy.crew.some(p => p.shipId === 'player' || p.transit)) return;
   const raider = c.enemy.crew.find(p => jobs.has(p))!, { kind } = jobs.get(raider)!;
   if (kind === 'post' || kind === 'rest') queueBoard(c, raider.id, c.strip ? STRIP.room : occupants(c, 'player', 0).some(q => q.faction === 'enemy') ? 1 : 0);
 }

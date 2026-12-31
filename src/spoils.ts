@@ -56,6 +56,7 @@ export const voyageModifiers = (run: Pick<RunState, 'equipment' | 'spoils'>): Co
 /** The voyage's battle, from a stable seed for each visit: a reload rebuilds the same opening (#21). */
 export function openBattle(run: RunState, boss: boolean): Combat {
   const c = createCombat(run.player, enemyAt(nodeAt(run.chart, run.currentNode)!) ?? boss, seeded(run.activeVisit?.battleSeed ?? visitSeed(run.seed, run.activeVisit?.id ?? '')), voyageModifiers(run));
+  if (boss && run.bell && !run.bell.spent) c.bell = { by: run.bell.by, name: run.bell.name };
   const spoil = spoilOf(run); if (spoil) c.events.push(`${spoil.name}: ${spoil.effect[0].toLowerCase()}${spoil.effect.slice(1)}`);
   return c;
 }

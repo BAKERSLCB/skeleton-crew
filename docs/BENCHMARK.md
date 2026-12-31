@@ -12,6 +12,7 @@ npm run benchmark -- --no-targets                  # leaves out the TARGETING CO
 npm run benchmark -- --no-sickbay                  # leaves out the SICK BAY COMPARISON
 npm run benchmark -- --crews                       # only the CREW COMPARISON; --kept nothing or cutlasses for half of it
 npm run benchmark -- --salvage                     # only the SALVAGE RIG COMPARISON: the depth-4 fight, before and after
+npm run benchmark -- --curse                       # only the CURSE COMPARISON: voyages with each answer to the Sovereign's curse, and without it
 npm run benchmark -- --no-pacing                   # leaves out the PACING COMPARISON
 npm run benchmark -- --weapons                     # adds the WEAPON COMPARISON
 ```
@@ -689,3 +690,47 @@ Whole voyages, seeds 1–100, no purchases. 37 of them meet the rig on the bench
 | Two raiders, the gunner stays | 100 → 99 | 4.5 → 60.5 |
 
 Figures further up for the second fight, for the salvage rig or for whole voyages were taken before this and are history. That goes for *Whole voyages with their gains*, *Other routes* and the crew tables too. The crews were run again without spoils: the best orders are still two raiders at 3 / 3 for both, now 13.1 hull for the Old Watch and 13.6 for the Red.
+
+## The Pale Sovereign's curse (#29)
+
+`npm run benchmark -- --curse`, seeds 1–100. Whole voyages on the benchmark's route, no purchases. The orders are the usual ones, and the answer is added to them once she speaks. **Before** is the same voyage with no curse, and gives the same figures as the commit before it. Rules: `src/curse.ts`.
+
+Voyages won out of 100:
+
+| Crew and orders | Before | Ignored | Two stand in the room | One boards her Ward-witch | The bell |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Old Watch, original stations | 97 | 96 | 98 | 97 | 98 |
+| Old Watch, only what the tips say | 99 | 95 | 99 | 99 | 99 |
+| Old Watch, Rook at Cannons + defend visible threats | 100 | 100 | 100 | 100 | 100 |
+| Old Watch, original stations + brace the marked room | 100 | 100 | 100 | 100 | 100 |
+| Old Watch, Rook + Nell at Cannons + power 3 / 3 | 100 | 100 | 100 | 100 | 100 |
+| Red Watch, everyone at their post | 94 | 89 | 96 | 96 | 96 |
+| Red Watch, posts + defend visible threats | 100 | 100 | 100 | 100 | 100 |
+| Red Watch, posts + defend + power 3 / 3 | 100 | 100 | 100 | 100 | 100 |
+| Old Watch, two raiders + power 3 / 3 | 100 | 100 | 100 | 100 | 100 |
+| Red Watch, two raiders + power 3 / 3 | 100 | 100 | 100 | 100 | 100 |
+
+Average hull lost to the Sovereign:
+
+| Crew and orders | Before | Ignored | Two stand in the room | One boards her Ward-witch | The bell |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Old Watch, original stations | 60.3 | **80.4** | 60.7 | 59.7 | 60.2 |
+| Old Watch, only what the tips say | 63.7 | **84.0** | 63.8 | 62.1 | 63.4 |
+| Old Watch, Rook at Cannons + defend visible threats | 56.7 | **77.8** | 55.3 | 56.0 | 56.0 |
+| Old Watch, original stations + brace the marked room | 45.3 | **65.7** | 45.2 | 44.7 | 44.7 |
+| Old Watch, Rook + Nell at Cannons + power 3 / 3 | 0 | **15.3** | 0.1 | 0 | 0 |
+| Red Watch, everyone at their post | 113.6 | **132.2** | 109.4 | 111.2 | 111.2 |
+| Red Watch, posts + defend visible threats | 91.7 | **114.0** | 88.7 | 90.0 | 90.0 |
+| Red Watch, posts + defend + power 3 / 3 | 23.8 | **47.8** | 24.1 | 24.3 | 24.3 |
+| Old Watch, two raiders + power 3 / 3 | 1.7 | **20.6** | 6.6 | 6.1 | 1.5 |
+| Red Watch, two raiders + power 3 / 3 | 0.3 | **18.5** | 12.3 | 3.3 | 0.3 |
+
+- **With the crew at home, any of the three answers keeps the fight where it was.** No row moves by more than 2 voyages, or by more than about 4 hull.
+- **A raiding party has to think about it.** With two away there is one left at home, so standing in the room fails 25 times in 100 for the Old Watch and 60 for the Red. The two aboard can go next door to her Ward-witch, which fails 20 and 15 times. No voyage was lost to it.
+- With raiders who break it from aboard, and otherwise whoever is left standing in the room, both crews' best orders are still two raiders at 3 / 3, and still close (`src/crews.test.ts`, seeds 1–10).
+- **Ignoring it costs 15 to 24 hull and up to 5 voyages in a hundred.** Most of those captains still win.
+- **An answer is sometimes a little better than no curse at all**, because she throws no new hook while it runs.
+- Rook and Nell at our Cannons hold it off by accident 24 times in 100, when that is the room she marks.
+- The benchmark's captain never misses the warning, so these are the figures for a captain who sees it.
+
+The other tables on this page give no order for the curse. Their rows for the Sovereign, taken before it, are history: today those captains are the ones who ignore it.

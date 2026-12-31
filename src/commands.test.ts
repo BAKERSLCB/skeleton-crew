@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createCombat, makeShip, seeded, step, type Combat } from './combat';
 import { finalizeBoarding, moveCrewById, queueBoard, queueRetreat, stepBoarding } from './boarding';
 import type { FeatureAdapters } from './contracts';
-import { chooseBoard, chooseCancel, chooseRetreat, commandPrompt, createCommandUI, roomLabel, selectCrew, selectSystem, syncCommands, tapRoom, type CommandUI } from './commands';
+import { chooseBoard, chooseCancel, chooseRetreat, commandPrompt, createCommandUI, roomLabel, selectCrew, selectSystem, soundBell, syncCommands, tapRoom, type CommandUI } from './commands';
 import { firstVisibleHook, hookTipText, playerThreats, threatBadge, threatText } from './threats';
 
 const features: FeatureAdapters = { boarding: { queueBoard, queueRetreat, moveCrewById, stepBoarding, finalizeBoarding, mount: () => ({ dispose() {} }) } };
@@ -229,5 +229,51 @@ describe('visible boarding threats with the real enemy AI (#14)', () => {
     c.player.crew[0].travel = 0;
     c.player.crew[0].room = 5;
     expect(hookTipText(c, hook!).example).toBe('Try: select Nell, then tap your Cannons.');
+  });
+});
+
+describe('one warning line for the Pale Sovereign’s curse as well (#29)', () => {
+  /** Her fight just after she has cursed Bilge pumps, paused, with nothing else going on. */
+  function cursed() {
+    const c = createCombat(makeShip(), true, seeded(5)); c.boarding.aiEnabled = false; c.player.power.cannons = c.enemy.power.cannons = 0; c.enemy.hull = 85;
+    run(c, .1); c.curse!.room = 3; return c;
+  }
+  const lead = (c: Combat, ui: CommandUI) => commandPrompt(c, ui).primary.text;
+  const warning = /^⚠ Curse on your Bilge pumps in \d+s: −20 hull\./;
+  it('leads when nothing is more pressing, retires an older answer and gives way to a new one', () => {
+    const c = cursed(), ui = createCommandUI(); expect(lead(c, ui)).toMatch(warning); expect(commandPrompt(c, ui).primary.tone).toBe('danger');
+    c.curse = undefined; tapRoom(c, ui, 'enemy', 3, features); expect(lead(c, ui)).toMatch(/^Enemy Bilge pumps/); run(c, .1, ui); expect(c.curse).toBeDefined(); expect(ui.feedback).toBeNull();
+    c.curse!.room = 3; tapRoom(c, ui, 'enemy', 1, features); expect(lead(c, ui)).toMatch(/^Enemy Ward-witch: 100% condition · hold it to break the curse/);
+    c.paused = false; expect(tapRoom(c, ui, 'enemy', 1, features).kind).toBe('paused'); expect(lead(c, ui)).toMatch(warning);
+  });
+  it('gives way to a pirate selected while paused, so the captain can read how to send them', () => {
+    const c = cursed(), ui = createCommandUI(); selectCrew(c, ui, 'vesper'); expect(prompt(c, ui)).toMatch(/^Vesper in Ward-witch → tap one of your rooms.* \| ⚠ Curse on your Bilge pumps/);
+    chooseBoard(c, ui); expect(lead(c, ui)).toMatch(/^Board with Vesper: tap an enemy room/); c.paused = false; expect(lead(c, ui)).toMatch(warning);
+  });
+  it('a boarder nobody answers comes first; once crew are on the way there the curse does', () => {
+    const c = cursed(), ui = createCommandUI(), raider = c.enemy.crew[0]; raider.shipId = 'player'; raider.room = raider.destination = 2;
+    expect(prompt(c, ui)).toMatch(/^⚠ Brine is fighting in your Sails\..* \| ⚠ Curse on your Bilge pumps/); moveCrewById(c, 'nell', 'player', 2);
+    expect(prompt(c, ui)).toMatch(/^⚠ Curse on your Bilge pumps.* \| ⚠ Brine is fighting in your Sails/);
+  });
+  it('a broadside and the curse are told in the order they land', () => {
+    const c = cursed(), ui = createCommandUI(); c.enemy.power.cannons = 2; c.incoming = 2; c.enemy.charge = 1 - 3 / 16.5;
+    expect(prompt(c, ui)).toMatch(/^⚠ Broadside at your Sails in 3s\..* \| ⚠ Curse on your Bilge pumps in 25s/); c.curse!.seconds = 2;
+    expect(prompt(c, ui)).toMatch(/^⚠ Curse on your Bilge pumps in 2s.* \| ⚠ Broadside at your Sails/);
+  });
+  it('names whoever is stopping it, and says so before inviting them to leave', () => {
+    const c = cursed(), ui = createCommandUI(), vesper = c.player.crew[2]; moveCrewById(c, 'vesper', 'player', 3); run(c, 5);
+    expect(lead(c, ui)).toBe('Curse on your Bilge pumps in 20s. Nell and Vesper will hold it off: keep them there.'); expect(commandPrompt(c, ui).primary.tone).toBe('info');
+    vesper.shipId = 'enemy'; vesper.room = vesper.destination = 1; run(c, .5); selectCrew(c, ui, 'vesper'); expect(lead(c, ui)).toBe('Vesper is breaking the curse in her Ward-witch: 3s.');
+    // Too late to finish, she is nobody to wait for: the alarm keeps the line, with the bell in it.
+    selectCrew(c, ui, 'vesper'); c.curse!.seconds = 2; c.bell = { by: 'nell', name: 'Nell' }; expect(commandPrompt(c, ui).primary).toEqual({ text: '⚠ Curse on your Bilge pumps in 2s: −20 hull. Stand 2 crew there, or ring the bell.', tone: 'danger' });
+  });
+  it('labels both rooms, and only while it runs', () => {
+    const c = cursed(), ui = createCommandUI(); expect(roomLabel(c, ui, 'player', 3)).toBe('Select Nell in Bilge pumps · cursed'); expect(roomLabel(c, ui, 'enemy', 1)).toMatch(/ · hold it to break the curse$/); expect(roomLabel(c, ui, 'player', 2) + roomLabel(c, ui, 'enemy', 0)).not.toMatch(/curse/);
+    run(c, 25); expect(roomLabel(c, ui, 'player', 3) + roomLabel(c, ui, 'enemy', 1)).not.toMatch(/curse/); expect(lead(c, ui)).not.toMatch(/urse/);
+  });
+  it('one tap rings the bell, running or not; without one, or a second time, it only says why', () => {
+    const c = cursed(), ui = createCommandUI(); expect(soundBell(c, ui)).toMatchObject({ ok: false, message: 'There is no curse for a bell to break.' }); expect(c.curse!.end).toBeUndefined();
+    c.bell = { by: 'nell', name: 'Nell' }; c.paused = false; expect(soundBell(c, ui)).toMatchObject({ ok: true, message: 'The bell Nell recovered breaks the curse on your Bilge pumps. It is spent.' }); expect(c.paused).toBe(false);
+    expect(soundBell(c, ui)).toMatchObject({ ok: false, message: 'The bell is spent.' }); expect(ui.feedback!.text).toMatch(/^The bell Nell recovered breaks the curse/); c.result = 'win'; expect(soundBell(c, ui).message).toBe('The battle is over.');
   });
 });

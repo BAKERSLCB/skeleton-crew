@@ -24,6 +24,10 @@ A fantasy pirate, FTL-style real-time-with-pause roguelite for **landscape iPhon
 
 **Your guns:** you always own Roundshot. The port sells **Chainshot**: a hit past the enemy ward stops the system it strikes for 3 seconds (**JAMMED**), for less hull damage. Aimed at the Pale Sovereign’s Cannons it saves hull, though that fight then lasts about a quarter longer. Against the Black Fin, or aimed anywhere else, Roundshot is usually better. Load either one for nothing, in port or in **Crew orders** before a battle starts. A reload keeps your choice.
 
+**The Sovereign’s curse:** at half hull she curses one of your rooms. After 25 seconds that costs 20 hull and wrecks half the room. Stand two crew there, or have one hold her Ward-witch for 3 seconds, and it is broken.
+
+**The stolen bell:** a bell hangs in the salvage rig’s Cargo hold. Taking it is optional. Board that hold, keep it for 3 seconds, then order whoever has the bell to **Retreat**: it is yours once they are home and she is sunk. Against the Sovereign, **Ring bell** breaks her curse at once. It works once in a voyage.
+
 A fight with the Black Fin lasts about **1½ to 2½ active minutes**, the Pale Sovereign about **3 to 5**, excluding tactical pauses. The game saves your voyage in this browser. If you reload during combat, **Continue** restores the start of that battle, paused.
 
 

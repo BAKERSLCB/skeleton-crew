@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { portraitUrl } from './battle-art';
+import type { Policy } from './benchmark';
 import { bestOrders, compareCrews, crewRow } from './benchmark-crews';
+import { answering } from './benchmark-curse';
 import { finalizeBoarding, moveCrewById, queueBoard, queueRetreat, stepBoarding } from './boarding';
 import { passages } from './chart';
 import { createCombat, homeStation, legalPower, makeShip, step, type Pirate } from './combat';
@@ -95,7 +97,9 @@ describe('the two starting crews (#34)', () => {
     for (const p of [...OLD, ...RED.slice(0, 2)]) expect(blow(p, 'enemy')).toEqual([5, 5]);
   });
   it('keeps the crews close when each gets its best orders, and the Old Watch the better one at home', () => {
-    const rows = compareCrews([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], ['defend', 'defend-power', 'raid-two-power'], [false]), old = bestOrders(rows, 'old-watch'), red = bestOrders(rows, 'red-watch');
+    // The best orders answer the Sovereign's curse too (#29): raiders aboard go next door and break it, and otherwise whoever is left stands in the room.
+    const answered = (p: Policy) => answering(answering(p, 'defended'), 'seized');
+    const rows = compareCrews([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], ['defend', 'defend-power', 'raid-two-power'], [false], answered), old = bestOrders(rows, 'old-watch'), red = bestOrders(rows, 'red-watch');
     for (const best of [old, red]) { expect([best.policy, best.wins]).toEqual(['raid-two-power', 10]); expect(best.boss).toBeLessThan(6); expect(best.down).toBeGreaterThan(1); }
     // With both raiders away nobody keeps the salvage rig out of Cargo hold (#27). It costs either crew alike.
     for (const best of [old, red]) expect(best.early).toBeLessThan(16); expect(Math.abs(old.early + old.boss - red.early - red.boss)).toBeLessThan(6);

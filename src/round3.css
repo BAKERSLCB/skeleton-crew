@@ -189,13 +189,17 @@
 }
 @media(min-width:1101px){.system-label{padding-left:34px;gap:4px}}
 
-/* ---- All hands (#45): takes its width from the hint only, so Crew orders and Resume never move ---- */
-.all-hands{border-color:var(--brass);color:#f0dba5}
-.all-hands[hidden]{display:none}
-@media(max-width:900px),(max-height:470px){.all-hands{width:52px;padding:4px;line-height:1.2;white-space:normal}}
+/* ---- All hands (#45): takes its width from the hint only, so no other button moves ---- */
+.all-hands,.ring-bell{border-color:var(--brass);color:#f0dba5}
+:is(.all-hands,.ring-bell)[hidden]{display:none}
+/* Its place stays empty while the bell stands beside it, or a second tap would ring the bell. */
+.ring-bell:not([hidden])+.all-hands[hidden]{display:block;visibility:hidden}
+/* The recovered bell (#29) shows only while there is a curse to break, so it is filled: the one button of the moment. */
+.ring-bell{background:#4a3a6b;border-color:#d9b8ff;color:#fff}
+@media(max-width:900px),(max-height:470px){:is(.all-hands,.ring-bell){width:52px;padding:4px;line-height:1.2;white-space:normal}}
 @media(max-width:600px) and (min-height:471px){
-  .command-strip{grid-template-columns:1fr auto auto auto}
-  .all-hands{grid-column:2}.orders-button:not(.all-hands){grid-column:3}.command-strip .resume{grid-column:4}
+  .command-strip{grid-template-columns:1fr auto auto auto auto}
+  .ring-bell{grid-column:2}.all-hands{grid-column:3}.orders-button:not(.all-hands,.ring-bell){grid-column:4}.command-strip .resume{grid-column:5}
 }
 
 /* ---- enemy job symbols in the field guide (#47) ---- */
