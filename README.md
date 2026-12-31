@@ -65,6 +65,8 @@ Play [the landscape duel](http://localhost:5173/skeleton-crew/horizon.html) on o
 
 Play [the fleet battle](http://localhost:5173/skeleton-crew/fleet.html), the same four hulls on the real combat engine. See [the guide](docs/FLEET.md), [the rules](docs/FLEET-RULES.md) and [the touch playtest](docs/FLEET-PLAYTEST.md). The [handover](docs/HANDOVER.md) covers the rest of the game.
 
+Try [The Heist](http://localhost:5173/skeleton-crew/fleet.html?mission=raid) in the fleet preview. Board the marked hold, grab the pay chest and get it home while both ships float. See the [raid guide and playtests](docs/CARGO-RAID.md).
+
 `npm run build` writes the playtests to `work/ink-preview/`. The Pages build in `dist/` contains the original voyage and the separate fleet preview.
 
 ## Develop and verify

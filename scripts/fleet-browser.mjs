@@ -1,14 +1,17 @@
 // Plays fleet.html on a phone-sized screen. Run with an installed Playwright or PLAYWRIGHT_CORE. See docs/FLEET.md.
-//   node scripts/fleet-browser.mjs [url] [--engines chromium,webkit] [--edges]     CAPTURES=dir saves pictures
+//   node scripts/fleet-browser.mjs [url] [--engines chromium,webkit] [--edges | --raid]     CAPTURES=dir saves pictures
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { touchOrders } from './fleet-touch.mjs';
+import { playRaid } from './fleet-raid.mjs';
 const core = process.env.PLAYWRIGHT_CORE;
 const playwright = core ? await import(core) : createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2), flag = args.indexOf('--engines');
 const engines = (flag >= 0 ? args.splice(flag, 2)[1] : 'webkit,chromium').split(',');
 const edges = args.includes('--edges');
 if (edges) args.splice(args.indexOf('--edges'), 1);
+const raids = args.includes('--raid');
+if (raids) args.splice(args.indexOf('--raid'), 1);
 const url = new URL(args[0] || 'http://127.0.0.1:5173/skeleton-crew/fleet.html');
 const ships = [['sloop', 3, 2, 4], ['brigantine', 4, 3, 6], ['frigate', 5, 4, 10], ['galleon', 7, 4, 14]];
 const KEY = 'skeleton-crew.fleet-battle';
@@ -470,6 +473,11 @@ for (const name of engines) {
         await touchOrders(browser, name, url, { width, height });
         console.log(name, width, height, 'passed 26 crew taps and 20 rooms each for Aim and Board');
       }
+      continue;
+    }
+    await playRaid(browser, name, url, 480, 300, 'brigantine');
+    if (raids) {
+      await playRaid(browser, name, url, 568, 320, 'galleon');
       continue;
     }
     await touchOrders(browser, name, url);
