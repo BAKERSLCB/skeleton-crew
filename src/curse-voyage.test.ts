@@ -42,11 +42,11 @@ const lines = (run: RunState, words: RegExp) => run.journal.filter(line => words
 describe('a voyage that ends with the Pale Sovereign’s curse (#29)', () => {
   it('is won by standing in the room, by boarding without a bell, by the bell and without any answer, and paid once each time', () => {
     for (const [orders, bell, end, log, highlight] of [
-      [guard, undefined, 'defended', /^Sank .* stood in .* and held off her curse\./, null], [board, undefined, 'seized', / Nell broke her curse in her own Ward-witch\./, 'Nell boarded the Pale Sovereign and broke her curse.'],
-      [ringBell, BELL, 'bell', / The bell Nell recovered broke her curse on our .* and saved 20 hull\./, 'The bell Nell recovered broke the curse of the Pale Sovereign.'], [undefined, undefined, 'fell', / Her curse fell on our .*: −20 hull\./, null],
+      [guard, undefined, 'defended', /^Nell and Vesper stood in .* and held off her curse\.$/, null], [board, undefined, 'seized', /^Nell broke her curse in her own Ward-witch\.$/, 'Nell boarded the Pale Sovereign and broke her curse.'],
+      [ringBell, BELL, 'bell', /^The bell Nell recovered broke her curse on our .* and saved 20 hull\.$/, 'The bell Nell recovered broke the curse of the Pale Sovereign.'], [undefined, undefined, 'fell', /^Her curse fell on our .*: −20 hull\.$/, null],
     ] as const) {
       const run = atBoss(22, bell), fight = play(run, orders as Orders); expect([end, fight.c.result, fight.c.curse?.end]).toEqual([end, 'win', end]); settle(run, fight);
-      expect(run.gold).toBe(25 + 65); expect(run.terminalOutcome).toBe('win'); expect(lines(run, log)).toHaveLength(1); expect(lines(run, /curse/)).toHaveLength(1);
+      expect(run.gold).toBe(25 + 65); expect(run.terminalOutcome).toBe('win'); expect(lines(run, log)).toHaveLength(1); expect(lines(run, /curse/)).toHaveLength(1); expect(lines(run, /^Sank .* Plundered 65 gold/)).toHaveLength(1);
       expect(run.bell).toEqual(bell && { ...bell, spent: true }); if (highlight) expect(recapOf(run)!.highlight).toBe(highlight);
     }
   });
@@ -65,7 +65,7 @@ describe('a voyage that ends with the Pale Sovereign’s curse (#29)', () => {
   it('a ship sunk while the curse still runs takes it down with her, whichever sinks, and when both do', () => {
     for (const [ours, hers, result] of [[90, 0, 'win'], [0, 30, 'lose'], [0, 0, 'lose']] as const) {
       const run = atBoss(), fight = play(run, undefined, c => !!liveCurse(c)); fight.c.player.hull = ours; fight.c.enemy.hull = hers; step(fight.c, .1);
-      expect(fight.c.result).toBe(result); settle(run, fight); expect(lines(run, / ?Her curse never fell\.$| Her curse never fell\. /)).toHaveLength(1); expect(run.player.hull).toBe(ours); expect(run.gold).toBe(result === 'win' ? 90 : 25);
+      expect(fight.c.result).toBe(result); settle(run, fight); expect(lines(run, /^Her curse never fell\.$/)).toHaveLength(1); expect(run.player.hull).toBe(ours); expect(run.gold).toBe(result === 'win' ? 90 : 25);
     }
   });
   it('a reload in the middle opens the same fight, with the same curse and the bell unspent', () => {

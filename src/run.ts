@@ -4,12 +4,12 @@ import { makeExpandedShip } from './roster';
 import { generateChart, nodeAt, reachableFrom, START } from './chart';
 import type { FeatureAdapters, RunState } from './contracts';
 import { createCrewMemory, createMutinyState, ensureRecords, recordBattle, recordEncounter, recordFogContact, recordLowMorale, type BattleLedger } from './crew-memory';
-import { curseLog } from './curse';
 import { encounterAnswers, hullAfter, moraleAfter } from './encounters';
 import { nodeName } from './identity';
 import { promise, settleOwed } from './owed';
 import { ROUGH } from './story-deck';
 import { hullText } from './text';
+import { curseLog } from './curse';
 import { createTale, noteBattle, type Ending } from './recap';
 export const FOG = { initialFront: -2, damage: 30, fatalContacts: 2, /** Depths between ship and fog after a first contact. */ escape: 1 } as const;
 export const REWARDS = { battle: 35, boss: 65, morale: 8 } as const;
@@ -109,8 +109,8 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     // The recap needs the battle as it ended: the rescue and the recovery below hide a close call.
     noteBattle(run, combat, outcome.ledger);
     if (combat.curse?.end === 'bell' && run.bell) run.bell = { ...run.bell, spent: true };
-    const curse = curseLog(combat);
-    if (combat.result === 'lose' || run.player.hull <= 0) { if (curse) run.journal.push(curse); endRun(run, 'lose', `The Wayward sank to ${nodeName(node)}`); run.journal.push(run.terminalReason); return true; }
+    const curse = curseLog(combat); if (curse) run.journal.push(curse);
+    if (combat.result === 'lose' || run.player.hull <= 0) { endRun(run, 'lose', `The Wayward sank to ${nodeName(node)}`); run.journal.push(run.terminalReason); return true; }
     // B's rescue/cleanup must happen before the canonical award and recovery.
     run.pendingTransition = true;
     features.boarding?.finalizeBoarding(combat);
@@ -118,7 +118,7 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     recordBattle(run, combat, outcome.ledger);
     const reward = node.kind === 'boss' ? REWARDS.boss : REWARDS.battle;
     run.gold += reward; run.player.crew.forEach(p => { p.health = 100; p.morale = clamp(p.morale + REWARDS.morale, 0, 100); });
-    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${curse && ` ${curse}`}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
+    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
   } else if (run.screen !== 'port' || node.kind !== 'port') return false;
   run.pendingTransition = false;
   recordLowMorale(run);

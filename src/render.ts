@@ -7,10 +7,10 @@ import { stationWorker, aimThreshold, clamp, healingRate, incomingBroadside, ROO
 import { arrivalSeconds, walking } from './movement';
 import { isDeck, LOCATION_NAMES } from './locations';
 import { roomIndex, crewColor, drawCrew, type CrewArt } from './render-crew';
+import { CURSE, curseBadge, curseMet, liveCurse, sourceBadge, type Curse } from './curse';
 import { isJammed, jamText } from './chainshot';
 import { loadsFire } from './fire-shot';
 import { enemyOf } from './profiles';
-import { CURSE, curseBadge, curseMet, liveCurse, sourceBadge, type Curse } from './curse';
 import { playerThreats, sharedBadge, threatBadge, type Threat } from './threats';
 
 export { colors } from './render-crew';

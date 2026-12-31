@@ -8,14 +8,15 @@ export function soundFor(cue: Cue): Sfx | null {
     case 'impact': return 'hull';
     case 'ward-hit': return 'ward';
     case 'ward-break': return 'ward-break';
+    case 'curse': return 'mutiny';
+    case 'curse-broken': return 'heal';
     case 'ignite': return 'fire';
     case 'extinguish': case 'sealed': case 'smothered': return cue.ship === 'player' ? 'heal' : null;
     case 'hook': case 'harpoon': return 'hook';
     case 'harpoon-hit': return 'hull';
     case 'line-parted': case 'jam': return 'clash';
     case 'clash': return 'clash';
-    case 'revolt': case 'curse': return 'mutiny';
-    case 'curse-broken': return 'heal';
+    case 'revolt': return 'mutiny';
     default: return null;
   }
 }

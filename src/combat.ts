@@ -79,10 +79,10 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   broadsides?: number;
   /** The voyage's salvage rig only (#27): what her boarders are doing to our Cargo hold. */
   strip?: Strip;
-  /** The Pale Sovereign only (#29): her curse, absent until she is down to half hull. And the bell brought to the fight, which breaks it once. */
-  curse?: Curse; bell?: { by: string; name: string };
   /** The enemy system the captain's chainshot has stopped (#25), and for how long. */
   jam?: Jam;
+  /** The Pale Sovereign only (#29): her curse, absent until she is down to half hull. And the bell brought to the fight, which breaks it once. */
+  curse?: Curse; bell?: { by: string; name: string };
   /** Fleet battles only: cannonballs crossing the water. */
   shots?: Shot[];
   /** Fleet battles only: the water between the ships and both helms (#73). */

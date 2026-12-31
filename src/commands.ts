@@ -14,6 +14,7 @@
 import { healingRate, homeStation, incomingBroadside, postOf, stationWorker, SICK_BAY, sickBayStop, type Combat, type Pirate, type System } from './combat';
 import { cancelBoard, engaged, occupants, stationary, type CommandMode, type ShipId } from './boarding';
 import { routeRoomOrder, type FeatureAdapters } from './contracts';
+import { CURSE, curseMet, curseText, liveCurse, ringBell } from './curse';
 import { jobText, openPosts } from './enemy-crew';
 import { escapeText } from './helm';
 import { arrivalSeconds, tripOf } from './movement';
@@ -24,7 +25,6 @@ import { enemyOf, profileOf } from './profiles';
 import { upper } from './text';
 import { healingText, sickBayAdvice, sickBayInfo, systemInfo } from './readouts';
 import { isJammed } from './chainshot';
-import { CURSE, curseMet, curseText, liveCurse, ringBell } from './curse';
 import { harmless, isNewAlert, playerThreats, threatKey, threatText } from './threats';
 
 export type Tone = 'danger' | 'error' | 'info' | 'ok' | 'guide';

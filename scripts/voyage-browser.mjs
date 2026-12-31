@@ -867,7 +867,7 @@ async function curse(v, url) {
   await v.says('#command-hint', new RegExp(`Curse on your ${ROOMS[room]} in \\d+s\\. .* and .* will hold it off: keep them there\\.`)); await v.allReachable(); await v.snap('curse-guarded');
   await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(14.4)), 'running'); await v.snap('curse-broken'); assert.doesNotMatch(await v.$('#command-hint').textContent(), /urse/);
   await v.pause(); await v.press('#all-hands'); await v.resume(); assert.equal(await v.play(), 'over');
-  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign/); await v.held(/ stood in .* and held off her curse\./);
+  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign/); await v.held(/stood in .* and held off her curse\./);
 }
 /** One of the crew breaks it in her Ward-witch, with no bell aboard. */
 async function curseBoarded(v, url) {
@@ -875,7 +875,7 @@ async function curseBoarded(v, url) {
   await v.raid('nell', 1); await v.says('#command-hint', /Nell is breaking the curse in her Ward-witch: \ds\./); await v.snap('curse-breaking');
   await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(3.4)), 'running'); await v.pause(); assert.doesNotMatch(await v.$('#command-hint').textContent(), /urse/); await v.snap('curse-broken-aboard');
   await v.retreat('nell'); assert.equal(await v.play(), 'over');
-  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^Guns and boarders sank the Pale Sovereign/, /^Nell boarded the Pale Sovereign and broke her curse\.$/); await v.held(/ Nell broke her curse in her own Ward-witch\./);
+  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^Guns and boarders sank the Pale Sovereign/, /^Nell boarded the Pale Sovereign and broke her curse\.$/); await v.held(/Nell broke her curse in her own Ward-witch\./);
 }
 /** A recovered bell breaks it with one button, once, whatever is pressed after it. */
 async function curseBell(v, url) {
@@ -885,7 +885,7 @@ async function curseBell(v, url) {
   await v.reachable('#all-hands'); await v.allReachable(); await v.snap('curse-bell-and-all-hands');
   await v.$('#ring-bell').evaluate(b => { b.click(); b.click(); }); await v.says('#hint-primary', `The bell Nell recovered breaks the curse on your ${ROOMS[room]}. It is spent.`); assert(!await v.$('#ring-bell').isVisible()); await v.snap('curse-bell-rung');
   await v.press('#all-hands'); await v.resume(); assert.equal(await v.play(), 'over');
-  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign/); await v.held(/ The bell Nell recovered broke her curse on our .* and saved 20 hull\./);
+  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign/); await v.held(/The bell Nell recovered broke her curse on our .* and saved 20 hull\./);
 }
 /** Seeds 7 and 2, a crew near revolt and an idol about to wake: the fullest panels a chart can show, and nothing is cut off. */
 async function promised(v, url) {
