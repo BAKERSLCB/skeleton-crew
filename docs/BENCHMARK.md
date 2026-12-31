@@ -688,6 +688,8 @@ Voyages won out of 100:
 | Red Watch, everyone at their post | 94 | 89 | 96 | 96 | 96 |
 | Red Watch, posts + defend visible threats | 100 | 100 | 100 | 100 | 100 |
 | Red Watch, posts + defend + power 3 / 3 | 100 | 100 | 100 | 100 | 100 |
+| Old Watch, two raiders + power 3 / 3 | 100 | 100 | 100 | 100 | 100 |
+| Red Watch, two raiders + power 3 / 3 | 100 | 100 | 100 | 100 | 100 |
 
 Average hull lost to the Sovereign:
 
@@ -701,11 +703,15 @@ Average hull lost to the Sovereign:
 | Red Watch, everyone at their post | 113.6 | **132.2** | 109.4 | 111.2 | 111.2 |
 | Red Watch, posts + defend visible threats | 91.7 | **114.0** | 88.7 | 90.0 | 90.0 |
 | Red Watch, posts + defend + power 3 / 3 | 23.8 | **47.8** | 24.1 | 24.3 | 24.3 |
+| Old Watch, two raiders + power 3 / 3 | 1.7 | **20.6** | 6.6 | 6.1 | 1.5 |
+| Red Watch, two raiders + power 3 / 3 | 0.3 | **18.5** | 12.3 | 3.3 | 0.3 |
 
-- **Any of the three answers keeps the fight where it was.** No row moves by more than 2 voyages.
+- **With the crew at home, any of the three answers keeps the fight where it was.** No row moves by more than 2 voyages, or by more than about 4 hull.
+- **A raiding party has to think about it.** With two away there is one left at home, so standing in the room fails 25 times in 100 for the Old Watch and 60 for the Red. The two aboard can go next door to her Ward-witch, which fails 20 and 15 times, mostly because both are down by then. No voyage was lost to it.
+- With raiders who break it from aboard, and otherwise whoever is left standing in the room, both crews' best orders are still two raiders at 3 / 3, and still close (`src/crews.test.ts`, seeds 1–10).
 - **Ignoring it costs 15 to 24 hull and up to 5 voyages in a hundred.** Most of those captains still win.
 - **An answer is sometimes a little better than no curse at all**, because she throws no new hook while it runs.
-- Two pirates at Cannons hold it off by accident 24 times in 100, when that is the room she marks.
-- The benchmark's captain always sends the crew in time and never misses a warning, so these are the figures for a captain who sees it.
+- Rook and Nell at our Cannons hold it off by accident 24 times in 100, when that is the room she marks.
+- The benchmark's captain never misses the warning, so these are the figures for a captain who sees it.
 
 The other tables on this page give no order for the curse. Their rows for the Sovereign, taken before it, are history: today those captains are the ones who ignore it.
