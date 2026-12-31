@@ -4,7 +4,7 @@
  * battle opens every time, and `resumeBattle` carries on from a checkpoint only if it is of that very battle.
  */
 import { restoreBattle } from '../battle-save';
-import { CARGO, carrier, hasChest } from '../cargo-raid';
+import { CARGO, deliveredBy, hasChest } from '../cargo-raid';
 import { isBound, isHeld, naming, tell } from '../captives';
 import { seeded, step, type Combat, type Pirate, type Ship } from '../combat';
 import { recordBattle, recordLowMorale, remember } from '../crew-memory';
@@ -153,7 +153,7 @@ export function settle(cruise: Cruise, c: Combat): Done {
   if (!player.crew.some(p => !isBound(p))) { buried(); return finish(cruise, 'lost', `Nobody was left to sail the ${ship(cruise)}.`); }
   if (spoils) {
     // A second locker of the same shot is only worth selling.
-    const prize = c.raid?.chest.state === 'home' ? carrier(c) : undefined;
+    const prize = deliveredBy(c);
     if (prize) cruise.settled[`${leg}:chest`] = 'plunder';
     const spare = spoils.chain && cruise.loadout.ammunition ? PRICES.chain : 0, gold = spoils.gold + spare + (prize ? CARGO.gold : 0);
     cruise.gold += gold;

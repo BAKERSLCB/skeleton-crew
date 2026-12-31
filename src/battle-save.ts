@@ -14,7 +14,7 @@ import { AMMO } from './ammo';
 import { BOARDING, type BoardingState, type Capture, type Hook, type ShipId, type Transit } from './boarding';
 import { CANVAS } from './canvas';
 import { BARRED, isBound, readCaptivity } from './captives';
-import { CARGO, chestRoom, type CargoRaid } from './cargo-raid';
+import { CARGO, chestRoom, deliveredBy, type CargoRaid } from './cargo-raid';
 import { legalPower, seeded, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Room, type Ship } from './combat';
 import { packLedger, readLedger, type SavedLedger } from './battle-ledger';
 import { beginCues } from './cues';
@@ -265,14 +265,13 @@ function readRaid(raw: unknown, c: Combat): CargoRaid {
   need(v.kind === kind, why);
   const state = one(z.state, ['hold', 'opening', 'carried', 'home'] as const, why);
   if (state === 'hold') return { kind, chest: { state } };
-  const p = c.player.crew.find(q => q.id === z.by);
-  need(p && !isBound(p), why);
-  // A voyage keeps going after delivery. The carrier can set out again or fall later.
   if (state === 'home') {
-    need(kind === 'bonus' && c.elapsed >= CARGO.seconds, why);
-    return { kind, chest: { state, by: p.id } };
+    const chest = { state, by: text(z.by, 64, why) } as const;
+    need(kind === 'bonus' && c.elapsed >= CARGO.seconds && deliveredBy(c, chest), why);
+    return { kind, chest };
   }
-  need(p.health > 0 && p.shipId === 'enemy', why);
+  const p = c.player.crew.find(q => q.id === z.by);
+  need(p && !isBound(p) && p.health > 0 && p.shipId === 'enemy', why);
   if (state === 'carried') {
     need(c.elapsed >= CARGO.seconds, why);
     return { kind, chest: { state, by: p.id } };

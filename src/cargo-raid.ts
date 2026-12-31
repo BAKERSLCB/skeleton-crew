@@ -1,6 +1,6 @@
 /** The fleet's pay chest (#122). A raid ends when the carrier gets back. A voyage keeps fighting for its usual spoils. */
 import { conscious, occupants, stationary } from './boarding';
-import { isBound } from './captives';
+import { isBound, stateOf } from './captives';
 import type { Combat, Pirate } from './combat';
 import { planOf } from './plans';
 
@@ -19,6 +19,14 @@ export const carrier = (c: Combat) => {
   const z = c.raid?.chest;
   return z && z.state !== 'hold' ? c.player.crew.find(p => p.id === z.by) : undefined;
 };
+
+/** Delivery survives its carrier falling, boarding again or leaving in the boat during a revolt. */
+export function deliveredBy(c: Combat, chest = c.raid?.chest) {
+  if (chest?.state !== 'home') return;
+  const p = c.player.crew.find(q => q.id === chest.by);
+  if (p) return isBound(p) ? undefined : p;
+  return c.revolt?.gone.find(g => g.id === chest.by && (!g.story || stateOf(g.story) === 'joined'));
+}
 
 /** Just as at the rail, one guard can keep one thief busy. A hand passing through never opens a chest. */
 export function atChest(c: Combat) {

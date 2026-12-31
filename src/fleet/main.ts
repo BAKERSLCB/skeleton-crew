@@ -14,7 +14,7 @@ import { CueReader } from '../cues';
 import { operator } from '../duty';
 import { fleetIcon, levelIcon } from '../explore/icons';
 import { H, LADDER_X as hatch, W, level, type Vessel } from '../explore/ships';
-import { CARGO, carrier, heist, RAID_KEY } from '../cargo-raid';
+import { CARGO, carrier, deliveredBy, heist, RAID_KEY } from '../cargo-raid';
 import { createHeist, createFleetCombat, makeFleetShip, OPENING_GAP, rivalHull } from '../fleet-battle';
 import { aimGun, gunTarget } from '../gunnery';
 import { Camera, type Point, type Side } from '../horizon/camera';
@@ -774,7 +774,8 @@ function controls(threats: Threat[], aimed: Set<number>, landings: Set<number>) 
     if (result && success) {
       if (title.textContent !== result.title) title.innerHTML = chestIcon + safe(result.title);
     } else put(title, result?.title ?? (success ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost'));
-    const bonus = success && c.raid?.kind === 'bonus' && c.raid.chest.state === 'home' ? `${labelOf(c, carrier(c)!)} got the chest home · +${CARGO.gold} gold` : '';
+    const prize = success && c.raid?.kind === 'bonus' ? deliveredBy(c) : undefined;
+    const bonus = prize ? `${'faction' in prize ? labelOf(c, prize) : prize.name} got the chest home · +${CARGO.gold} gold` : '';
     const fate = [ashore(c), aftermath(c)].filter(Boolean).join('\n');
     const line = result?.line ?? [bonus, fate || (touring && cruise && success ? shipmates(cruise) : '')].filter(Boolean).join('\n');
     put(el('ashore'), line); el('ashore').hidden = !line;
