@@ -4,6 +4,7 @@ import { makeExpandedShip } from './roster';
 import { generateChart, nodeAt, reachableFrom, START } from './chart';
 import type { FeatureAdapters, RunState } from './contracts';
 import { createCrewMemory, createMutinyState, ensureRecords, recordBattle, recordEncounter, recordFogContact, recordLowMorale, type BattleLedger } from './crew-memory';
+import { curseLog } from './curse';
 import { encounterAnswers, hullAfter, moraleAfter } from './encounters';
 import { nodeName } from './identity';
 import { promise, settleOwed } from './owed';
@@ -107,7 +108,9 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     if (combat.result === 'escaped') return false;
     // The recap needs the battle as it ended: the rescue and the recovery below hide a close call.
     noteBattle(run, combat, outcome.ledger);
-    if (combat.result === 'lose' || run.player.hull <= 0) { endRun(run, 'lose', `The Wayward sank to ${nodeName(node)}`); run.journal.push(run.terminalReason); return true; }
+    if (combat.curse?.end === 'bell' && run.bell) run.bell = { ...run.bell, spent: true };
+    const curse = curseLog(combat);
+    if (combat.result === 'lose' || run.player.hull <= 0) { if (curse) run.journal.push(curse); endRun(run, 'lose', `The Wayward sank to ${nodeName(node)}`); run.journal.push(run.terminalReason); return true; }
     // B's rescue/cleanup must happen before the canonical award and recovery.
     run.pendingTransition = true;
     features.boarding?.finalizeBoarding(combat);
@@ -115,7 +118,7 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     recordBattle(run, combat, outcome.ledger);
     const reward = node.kind === 'boss' ? REWARDS.boss : REWARDS.battle;
     run.gold += reward; run.player.crew.forEach(p => { p.health = 100; p.morale = clamp(p.morale + REWARDS.morale, 0, 100); });
-    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
+    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${curse && ` ${curse}`}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
   } else if (run.screen !== 'port' || node.kind !== 'port') return false;
   run.pendingTransition = false;
   recordLowMorale(run);

@@ -28,6 +28,8 @@ export interface BattleFacts {
   together?: true;
   /** Hull the salvage rig's boarders had out of Cargo hold (#27), in a battle that was lost: no save ever holds one. */
   stripped?: number;
+  /** The Pale Sovereign's curse (#29): the hull it took, or who broke it with a bell or aboard her. Never in a save either. */
+  cursed?: number; broke?: { name: string; bell: boolean };
   /** The Wayward's hull going in, if known, and at the end. */
   before?: number; after: number;
   /** On their feet when it ended, of everyone aboard. */
@@ -57,6 +59,7 @@ export function noteBattle(run: RunState, c: Combat, ledger?: BattleLedger) {
   const down = crew.filter(p => p.health <= 0), weakest = [...up].sort((a, b) => a.health - b.health)[0];
   run.tale.battles.push({
     nodeId: run.currentNode, won: c.result === 'win', seconds: Math.round(c.elapsed), ...(c.result === 'lose' && c.enemy.hull <= 0 ? { together: true } : {}), ...(c.result === 'lose' && c.strip?.taken ? { stripped: c.strip.taken } : {}),
+    ...(c.curse?.end === 'fell' && c.curse.hull ? { cursed: c.curse.hull } : c.curse?.end === 'bell' || c.curse?.end === 'seized' ? { broke: { name: c.curse.by![0], bell: c.curse.end === 'bell' } } : {}),
     ...(ledger ? { before: ledger.startHull } : {}), after: c.player.hull, standing: up.length, crew: crew.length,
     boarded: names(ledger?.boarded ?? []), held: [...ledger?.held ?? []].flatMap(([id, room]) => names([id]).map(name => ({ name, room }))),
     downed: down.map(p => p.name), carried: down.filter(p => c.result === 'win' && ledger?.away.has(p.id)).map(p => p.name), weakest: weakest && weakest.health < HURT ? { name: weakest.name, health: Math.ceil(weakest.health) } : null,
@@ -85,6 +88,7 @@ const keptDeals = (run: RunState) => run.tale.kept.flatMap(o => dealOf(run.chart
 function highlightOf(run: RunState, whole: boolean): string | null {
   const battles = [...run.tale.battles].reverse(), enemy = (b: BattleFacts) => called(nodeAt(run.chart, b.nodeId)!);
   const tell: ((b: BattleFacts) => string | false | null | undefined)[] = [
+    b => b.broke && (b.broke.bell ? `The bell ${b.broke.name} recovered broke the curse of ${enemy(b)}.` : `${b.broke.name} boarded ${enemy(b)} and broke her curse.`),
     b => { const h = b.held[0]; return h && `${h.name} boarded ${enemy(b)} and captured her ${ROOM_NAMES[h.room]}.`; },
     b => { const name = b.boarded[0]; return name && `${name} boarded ${enemy(b)}${b.won && b.carried.includes(name) ? ' and had to be carried home' : ''}.`; },
     b => b.won && b.downed.length > 0 && `${list(b.downed)} went down fighting ${enemy(b)}.`,
@@ -102,7 +106,7 @@ function whyOf(run: RunState, ending: Ending, last: BattleFacts | undefined, who
   if (ending === 'victory' || ending === 'sunk') {
     if (!last) return '';
     const enemy = called(nodeAt(run.chart, last.nodeId)!);
-    if (ending === 'sunk') return `${last.before === undefined ? 'She' : `She went in with ${hullText(last.before, run.player.maxHull)} of ${run.player.maxHull} hull and`} held out for ${clock(last.seconds)}.${last.stripped ? ` Boarders had stripped ${hullText(last.stripped, run.player.maxHull)} hull from her Cargo hold.` : ''}${last.together ? ` ${upper(enemy)} went down with her.` : ''}`;
+    if (ending === 'sunk') return `${last.before === undefined ? 'She' : `She went in with ${hullText(last.before, run.player.maxHull)} of ${run.player.maxHull} hull and`} held out for ${clock(last.seconds)}.${last.stripped ? ` Boarders had stripped ${hullText(last.stripped, run.player.maxHull)} hull from her Cargo hold.` : ''}${last.cursed ? ` A curse had cost her ${hullText(last.cursed, run.player.maxHull)} hull.` : ''}${last.together ? ` ${upper(enemy)} went down with her.` : ''}`;
     const { carried } = last, stood = last.standing ? `${last.standing} of ${last.crew} ${last.standing > 1 ? 'were' : 'was'}` : 'Nobody was';
     return `${last.boarded.length ? 'Guns and boarders' : 'The guns alone'} sank ${enemy} in ${clock(last.seconds)}.${last.standing < last.crew ? ` ${stood} still standing${carried.length ? `; ${list(carried)} ${carried.length > 1 ? 'were' : 'was'} carried home` : ''}.` : ''}`;
   }

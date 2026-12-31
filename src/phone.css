@@ -89,7 +89,7 @@ body.in-battle .save-status:not(:empty){position:absolute;top:46px;right:max(8px
 .crew-roster .crew-card .health-track{height:4px}
 /* Only a strip of hull lies between the rooms and the command line here, so four lines must fit in it. */
 .coach-text{padding:1px 0}
-.command-strip .coach:has(~.all-hands:not([hidden])){font-size:10px;line-height:1.15}
+.command-strip .coach:has(~:is(.all-hands,.ring-bell):not([hidden])){font-size:10px;line-height:1.15}
 .system-label{gap:0}
 .power-budget strong{font-size:16px;line-height:16px}
 }

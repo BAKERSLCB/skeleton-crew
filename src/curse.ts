@@ -86,8 +86,8 @@ export function ringBell(c: Combat): boolean {
 
 const both = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 const whole = (seconds: number) => `${Math.max(1, Math.ceil(seconds - 1e-6))}s`;
-/** On the tab beside our marked room, and on the one beside her Ward-witch. */
-export const curseBadge = (c: Combat, k: Curse) => `CURSE ${whole(k.seconds)} · ${warders(c).length} OF ${wardersNeeded(c)}`;
+/** On the tab beside our marked room, which it may share with other warnings, and on the one beside her Ward-witch. */
+export const curseBadge = (c: Combat, k: Curse, shared = false) => `CURSE ${whole(k.seconds)}${shared ? '' : ` · ${warders(c).length} OF ${wardersNeeded(c)}`}`;
 export const sourceBadge = (k: Curse) => k.breaking ? `BREAKING ${whole(CURSE.hold - k.breaking)}` : 'BREAK CURSE';
 /** Whether it will be stopped as things stand, so the captain has nothing left to order. */
 export const curseMet = (c: Combat) => !!curseBreaker(c) || warders(c).length >= wardersNeeded(c);

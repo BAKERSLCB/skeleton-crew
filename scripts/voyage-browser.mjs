@@ -254,14 +254,14 @@ class Voyage {
   }
   async resume() { await this.press('#pause'); await this.says('#pause', /^Pause/); assert(!await this.$('#pause-banner').isVisible()); }
   async pause() { await this.press('#pause'); await this.says('#pause', /^Resume/); }
-  /** Plays on under way until the battle ends or a pirate's card reads `where`, answering the boarding tip and the fire shot tip. */
+  /** Plays on under way until the battle ends or a pirate's card reads `where`, answering the tips for boarders, fire shot and the curse. */
   async play(crew, where, late) {
     for (let seconds = 0; seconds < 900; seconds += 15) {
       const state = await this.page.evaluate(([c, w, l]) => window.voyageAdvance(15, c, w, l), [crew, where, late]);
       if (state === 'over' || state === 'there') { this.note(`${state} by ${seconds + 15}s`); return state; }
       if (state === 'running') continue;
       assert.equal(state, 'tip', 'the battle paused without a reason');
-      const about = /hook|board|fire shot/i; this.note('tip');
+      const about = /hook|board|fire shot|curse/i; this.note('tip');
       if (this.size.touch) await this.tip(about, 'tip'); else { await this.says('#coach', about); await this.reachable('#coach-ok'); await this.snap('tip'); }
       await this.seen(); await this.press('#coach-ok'); assert(!await this.$('#coach').isVisible());
       await this.resume();
@@ -308,6 +308,16 @@ class Voyage {
     await this.says(`[data-crew="${crew}"] .crew-location`, `Enemy ${ROOMS[index]}`);
     await this.pause(); await this.allReachable(); await this.snap('aboard');
   }
+  /** Plays the Sovereign's fight from its opening to her curse, whose tip stops it, and reads which room she marked. */
+  async toHalf() {
+    await this.opening(); await this.aim(0); await this.power('sails', -1); await this.power('cannons', 1); await this.resume();
+    assert.equal(await this.page.evaluate(() => window.voyageAdvance(300)), 'tip'); this.note('curse');
+    await this.tip(/^She curses your .*In 25s it costs 20 hull and wrecks half the room\..*Stand 2 crew there, or hold her Ward-witch for 3s/, 'curse-tip'); await this.seen();
+    const title = await this.$('#coach-title').textContent(), room = ROOMS.findIndex(name => title.includes(name)); assert(room >= 0 && room < 4);
+    assert.match(await this.$(this.room('player', room)).getAttribute('aria-label'), / · cursed$/); assert.match(await this.$(this.room('enemy', 1)).getAttribute('aria-label'), / · hold it to break the curse$/); return room;
+  }
+  /** What the finished voyage's log says. */
+  async held(line) { assert.match(await this.$('.end-screen').textContent(), line); }
   async retreat(crew) {
     this.note(`${crew} retreats`);
     await this.press('#boarding-orders'); await this.press(`#boarding-root [data-crew="${crew}"]`, { scrolls: true });
@@ -827,6 +837,56 @@ async function widowTaps(v, url) {
   assert.deepEqual([after.screen, after.arrival, after.ship.crew.find(p => p.id === 'nell').health], ['map', 5, 70], 'the second tap sailed on');
   assert.equal(await v.under(answer), 'primary', 'Sail does not lie under her answer: this route needs another look');
 }
+/**
+ * Seed 22 from the last approach: the Pale Sovereign is brought to half hull and speaks her curse (#29). `kept` is anything else
+ * the voyage holds by then. Leaves her fight stopped by the curse's tip and returns the room she marked.
+ */
+async function toCurse(v, url, kept = {}) {
+  await v.open(url); await v.newVoyage(22);
+  await v.page.evaluate(([key, kept]) => {
+    const save = JSON.parse(localStorage.getItem(key)), way = ['sea-1-0', 'sea-2-0', 'sea-3-0', 'sea-4-0', 'sea-5-0'];
+    Object.assign(save, { arrival: way.length, currentNode: way.at(-1), clearedNodeIds: ['anchorage', ...way], fogFront: 3, tutorial: { aim: true, hook: true, fire: true } }, kept); localStorage.setItem(key, JSON.stringify(save));
+  }, [SAVE_KEY, kept]);
+  await v.reload(); await v.sail('pale-sovereign'); return v.toHalf();
+}
+/** Two of the crew hold off the curse, after a reload in the middle of it, a turn to portrait and a hidden tab. */
+async function curse(v, url) {
+  const room = await toCurse(v, url), others = ['nell', 'vesper', 'rook'].filter(id => ({ rook: 0, nell: 3, vesper: 1 })[id] !== room).slice(0, 2), before = await v.save();
+  assert.equal(before.tutorial.curse, undefined); const time = await v.$('#battle-time').textContent();
+  await v.reload(); assert.equal(await v.toHalf(), room, 'a reload moved the curse'); assert.equal(await v.$('#battle-time').textContent(), time); assert.deepEqual(await v.save(), before);
+  await v.press('#coach-ok'); assert.equal((await v.save()).tutorial.curse, true);
+  const line = left => new RegExp(`^⚠ Curse on your ${ROOMS[room]} in ${left}s: −20 hull\\. Stand 2 crew there, or hold her Ward-witch for 3s\\.$`);
+  await v.says('#hint-primary', line(25)); await v.allReachable(); await v.snap('curse'); assert(!await v.$('#ring-bell').isVisible(), 'a bell nobody has');
+  await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(5)), 'running'); await v.pause(); await v.says('#hint-primary', line(20));
+  for (const away of [async () => { await v.page.setViewportSize({ width: v.size.height, height: v.size.width }); await v.$('.rotate-overlay').waitFor(); return () => v.page.setViewportSize({ width: v.size.width, height: v.size.height }); },
+    async () => { const hide = hidden => v.page.evaluate(hidden => { Object.defineProperty(document, 'hidden', { configurable: true, value: hidden }); Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' }); document.dispatchEvent(new Event('visibilitychange')); }, hidden); await hide(true); return () => hide(false); }]) {
+    await v.resume(); const back = await away(); await v.page.evaluate(() => window.voyageAdvance(30)); await back(); await v.says('#pause', /^Resume/); await v.says('#hint-primary', line(20));
+  }
+  for (const id of others) { await v.press(`[data-crew="${id}"]`); await v.says('#hint-primary', /tap one of your rooms/); await v.press(v.room('player', room)); }
+  await v.press(`[data-crew="${others[1]}"]`); await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(6)), 'running'); await v.pause();
+  await v.says('#command-hint', new RegExp(`Curse on your ${ROOMS[room]} in \\d+s\\. .* and .* will hold it off: keep them there\\.`)); await v.allReachable(); await v.snap('curse-guarded');
+  await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(14.4)), 'running'); await v.snap('curse-broken'); assert.doesNotMatch(await v.$('#command-hint').textContent(), /urse/);
+  await v.pause(); await v.press('#all-hands'); await v.resume(); assert.equal(await v.play(), 'over');
+  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign/); await v.held(/ stood in .* and held off her curse\./);
+}
+/** One of the crew breaks it in her Ward-witch, with no bell aboard. */
+async function curseBoarded(v, url) {
+  await toCurse(v, url); await v.press('#coach-ok');
+  await v.raid('nell', 1); await v.says('#command-hint', /Nell is breaking the curse in her Ward-witch: \ds\./); await v.snap('curse-breaking');
+  await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(3.4)), 'running'); await v.pause(); assert.doesNotMatch(await v.$('#command-hint').textContent(), /urse/); await v.snap('curse-broken-aboard');
+  await v.retreat('nell'); assert.equal(await v.play(), 'over');
+  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^Guns and boarders sank the Pale Sovereign/, /^Nell boarded the Pale Sovereign and broke her curse\.$/); await v.held(/ Nell broke her curse in her own Ward-witch\./);
+}
+/** A recovered bell breaks it with one button, once, whatever is pressed after it. */
+async function curseBell(v, url) {
+  const room = await toCurse(v, url, { bell: { by: 'nell', name: 'Nell', from: 'sea-4-0' } }); await v.press('#coach-ok');
+  await v.says('#hint-primary', /, or ring the bell\.$/); await v.reachable('#ring-bell'); await v.allReachable(); await v.snap('curse-bell');
+  await v.press('[data-crew="vesper"]'); await v.press(v.room('player', 5)); await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(3)), 'running'); await v.pause();
+  await v.reachable('#all-hands'); await v.allReachable(); await v.snap('curse-bell-and-all-hands');
+  await v.$('#ring-bell').evaluate(b => { b.click(); b.click(); }); await v.says('#hint-primary', `The bell Nell recovered breaks the curse on your ${ROOMS[room]}. It is spent.`); assert(!await v.$('#ring-bell').isVisible()); await v.snap('curse-bell-rung');
+  await v.press('#all-hands'); await v.resume(); assert.equal(await v.play(), 'over');
+  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign/); await v.held(/ The bell Nell recovered broke her curse on our .* and saved 20 hull\./);
+}
 /** Seeds 7 and 2, a crew near revolt and an idol about to wake: the fullest panels a chart can show, and nothing is cut off. */
 async function promised(v, url) {
   const cursed = async (seed, way, fogFront) => {
@@ -910,6 +970,12 @@ const scenarios = [
   { name: 'second-crew', size: COMPACT, seeds: [22, 9], run: secondCrew },
   { name: 'salvage', size: COMPACT, seeds: [22], run: salvage },
   { name: 'salvage', size: REGULAR, seeds: [22], run: salvage },
+  { name: 'curse', size: COMPACT, seeds: [22], run: curse },
+  { name: 'curse', size: REGULAR, seeds: [22], run: curse },
+  { name: 'curse-boarded', size: COMPACT, seeds: [22], run: curseBoarded },
+  { name: 'curse-boarded', size: REGULAR, seeds: [22], run: curseBoarded },
+  // Needs a save that can hold a bell, which comes with the salvage rig's bell (#28).
+  ...(existsSync(resolve(root, 'src/bell.ts')) ? [COMPACT, REGULAR].map(size => ({ name: 'curse-bell', size, seeds: [22], run: curseBell })) : []),
   { name: 'chainshot', size: COMPACT, seeds: [22], run: chainshot },
   { name: 'chainshot', size: REGULAR, seeds: [22], run: chainshot },
   { name: 'fog-defeat', size: COMPACT, seeds: [2, 8], run: fogDefeat },
