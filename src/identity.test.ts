@@ -7,7 +7,8 @@ import { describeSave, snapshotRun } from './save';
 import { crewMarks, ensureRecords } from './crew-memory';
 import { createPortStock } from './port';
 import { emitCue } from './cues';
-import { assignMarks, emblemSvg, enemyIdentity, HOME_MARKS, initialOf, MARK_SHAPES, markSvg, nodeName, pirateMark, shipInText, SHIPS, type ShipIdentityId } from './identity';
+import { assignMarks, emblemSvg, HOME_MARKS, initialOf, MARK_SHAPES, markSvg, nodeName, pirateMark, shipInText, SHIPS, type ShipIdentityId } from './identity';
+import { enemyAt } from './profiles';
 import { drawBattle, layoutRooms } from './render';
 import { popupMotion, shakeOffset, VFX, VfxState } from './vfx';
 
@@ -41,7 +42,7 @@ describe('ship identities (#31)', () => {
 
   it('the chart and the battle agree: depth-2 battles are the Black Fin, depth-4 the salvage rig, the boss the Pale Sovereign', () => {
     for (let seed = 0; seed < 50; seed++) for (const n of generateChart(seed).nodes) {
-      const id = enemyIdentity(n.kind, n.depth);
+      const id = enemyAt(n);
       if (n.kind === 'boss') expect(id).toBe('pale-sovereign');
       else if (n.kind === 'battle') expect(id).toBe(n.depth >= 4 ? 'salvage' : 'black-fin');
       else expect(id).toBeNull();

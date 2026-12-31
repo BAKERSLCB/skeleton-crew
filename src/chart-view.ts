@@ -2,16 +2,17 @@ import './chart.css';
 import { nodeAt, passages, type ChartNode } from './chart';
 import { chartOutlook, FOG, previewJump, type JumpPreview, type Outlook } from './run';
 import type { MountedView, RunState } from './contracts';
-import { emblemSvg, enemyIdentity, nodeName, SHIPS } from './identity';
+import { emblemSvg, nodeName, SHIPS } from './identity';
 import { riskWarning } from './crew-memory';
 import { offersText } from './encounters';
 import { dueAt } from './owed';
+import { enemyAt } from './profiles';
 import { ROUGH } from './story-deck';
 import { atApproach, REFIT, REFITS } from './shipwright';
 import { escapeHtml as esc, hullText } from './text';
 /** Battle and boss nodes show the enemy ship's emblem (shape, not colour) beside the name. */
 function nodeIcon(n: ChartNode) {
-  const id = enemyIdentity(n.kind, n.depth);
+  const id = enemyAt(n);
   return id ? `<span class="node-emblem">${emblemSvg(SHIPS[id].emblem, 15)}</span>${icons[n.kind]}` : icons[n.kind];
 }
 /** The word under each place. Shape and words carry the meaning, never colour alone. */
@@ -54,14 +55,14 @@ export function mountChart(root: HTMLElement, read: () => RunState, commands: { 
     <div class="chart-scroll" tabindex="0" aria-label="Three lane sea chart"><div class="chart-map">
     <div class="fog-bank" style="width:${Math.max(0, Math.min(1050, 150 * run.fogFront + 140))}px" aria-hidden="true"></div>
     <svg width="1070" height="168" aria-hidden="true">${run.chart.edges.map(e => { const a=nodeAt(run.chart,e.from)!,b=nodeAt(run.chart,e.to)!;return `<path class="${e.jumpCost === 2 ? 'treacherous' : ''}" d="M${x(a)+55},${y(a)+22} L${x(b)+55},${y(b)+22}"/>`; }).join('')}</svg>
-    ${run.chart.nodes.map(n => { const state = outlook.get(n.id)!, enemy = enemyIdentity(n.kind, n.depth), p = previewJump(run, n.id), salvage = p.ok ? p.salvage : 0, rough = p.ok && p.rough ? hullText(p.rough, ROUGH) : ''; return `<button class="sea-node ${state} ${rough ? 'rough' : ''} ${n.depth <= run.fogFront ? 'in-fog' : ''}" data-node="${n.id}" style="left:${x(n)}px;top:${y(n)}px" aria-label="${nodeName(n)}, ${n.kind}${enemy ? ` (${SHIPS[enemy].epithet})` : ''}, depth ${n.depth}, ${OUTLOOK[state].spoken}${rough ? `, rough water costs ${rough} hull` : ''}${salvage ? `, a wreck on the way pays ${salvage} gold` : ''}">${nodeIcon(n)} ${nodeName(n, true)}<small>${p.ok && rough ? `${p.damage ? '⚠ ' : ''}−${hullText(p.damage + p.rough, p.damage + ROUGH)} HULL` : OUTLOOK[state].label}${salvage ? ` ◈+${salvage}` : ''}</small></button>`; }).join('')}</div></div>
+    ${run.chart.nodes.map(n => { const state = outlook.get(n.id)!, enemy = enemyAt(n), p = previewJump(run, n.id), salvage = p.ok ? p.salvage : 0, rough = p.ok && p.rough ? hullText(p.rough, ROUGH) : ''; return `<button class="sea-node ${state} ${rough ? 'rough' : ''} ${n.depth <= run.fogFront ? 'in-fog' : ''}" data-node="${n.id}" style="left:${x(n)}px;top:${y(n)}px" aria-label="${nodeName(n)}, ${n.kind}${enemy ? ` (${SHIPS[enemy].epithet})` : ''}, depth ${n.depth}, ${OUTLOOK[state].spoken}${rough ? `, rough water costs ${rough} hull` : ''}${salvage ? `, a wreck on the way pays ${salvage} gold` : ''}">${nodeIcon(n)} ${nodeName(n, true)}<small>${p.ok && rough ? `${p.damage ? '⚠ ' : ''}−${hullText(p.damage + p.rough, p.damage + ROUGH)} HULL` : OUTLOOK[state].label}${salvage ? ` ◈+${salvage}` : ''}</small></button>`; }).join('')}</div></div>
     <div class="chart-details"><div data-detail aria-live="polite"></div>${commands.shipwright && atApproach(run) && !run.refit ? '<button data-shipwright class="secondary" aria-haspopup="dialog">Shipwright · ◈' + REFIT.price + '</button>' : ''}<button data-sail class="primary">Sail →</button></div>`;
   const scroll = root.querySelector<HTMLElement>('.chart-scroll')!;
   const detail = root.querySelector<HTMLElement>('[data-detail]')!, sail = root.querySelector<HTMLButtonElement>('[data-sail]')!;
   function select(id: string) {
     selected = id; const n=nodeAt(read().chart,id)!, p=previewJump(read(),id);
     root.querySelectorAll<HTMLButtonElement>('[data-node]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.node === id)));
-    const enemy = enemyIdentity(n.kind, n.depth), ship = enemy ? SHIPS[enemy] : null, paid = stopOffers(read(), id);
+    const enemy = enemyAt(n), ship = enemy ? SHIPS[enemy] : null, paid = stopOffers(read(), id);
     detail.classList.toggle('pays', !!paid.arrival.length);
     detail.innerHTML = `<strong>${nodeName(n)}</strong> · ${n.kind}${ship ? ` <span class="enemy-preview">${emblemSvg(ship.emblem, 16)} <span class="enemy-looks">${ship.epithet}</span></span>` : ''}${paid.arrival.map(line => ` <b class="stop-pays">${esc(line)}</b>`).join('')}<br>${passageForecast(p)}${paid.offers ? `<br><span class="stop-offers">${paid.offers}</span>` : ''}`;
     sail.disabled = !p.ok; sail.textContent = p.ok && p.damage ? `${p.fatal ? 'Fatal' : 'Dangerous'} Sail · confirm →` : 'Sail →';

@@ -32,6 +32,7 @@ import type { CrewId } from './crews';
 import { smotherer } from './fire-shot';
 import { roomDistance as distance } from './movement';
 import { createPortStock, purchase, type ItemId } from './port';
+import { enemyAt } from './profiles';
 import { voyageModifiers } from './spoils';
 import { fireWarning, firstVisibleHook, suggestedDefender } from './threats';
 
@@ -224,8 +225,7 @@ export function runVoyage(seed: number, policy: Policy, options: VoyageOptions =
     } else if (run.screen === 'port') {
       completeVisit(run, visitId, { kind: 'port' }, features);
     } else if (run.screen === 'battle') {
-      const boss = node.kind === 'boss';
-      const c = createCombat(run.player, boss, rng, voyageModifiers(run));
+      const c = createCombat(run.player, enemyAt(node)!, rng, voyageModifiers(run));
       const metrics = runFight(c, policy, seed, stageOf(run, fights.length), features);
       fights.push(metrics);
       if (!c.result) return { seed, policy: policy.id, outcome: 'timeout', endedAt: metrics.stage, fights };

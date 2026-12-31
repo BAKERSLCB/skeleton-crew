@@ -37,7 +37,8 @@ import { soundFor } from './sound';
 import { VfxState } from './vfx';
 import { Repaint } from './repaint';
 import { UPKEEP, type JobKind } from './enemy-crew';
-import { emblemSvg, enemyIdentity, jobSvg, markSvg, pirateMark, shipInText, SHIPS, type MarkShape, type ShipIdentityId } from './identity';
+import { enemyOf } from './profiles';
+import { emblemSvg, jobSvg, markSvg, pirateMark, shipInText, SHIPS, type MarkShape, type ShipIdentityId } from './identity';
 import { checkMutiny, createLedger, crewMarks, crewRisk, loyaltyOf, MEMORY_TEXT, mutinyOptions, observeBattle, pirateRisk, recordOf, resolveMutiny, riskLevel, tiesOf, warningKeys, type BattleLedger, type MutinyChoiceId } from './crew-memory';
 
 export type AppScreen = 'start' | 'map' | 'battle' | 'port' | 'end';
@@ -418,8 +419,7 @@ export function createApp(env: AppEnv): AppHandle {
     battle = features.createBattle!(run, boss); accumulated = 0; lastLayout = '';
     // Fresh effect and sound positions for a fresh battle: a restored or restarted fight replays nothing.
     vfx = new VfxState(); soundCues.skip(battle); battleInstance++; ledger = createLedger(battle);
-    const node = nodeAt(run.chart, run.currentNode)!;
-    identities = { player: 'wayward', enemy: enemyIdentity(node.kind, node.depth) ?? (boss ? 'pale-sovereign' : 'black-fin') };
+    identities = { player: 'wayward', enemy: enemyOf(battle) };
     ui = createCommandUI(shipInText(identities.enemy));
     marks = crewMarks(run);
     const player = run.player, enemyShip = SHIPS[identities.enemy];
