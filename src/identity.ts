@@ -6,8 +6,9 @@
  * Nell's circle among five crew. All art is original vector drawing: inline
  * SVG strings for the DOM and matching Canvas paths for the battlefield.
  */
-import type { ChartNode, NodeKind } from './chart';
+import type { ChartNode } from './chart';
 import type { JobKind } from './enemy-crew';
+import { enemyAt } from './profiles';
 
 export type ShipIdentityId = 'wayward' | 'black-fin' | 'salvage' | 'pale-sovereign';
 export type EmblemId = 'compass-anchor' | 'fin' | 'crossed-hooks' | 'bone-crown';
@@ -25,15 +26,9 @@ export const SHIPS: Readonly<Record<ShipIdentityId, ShipIdentity>> = {
   salvage: { id: 'salvage', name: 'The Black Fin salvage rig', short: 'Salvage rig', label: 'BLACK FIN · SALVAGE RIG', epithet: 'patched box hull · rivets · crossed-hooks flag', emblem: 'crossed-hooks', glyph: '⚒', hull: 'boxy', sail: 'patched', trim: 'rivets', masts: 1, palette: { hull: '#2d2a22', edge: '#8a7a56', sail: '#3f3b2c', flag: '#d0b36b', label: '#d8c58f' } },
   'pale-sovereign': { id: 'pale-sovereign', name: 'The Pale Sovereign', short: 'Sovereign', label: 'THE PALE SOVEREIGN', epithet: 'spired ghost galleon · bone ribs · bone-crown flag', emblem: 'bone-crown', glyph: '♛', hull: 'spire', sail: 'tattered', trim: 'bone', masts: 3, palette: { hull: '#1d2b33', edge: '#9fb9c4', sail: '#2b3e48', flag: '#dfe9ea', label: '#d6e6ea' } },
 };
-/** Enemy identity is presentation only: chart data (and therefore saves) is unchanged. */
-export function enemyIdentity(kind: NodeKind, depth: number): ShipIdentityId | null {
-  if (kind === 'boss') return 'pale-sovereign';
-  if (kind !== 'battle') return null;
-  return depth >= 4 ? 'salvage' : 'black-fin';
-}
 /** What a stop is called wherever the captain reads it. Saved charts call every raider the Black Fin. */
 export function nodeName(n: ChartNode, short = false): string {
-  const id = enemyIdentity(n.kind, n.depth);
+  const id = enemyAt(n);
   return id ? SHIPS[id][short ? 'short' : 'name'] : short ? n.shortName : n.name;
 }
 /** "Sink the Black Fin": the name inside a sentence. */

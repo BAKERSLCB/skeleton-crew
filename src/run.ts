@@ -115,7 +115,7 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     recordBattle(run, combat, outcome.ledger);
     const reward = node.kind === 'boss' ? REWARDS.boss : REWARDS.battle;
     run.gold += reward; run.player.crew.forEach(p => { p.health = 100; p.morale = clamp(p.morale + REWARDS.morale, 0, 100); });
-    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
+    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
   } else if (run.screen !== 'port' || node.kind !== 'port') return false;
   run.pendingTransition = false;
   recordLowMorale(run);

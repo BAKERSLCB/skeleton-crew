@@ -7,6 +7,7 @@ import { comeToBlows, defends, foes, isRebel } from './revolt';
 import { haulIn, leaveLine, stepParties, type Line } from './parties';
 import { kindAt, planOf, spaceName, validLocation, type HullPlan } from './plans';
 import { captain, raidParty, rivalHelm } from './rival';
+import { STRIP } from './strip';
 export type Faction = 'player' | 'enemy';
 export type ShipId = Faction;
 export type CommandMode = 'inspect' | 'move' | 'aim' | 'board' | 'retreat';
@@ -18,7 +19,7 @@ export interface Hook { active: string | null; cooldown: number; queue: string[]
   line?: Line; lost?: 'cut' | 'range' }
 export interface Capture { progress: number; captured: boolean }
 export interface BoardingState { hooks: Record<Faction, Hook>; capture: Record<ShipId, Capture[]>; aiClock: number; aiEnabled: boolean; finalized: boolean }
-export const BOARDING = { attach: 2, cross: 3, cooldown: 12, capture: 3, melee: 5, /** A Cutthroat's blows, times this, aboard an enemy ship only (#34). */ cutthroat: 2, aiInterval: 2, retreatHealth: 25, defenders: 2, bossDefenders: 3, defenderHealth: 100, defenderMorale: 75 } as const;
+export const BOARDING = { attach: 2, cross: 3, cooldown: 12, capture: 3, melee: 5, /** A Cutthroat's blows, times this, aboard an enemy ship only (#34). */ cutthroat: 2, aiInterval: 2, retreatHealth: 25, defenderHealth: 100, defenderMorale: 75 } as const;
 export type OrderResult = { ok: true } | { ok: false; reason: string };
 const yes: OrderResult = { ok: true };
 const no = (reason: string): OrderResult => ({ ok: false, reason });
@@ -117,7 +118,7 @@ function ai(c: Combat) {
   // or a repair keeps them busy the raid waits, rather than sending a fresh pirate and emptying another post.
   if (invaded || jobs.size < 2 || c.boarding.hooks.enemy.cooldown > 0 || c.enemy.crew.some(p => p.shipId === 'player' || p.transit)) return;
   const raider = c.enemy.crew.find(p => jobs.has(p))!, { kind } = jobs.get(raider)!;
-  if (kind === 'post' || kind === 'rest') queueBoard(c, raider.id, occupants(c, 'player', 0).some(q => q.faction === 'enemy') ? 1 : 0);
+  if (kind === 'post' || kind === 'rest') queueBoard(c, raider.id, c.strip ? STRIP.room : occupants(c, 'player', 0).some(q => q.faction === 'enemy') ? 1 : 0);
 }
 /** Movement/crossings only; combat owns the subsequent melee/work/capture/system passes. */
 export function stepBoarding(c: Combat, dt: number) {

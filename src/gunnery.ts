@@ -8,6 +8,7 @@
 import { loaded, loadFor } from './ammo';
 import { shipId, type ShipId } from './boarding';
 import { isBound, paceOf } from './captives';
+import { profileOf } from './profiles';
 import { BROADSIDE, bracingPirate, efficiency, enemyReload, impact, SPECIALIST, type Broadside, type Combat, type Pirate, type Ship, type SystemModifier } from './combat';
 import { emitCue } from './cues';
 import { operator } from './duty';
@@ -69,7 +70,7 @@ export function aimGun(c: Combat, space: number, room: number | null): boolean {
 }
 
 function fire(c: Combat, side: ShipId, gun: Gun, room: number) {
-  const { damage, roomMultiplier } = side === 'player' ? c.modifiers.weapon : { damage: c.ghost ? 10 : 8, roomMultiplier: 2 };
+  const { damage, roomMultiplier } = side === 'player' ? c.modifiers.weapon : { damage: profileOf(c).damage, roomMultiplier: 2 };
   const flight = flightTime(c), load = loadFor(c[side], c[side === 'player' ? 'enemy' : 'player'], room);
   c.shots!.push({ side, gun: gun.space, room, roomMultiplier: roomMultiplier * load.roomMultiplier, damage: damage * (light(c[side], gun.space) ? GUNNERY.deckgun.damage : 1) * load.damage,
     ...(loaded(c[side]) === 'chain' ? { chain: true as const } : {}), left: flight, flight });

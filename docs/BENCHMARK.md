@@ -11,6 +11,7 @@ npm run benchmark -- --items                       # adds the ISOLATED ITEM comp
 npm run benchmark -- --no-targets                  # leaves out the TARGETING COMPARISON
 npm run benchmark -- --no-sickbay                  # leaves out the SICK BAY COMPARISON
 npm run benchmark -- --crews                       # only the CREW COMPARISON; --kept nothing or cutlasses for half of it
+npm run benchmark -- --salvage                     # only the SALVAGE RIG COMPARISON: the depth-4 fight, before and after
 npm run benchmark -- --no-pacing                   # leaves out the PACING COMPARISON
 npm run benchmark -- --weapons                     # adds the WEAPON COMPARISON
 ```
@@ -58,7 +59,7 @@ policy                                             voyages  win lose  t/o
 policy / stage                                                 fights  win lose  t/o   secs  hull-  capt  hazard  calm  incap
 ```
 
-Stages: **opening** (the first battle, depth 2), **second** (the depth-4 Black Fin, reached only
+Stages: **opening** (the first battle, depth 2), **second** (the depth-4 salvage rig, reached only
 when the first-listed route passes it) and **boss**. Per stage:
 
 - `fights` reached, `win`, `lose`, `t/o` (timeouts at 1,200 s)
@@ -637,3 +638,35 @@ What it says, with fire shot in the raider fights (#16):
 `--crews` prints each crew's best orders under its table: most voyages won, then least hull lost, fewest down and soonest over.
 
 How the crew was chosen: five rosters were measured first, on twelve seeds. Two Gunners and a Mender, or a Gunner and two Menders, lost more hull at home than the Old Watch and saved some in a few raids, with nobody a captain could point at as the reason. A Gunner, a Witch-touched and a Cutthroat lost about as much at home and far less in a raid, close to a strict upgrade. A Gunner, a Mender and a Cutthroat was the one real trade. At 50% more damage instead of twice, a raid saved the Red Watch 7 to 12 hull (seeds 1–40) against the 40 to 50 they lose at home, too little to choose them for.
+
+## The salvage rig (#27)
+
+`npm run benchmark -- --salvage`, seeds 1–100. Single fights with a fresh ship and the Old Watch. **Before** is the Black Fin, who held the optional place at depth 4 until now. Rules: `src/strip.ts`.
+
+| Orders | Won before → now | Seconds | Hull lost before → now | Of it stripped | Down |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Nobody leaves their post | 100 → 100 | 144.7 → 140.8 | 21.9 → **81.4** | 59.6 | 0 → 0 |
+| Nell stands in Cargo hold | 100 → 100 | 144.8 → 140.9 | 21.1 → 21.0 | 0 | 0 → 0 |
+| Defend visible threats | 100 → 100 | 144.7 → 140.8 | 14.3 → 11.4 | 0 | 0 → 0 |
+| One raider, to her Cannons | 100 → 100 | 144.5 → 140.8 | 5.0 → 4.0 | 0 | 0.8 → 0.7 |
+| Two raiders, to her Cannons, only the gunner at home | 100 → 100 | 141.0 → 136.2 | 1.7 → **57.8** | 54.6 | 1.8 → 1.9 |
+| One raider, to her Cargo hold | 100 → 100 | 144.7 → 140.8 | 9.8 → 8.7 | 0 | 0 → 0 |
+| Two raiders, to her Cargo hold | 100 → 100 | 144.3 → 140.4 | 15.9 → 16.8 | 0 | 0 → 0 |
+
+- **A captain who answers pays what the Black Fin cost.** One who leaves the hold alone pays about sixty hull more, and a fresh ship still wins.
+- **Two raiders at her Cannons is no longer free.** Someone has to see to the hold, or the raid has to go to hers.
+
+Whole voyages, seeds 1–100, no purchases. 37 of them meet the rig on the benchmark's route; the other 63, and the first fight of all, are the same digit for digit.
+
+| Orders | Voyages won before → now | Hull lost in the second fight |
+| --- | ---: | ---: |
+| Original stations | 100 → 97 | 23.1 → 83.0 |
+| Rook + Nell at Cannons | 100 → 96 | 23.1 → 83.1 |
+| Rook + Nell at Cannons + power 3 / 3 | 100 → 100 | 12.4 → 48.1 |
+| Rook at Cannons + defend visible threats | 100 → 100 | 13.6 → 12.2 |
+| Original stations + brace the marked room | 100 → 100 | 0 → 39.2 |
+| Original stations + only what the tips say | 100 → 99 | 23.2 → 81.2 |
+| One raider | 100 → 100 | 6.2 → 5.5 |
+| Two raiders, the gunner stays | 100 → 99 | 4.5 → 60.5 |
+
+Figures further up for the second fight, for the salvage rig or for whole voyages were taken before this and are history. That goes for *Whole voyages with their gains*, *Other routes* and the crew tables too. The crews were run again without spoils: the best orders are still two raiders at 3 / 3 for both, now 13.1 hull for the Old Watch and 13.6 for the Red.

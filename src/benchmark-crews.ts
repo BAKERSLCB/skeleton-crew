@@ -24,8 +24,8 @@ function defend(c: Combat, order: OrderFn, away: ReadonlySet<string> = new Set()
   }
   for (const p of hands) if (p.destination !== postOf(p) && !threats.includes(p.destination)) order(p.id, postOf(p));
 }
-/** These pirates board the enemy Cannons, come home when they are losing, heal in Quarters and go again. */
-function raid(raiders: (crew: Pirate[]) => Pirate[]): NonNullable<Policy['react']> {
+/** These pirates board the enemy Cannons, or another room, come home when they are losing, heal in Quarters and go again. */
+export function raid(raiders: (crew: Pirate[]) => Pirate[], goal = CANNONS): NonNullable<Policy['react']> {
   const resting = new WeakMap<Pirate, true>();
   return (c, order) => {
     const party = raiders(c.player.crew), busy = new Set<string>();
@@ -36,20 +36,20 @@ function raid(raiders: (crew: Pirate[]) => Pirate[]): NonNullable<Policy['react'
         const theirs = c.enemy.crew.filter(e => e.health > 0 && e.shipId === 'enemy'), beside = party.filter(q => q.shipId === 'enemy' && q.health > 0 && q.room === p.room && !q.transit);
         const ours = beside.reduce((n, q) => n + q.health * (q.trait === 'Cutthroat' ? BOARDING.cutthroat : 1) * (c.modifiers.boarderMelee ?? 1), 0);
         if (p.health < 30 && theirs.some(e => e.room === p.room) && ours < theirs.reduce((n, e) => n + e.health, 0) * 1.05) { resting.set(p, true); paused(c, () => queueRetreat(c, p.id)); }
-        else if (p.room !== CANNONS && !p.travel && !theirs.some(e => e.room === p.room)) paused(c, () => moveCrewById(c, p.id, 'enemy', CANNONS));
+        else if (p.room !== goal && !p.travel && !theirs.some(e => e.room === p.room)) paused(c, () => moveCrewById(c, p.id, 'enemy', goal));
         continue;
       }
       if (resting.has(p)) {
         if (p.health < 90) { busy.add(p.id); if (p.destination !== SICK_BAY.room && !c.player.rooms[SICK_BAY.room].fire) order(p.id, SICK_BAY.room); continue; }
         resting.delete(p);
       }
-      if (p.health >= 70 && c.boarding.hooks.player.cooldown <= 0 && !c.boarding.hooks.player.active) { busy.add(p.id); paused(c, () => queueBoard(c, p.id, CANNONS)); }
+      if (p.health >= 70 && c.boarding.hooks.player.cooldown <= 0 && !c.boarding.hooks.player.active) { busy.add(p.id); paused(c, () => queueBoard(c, p.id, goal)); }
     }
     defend(c, order, busy);
   };
 }
 /** Whoever fits a raid best, once the gunner is at the guns: the Cutthroat, then the Mender, and the one at the ward last. */
-const boarders = (count: number) => (crew: Pirate[]) => crew.filter(p => postOf(p) !== CANNONS).sort((a, b) => fit(a) - fit(b)).slice(0, count);
+export const boarders = (count: number) => (crew: Pirate[]) => crew.filter(p => postOf(p) !== CANNONS).sort((a, b) => fit(a) - fit(b)).slice(0, count);
 const fit = (p: Pirate) => p.trait === 'Cutthroat' ? 0 : postOf(p) === WARD ? 2 : 1;
 const thirdHand = (crew: Pirate[]) => crew.filter(p => p.trait === 'Witch-touched' || p.trait === 'Cutthroat');
 const nothing = () => {};
