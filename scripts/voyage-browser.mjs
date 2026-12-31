@@ -492,7 +492,7 @@ async function salvage(v, url) {
   await v.sail('sea-4-0', /^The Black Fin salvage rig · battle.*Her boarders strip your Cargo hold · \+35 gold if you sink her$/);
   await v.opening(); await v.says('#hint-primary', habit); await v.allReachable(); await v.snap('rig-opening');
   await v.press('#help'); await v.says('.help-grid > div:nth-child(4)', /salvage rig’s boarders make for Cargo hold and strip it: 4 hull every 8s/, true); await v.press('#close', { scrolls: true });
-  await after(3); await v.says('#hint-primary', /^⚠ Enemy hook on your Cargo hold · lands in \d\.\ds to strip it\. Send crew to Cargo hold\.$/); await v.allReachable(); await v.snap('rig-hook');
+  await after(3); await v.says('#hint-primary', /^⚠ Enemy hook on your Cargo hold · lands in \d\.\ds to strip it: −4 hull every 8s\. Send crew there\.$/); await v.allReachable(); await v.snap('rig-hook');
   // The same ship and the same opening after a reload in the middle.
   const before = await v.save(); await v.reload(); await v.opening(); assert.deepEqual(await v.save(), before); await v.says('.enemy-status .status-label', /^ ?BLACK FIN( · SALVAGE RIG)?$/);
   await after(12); await v.says('#hint-primary', /^⚠ Brine is stripping your Cargo hold: −4 hull in \ds\. Send crew there to stop it\.$/); await v.allReachable(); await v.snap('rig-stripping');

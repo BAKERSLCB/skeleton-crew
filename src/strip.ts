@@ -7,6 +7,7 @@
 import type { Combat, Pirate } from './combat';
 import { engaged, occupants, stationary } from './boarding';
 import { emitCue } from './cues';
+import { hullText } from './text';
 
 export const STRIP = { room: 4, /** Seconds of work for a load, and the hull it costs. */ seconds: 8, hull: 4 } as const;
 /** `progress` is the seconds of work on this load, `taken` all the hull she has had so far. */
@@ -25,5 +26,5 @@ export function stepStrip(c: Combat, dt: number) {
   const hull = Math.min(STRIP.hull, c.player.hull);
   s.progress = 0; s.taken += hull; c.player.hull -= hull;
   emitCue(c, { kind: 'impact', ship: 'player', room: STRIP.room, amount: hull });
-  c.events.push(`${by.name} tore a load of planks from our Cargo hold: −${STRIP.hull} hull.`);
+  c.events.push(`${by.name} tore a load of planks from our Cargo hold: −${hullText(hull, c.player.maxHull)} hull.`);
 }

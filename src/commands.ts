@@ -6,7 +6,7 @@
  * Prompt priority: an answer just asked for while paused (a system explanation, #44, who All hands left
  * behind, #45, or why an order was refused), then Quarters for a badly hurt pirate just selected (#50), then boarding danger, then order feedback, then a broadside about to land (#43),
  * then the selected pirate's real location and active order, then general
- * guidance. While every boarder is being met, that danger needs no order, so fire shot (#16) comes ahead of it.
+ * guidance. While every boarder is being met or can do no harm, that danger needs no order, so fire shot (#16) comes ahead of it.
  * Feedback stays until the next deliberate action or a new urgent alert.
  */
 import { healingRate, homeStation, incomingBroadside, postOf, stationWorker, SICK_BAY, sickBayStop, type Combat, type Pirate, type System } from './combat';
@@ -22,7 +22,7 @@ import { enemyOf, profileOf } from './profiles';
 import { upper } from './text';
 import { healingText, sickBayAdvice, sickBayInfo, systemInfo } from './readouts';
 import { isJammed } from './chainshot';
-import { isNewAlert, playerThreats, threatKey, threatText } from './threats';
+import { harmless, isNewAlert, playerThreats, threatKey, threatText } from './threats';
 
 export type Tone = 'danger' | 'error' | 'info' | 'ok' | 'guide';
 export interface Feedback { text: string; tone: Exclude<Tone, 'danger' | 'guide'>; alertKey: string; stateKey: string;
@@ -336,7 +336,7 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
   const lines: { text: string; tone: Tone }[] = [];
   const threats = c.result ? [] : playerThreats(c), aimed = threats.find(t => t.kind === 'aimed');
   const boarding = threats.find(t => t.kind !== 'aimed');
-  const ablaze = !!aimed?.fire && !aimed.held && threats.every(t => t.kind === 'aimed' || t.passing || covered(c, t.room));
+  const ablaze = !!aimed?.fire && !aimed.held && threats.every(t => t.kind === 'aimed' || harmless(t) || covered(c, t.room));
   // Phones show one line. The tap paused the battle and Resume clears the answer, so leading with it
   // delays nothing; the boarded room keeps its badge on the ship meanwhile.
   const explained = !!ui.feedback?.leads && c.paused;

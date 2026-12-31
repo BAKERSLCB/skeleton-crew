@@ -36,7 +36,7 @@ export interface Threat {
   count?: number; crossing?: number;
   /** Fleet hulls: a `hook` that is not in the air yet. The party is on its way to the enemy rail. */
   mustering?: true;
-  /** The salvage rig's boarders, on their way to Cargo hold or in it (#27). Once it is theirs: `working` while planks are going, when `seconds` is until the next load; `fought` while our crew keep them from it; `cut-off` while one of ours is in hers; `leaving` on their way home. */
+  /** The salvage rig's boarders, on their way to Cargo hold or in it (#27). `cut-off` from the hook on while one of ours is in hers. Once it is theirs: `working` while planks are going, when `seconds` is until the next load; `fought` while our crew keep them from it; `leaving` on their way home. */
   strip?: 'coming' | 'working' | 'fought' | 'cut-off' | 'leaving';
   /** Fleet hulls: a defender keeps them at the rail. */
   stopped?: boolean;
@@ -148,13 +148,15 @@ export function playerThreats(c: Combat): Threat[] {
   // What the salvage rig's people are in Cargo hold for, from the hook on.
   if (c.strip) for (const t of threats) if (t.room === STRIP.room && t.kind !== 'aimed') {
     const inside = occupants(c, 'player', STRIP.room).filter(p => p.faction === 'enemy' && p.health > 0);
-    t.strip = t.kind !== 'captured' ? 'coming' : stripper(c) ? 'working' : inside.some(p => engaged(c, p)) ? 'fought' : cutOff(c) ? 'cut-off' : 'leaving';
+    t.strip = t.kind !== 'captured' ? cutOff(c) ? 'cut-off' : 'coming' : stripper(c) ? 'working' : inside.some(p => engaged(c, p)) ? 'fought' : cutOff(c) ? 'cut-off' : 'leaving';
     if (t.strip === 'working') t.seconds = STRIP.seconds - c.strip.progress;
   }
   return threats.sort((a, b) => SEVERITY[a.kind] - SEVERITY[b.kind] || a.room - b.room);
 }
 const onPlayerShip = (p: Pirate) => p.health > 0 && p.shipId === 'player' && p.transit?.phase !== 'crossing';
 
+/** A boarder who costs nothing as things stand, so other danger comes first: passing through, or kept from the planks (#27). */
+export const harmless = (t: Threat) => !!t.passing || t.strip === 'cut-off' || t.strip === 'leaving';
 /** Identity of the current set of threats; a change means a new urgent alert. A boarder on their way out is not one, room after room. */
 export function threatKey(threats: Threat[]): string { return threats.filter(t => !t.passing).map(t => `${t.kind}:${t.room}:${t.attacker}`).join('|'); }
 export function isNewAlert(previousKey: string, threats: Threat[]): boolean {
@@ -184,13 +186,13 @@ export function threatText(t: Threat): string {
 }
 /** The salvage rig's boarders in our Cargo hold: what they are after, what the next load costs and what stops it (#27). */
 function stripText(t: Threat, room: string): string {
-  const who = t.attacker, cost = `−${STRIP.hull} hull`;
+  const who = t.attacker, cost = `−${STRIP.hull} hull`, rate = `${cost} every ${STRIP.seconds}s. Send crew there.`, cut = t.strip === 'cut-off' && 'but cannot strip it while your crew are in hers.';
   switch (t.kind) {
-    case 'hook': case 'crossing': return `⚠ ${t.kind === 'hook' ? 'Enemy hook on' : `${who} crossing to`} your ${room} · lands in ${t.seconds.toFixed(1)}s to strip it. Send crew to ${room}.`;
-    case 'capturing': return `⚠ ${who} takes your ${room} in ${t.seconds.toFixed(1)}s, then strips it: ${cost} every ${STRIP.seconds}s. Send crew there.`;
+    case 'hook': case 'crossing': return `⚠ ${t.kind === 'hook' ? 'Enemy hook on' : `${who} crossing to`} your ${room} · lands in ${t.seconds.toFixed(1)}s${cut ? `, ${cut}` : ` to strip it: ${rate}`}`;
+    case 'capturing': return `⚠ ${who} takes your ${room} in ${t.seconds.toFixed(1)}s, ${cut || `then strips it: ${rate}`}`;
     case 'captured': return t.strip === 'working' ? `⚠ ${who} is stripping your ${room}: ${cost} in ${countdown(t)}. Send crew there to stop it.`
       : t.strip === 'cut-off' ? `⚠ ${who} cannot strip your ${room} while your crew are in hers. Send someone to defeat ${who}.` : t.strip === 'leaving' ? `⚠ ${who} is leaving your ${room}.` : `⚠ Your crew have stopped the stripping in ${room}. Keep them there until ${who} is beaten.`;
-    default: return t.passing ? `⚠ ${who} is passing through your ${room}.` : `⚠ ${who} is fighting to strip your ${room}. Keep crew there to stop it.`;
+    default: return t.passing ? `⚠ ${who} is passing through your ${room}.` : cut ? `⚠ ${who} is fighting in your ${room}, ${cut}` : `⚠ ${who} is fighting to strip your ${room}. Keep crew there to stop it.`;
   }
 }
 /** Fleet battles: several raiders in one warning, or one who is still mustering or held at the rail (#76). */

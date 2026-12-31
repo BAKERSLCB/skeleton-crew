@@ -37,10 +37,11 @@ function atRig(seed = 22): RunState {
 }
 
 describe('the salvage rig strips Cargo hold (#27)', () => {
-  it('opens with a hook on Cargo hold, and the warning names the room, the time and what they are after', () => {
+  it('opens with a hook on Cargo hold, and the warning names the room, the time and the loss', () => {
     const c = rig(); play(c, 10, () => !!warning(c));
     expect(c.elapsed).toBeLessThan(3); expect(warning(c)).toMatchObject({ kind: 'hook', room: HOLD, attacker: 'Brine', strip: 'coming' });
-    expect(threatText(warning(c)!)).toMatch(/^⚠ Enemy hook on your Cargo hold · lands in \d\.\ds to strip it\. Send crew to Cargo hold\.$/);
+    expect(threatText(warning(c)!)).toMatch(/^⚠ Enemy hook on your Cargo hold · lands in \d\.\ds to strip it: −4 hull every 8s\. Send crew there\.$/);
+    play(c, 10, () => warning(c)?.kind === 'crossing'); expect(threatText(warning(c)!)).toMatch(/^⚠ Brine crossing to your Cargo hold · lands in \d\.\ds to strip it: −4 hull every 8s\. Send crew there\.$/);
     expect(hookTipText(c, warning(c)!).body).toContain(`you lose ${STRIP.hull} hull every ${STRIP.seconds}s`);
     // Whoever goes now is there before he lands, from any room aboard.
     for (const id of ['rook', 'nell', 'vesper']) { const d = rig(); play(d, 10, () => !!warning(d)); send(d, id, HOLD); play(d, 20, () => d.enemy.crew[0].shipId === 'player'); expect(d.player.crew.find(p => p.id === id)).toMatchObject({ room: HOLD, travel: 0 }); }
@@ -70,6 +71,25 @@ describe('the salvage rig strips Cargo hold (#27)', () => {
     expect(stripper(c)).toBeNull(); expect(warning(c)).toMatchObject({ kind: 'captured', strip: 'cut-off' }); expect(threatText(warning(c)!)).toMatch(/^⚠ Brine cannot strip your Cargo hold while your crew are in hers\./);
     play(c, 12); expect(c.player.crew[0]).toMatchObject({ shipId: 'enemy', room: HOLD }); expect(c.player.hull).toBe(hull);
   });
+  it('says so from the moment one of ours is there, never that he will strip it', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const c = rig(seed), kinds = new Set<string>(), cannot = 'cannot strip'; expect(queueBoard(c, 'nell', HOLD).ok).toBe(true);
+      play(c, 40, () => {
+        const t = warning(c), nell = c.player.crew.find(p => p.id === 'nell')!; if (!t || t.passing) return false;
+        const there = nell.health > 0 && nell.shipId === 'enemy' && nell.room === HOLD && nell.transit?.phase !== 'crossing';
+        if (there) { kinds.add(t.kind); expect(t.strip, `seed ${seed} at ${c.elapsed}`).toBe('cut-off'); expect(threatText(t)).toContain(cannot); expect(c.strip!.taken).toBe(0); expect(threatText(t)).not.toMatch(/−4 hull|Send crew there/); }
+        else expect(threatText(t)).not.toContain(cannot);
+        return false;
+      });
+      expect([...kinds]).toEqual(expect.arrayContaining(['crossing', 'capturing', 'captured']));
+    }
+  });
+  it('gives the one warning line to the fire shot while he can do no harm', () => {
+    const c = rig(), ui = createCommandUI(), fire = () => playerThreats(c).find(t => t.fire && !t.held); play(c, 7.5); expect(queueBoard(c, 'nell', HOLD).ok).toBe(true);
+    play(c, 60, () => !!fire() && warning(c)?.strip === 'cut-off');
+    expect(commandPrompt(c, ui)).toMatchObject({ primary: { text: threatText(fire()!), tone: 'danger' }, secondary: threatText(warning(c)!) });
+    const left = rig(); play(left, 60, () => playerThreats(left).some(t => t.fire && !t.held)); expect(warning(left)).toMatchObject({ strip: 'working' }); expect(commandPrompt(left, ui).primary.text).toBe(threatText(warning(left)!));
+  });
   it('keeps her one hook and her last defender', () => {
     const c = quiet(); let abroad = 0;
     play(c, 200, () => { abroad = Math.max(abroad, c.enemy.crew.filter(p => p.shipId === 'player' || p.transit).length); return false; });
@@ -79,6 +99,7 @@ describe('the salvage rig strips Cargo hold (#27)', () => {
   it('can sink the ship, once, and the voyage says who did it', () => {
     const run = atRig(), c = openBattle(run, false); c.enemy.power.cannons = 0; c.player.hull = 6; c.paused = false; play(c, 100);
     expect(c).toMatchObject({ result: 'lose', strip: { taken: 6 } }); expect(c.player.hull).toBe(0);
+    expect(c.events.filter(e => e.includes('planks')).map(e => e.split(': ')[1])).toEqual(['−4 hull.', '−2 hull.']);
     completeVisit(run, run.activeVisit!.id, { kind: 'battle', combat: c });
     expect(run.terminalReason).toBe('The Wayward sank to The Black Fin salvage rig'); expect(recapOf(run)!.why).toContain('Boarders had stripped 6 hull from her Cargo hold.');
   });
@@ -87,14 +108,16 @@ describe('the salvage rig strips Cargo hold (#27)', () => {
 describe('one ship from chart to journal', () => {
   it('is named and described alike before Sail, in the opening and in the log, and promises only her gold', () => {
     const run = atRig(), node = nodeAt(run.chart, run.currentNode)!, name = 'The Black Fin salvage rig'; expect(nodeName(node)).toBe(name);
-    expect(stopOffers(run, node.id).offers).toBe('⚠ Her boarders strip your Cargo hold · +35 gold if you sink her');
-    const fin = run.chart.nodes.find(n => n.depth === 2)!; expect(stopOffers(run, fin.id).offers).toBe('+35 gold if you sink her');
+    const port = createRun(22); expect(stopOffers(port, node.id).offers).toBe('⚠ Her boarders strip your Cargo hold · +35 gold if you sink her');
+    const fin = run.chart.nodes.find(n => n.depth === 2)!; expect(stopOffers(port, fin.id).offers).toBe('+35 gold if you sink her');
     const lost = createRun(22), first = passages(lost.chart, lost.currentNode)[0].to; commitJump(lost, first); completeVisit(lost, lost.activeVisit!.id, { kind: 'encounter', choice: 1 });
     lost.fogFront = 5; lost.fogContacts = 1; expect(stopOffers(lost, passages(lost.chart, first)[0].to).offers).toBe('');
     const c = openBattle(run, false); expect(enemyOf(c)).toBe('salvage');
     expect(commandPrompt(c, createCommandUI(shipInText(enemyOf(c)))).primary.text).toBe('Sink the Black Fin salvage rig: her boarders strip your Cargo hold. Cannons repeat at enemy Cannons. Aim with ✹ Cannons, then Resume ▶.');
     c.paused = false; play(c, 60, () => c.strip!.taken > 0); c.enemy.hull = 0; step(c, .1); const gold = run.gold;
     const visit = run.activeVisit!.id; expect(completeVisit(run, visit, { kind: 'battle', combat: c })).toBe(true); expect(completeVisit(run, visit, { kind: 'battle', combat: c })).toBe(false);
+    // Sunk or sailed past, none of them is on offer any more.
+    for (const n of run.chart.nodes.filter(n => n.kind === 'battle')) expect(stopOffers(run, n.id).offers, n.id).toBe('');
     expect(run.gold).toBe(gold + 35); expect(run.journal.at(-1)).toBe(`Sank ${name}. Plundered 35 gold. Her boarders had stripped ${STRIP.hull} hull from our Cargo hold.`);
   });
   it('is the same ship after a reload in the middle, and fights the same fight', () => {

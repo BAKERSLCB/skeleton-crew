@@ -10,13 +10,13 @@
 import { createCombat, incomingBroadside, makeShip, seeded, type Combat } from './combat';
 import { benchmarkFeatures, runFight, type Policy } from './benchmark';
 import { profileOf } from './profiles';
-import { playerThreats } from './threats';
+import { harmless, playerThreats } from './threats';
 
 /** Everything waiting for an answer now, one key each. */
 export function openCalls(c: Combat): string[] {
   const covered = (room: number) => c.player.crew.some(p => p.health > 0 && p.shipId === 'player' && !p.transit && p.destination === room), calls: string[] = [];
   const leaving = (room: number) => c.enemy.crew.filter(p => p.shipId === 'player' && p.room === room && p.health > 0).every(p => p.transit?.retreat);
-  for (const t of playerThreats(c)) if (t.kind !== 'aimed' && !t.passing && !covered(t.room) && (t.kind === 'hook' || t.kind === 'crossing' || !leaving(t.room))) calls.push(`boarder:${t.room}`);
+  for (const t of playerThreats(c)) if (t.kind !== 'aimed' && !harmless(t) && !covered(t.room) && (t.kind === 'hook' || t.kind === 'crossing' || !leaving(t.room))) calls.push(`boarder:${t.room}`);
   const shot = incomingBroadside(c);
   if (shot && !shot.held && !covered(shot.room) && (shot.fire || c.player.ward < profileOf(c).damage)) calls.push(`shot:${shot.room}`);
   c.player.rooms.forEach((r, room) => { if ((r.fire > .05 || r.breach > .05) && !covered(room)) calls.push(`damage:${room}`); });
