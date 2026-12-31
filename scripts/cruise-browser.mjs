@@ -104,6 +104,34 @@ async function play(browser, name, hull, ending) {
 
 /** Ways a hurried thumb, a keyboard or a second tab once lost a voyage or its gold. Each runs on its own and all are reported. */
 const slips = {
+  'A crew memory names a shipmate after later victories, including on the way back to sea': async t => {
+    await t.later({});
+    const saved = await t.saved(CRUISE);
+    for (const [id, mate] of [['nell', 'rook'], ['rook', 'nell']]) {
+      saved.memory.find(p => p.id === id).memories = [{ kind: 'side-by-side', with: mate, arrival: 2 }, { kind: 'victory', arrival: 4 }];
+    }
+    await t.put(CRUISE, saved); await t.reload();
+    for (const [w, h] of [[568, 320], [844, 390]]) {
+      await t.size(w, h); await t.tap('#port-crew'); await t.check();
+      const card = '[data-profile="nell"]';
+      assert.match(await t.text(card), /Fought beside Rook/);
+      if (w === 844) {
+        await t.page.focus(card); await t.page.keyboard.press('Enter'); await t.settled();
+      } else await t.tap(card);
+      await t.check();
+      assert.match(await t.text('#journal'), /Mender.*Won a battle.*Fought beside Rook/);
+      if (w === 844) {
+        assert(await t.page.locator('#company').evaluate(b => document.activeElement === b));
+        await t.page.keyboard.press('Enter'); await t.settled();
+      } else await t.tap('#company');
+      assert(await t.page.locator(card).evaluate(b => document.activeElement === b));
+      await t.tap('#done');
+      assert.deepEqual(await t.saved(CRUISE), saved, 'Reading the log changed the voyage');
+      await t.reload();
+    }
+    await t.tap('#port-sail'); await t.tap('#crew');
+    assert.match(await t.text('[data-mate="nell"]'), /Fought beside Rook/);
+  },
   'Restart fight in a voyage plays this leg again and touches nothing else': async t => {
     await t.open(); await t.tap('#offer-fight'); await t.tap('[data-ship="galleon"]'); await t.run(500); await t.tap('#pause');
     const single = await t.saved(FIGHT); assert(single.elapsed > 0);

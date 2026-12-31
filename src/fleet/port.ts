@@ -7,7 +7,8 @@ import { fleetIcon } from '../explore/icons';
 import { fleet } from '../horizon/fleet';
 import { lookOf, portrait } from './figures';
 import { drawMooring } from './mooring';
-import { captiveMarkup, companyMarkup, fittingsMarkup, logMarkup, offerMarkup, offersMarkup, rivalDialog, rivalMarkup, routeMarkup } from './port-markup';
+import { captiveMarkup, companyMarkup, fittingsMarkup, logMarkup, offerMarkup, offersMarkup, profileMarkup, rivalDialog, rivalMarkup, routeMarkup } from './port-markup';
+import { safe } from './crew-list';
 
 export interface PortHooks {
   modal(title: string, body: string): void; close(): void;
@@ -95,7 +96,18 @@ export class Port {
     if (!this.open) return false;
     if (b.getAttribute('aria-disabled') === 'true') return true;
     const { offer, take, salvage, decline: send, socket, item, shot, captive, choice, free } = b.dataset, { cruise } = this;
-    if (offer) {
+    if (b.dataset.profile) {
+      const p = cruise.player.crew.find(p => p.id === b.dataset.profile);
+      if (!p) return true;
+      this.hooks.modal(safe(p.name) + ' · Log', profileMarkup(cruise, p));
+      this.faces(document.querySelector('dialog')!);
+      el('company').focus();
+    } else if (b.id === 'company') {
+      const id = el('journal').querySelector('canvas')!.dataset.face!;
+      this.company();
+      const card = document.querySelector<HTMLButtonElement>(`[data-profile="${CSS.escape(id)}"]`);
+      card?.focus({ preventScroll: true }); card?.scrollIntoView({ block: 'nearest' });
+    } else if (offer) {
       this.row = `[data-offer="${CSS.escape(offer)}"]`;
       const o = this.find(offer);
       if (!o) return true;

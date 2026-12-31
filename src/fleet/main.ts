@@ -39,6 +39,7 @@ import { labelOf, toggle as pickMany } from './roster';
 import { crewAt } from './touch';
 import { abroad, landing, mission, rangeText, reach, type OrderLine } from './mission';
 import { gunWatch, stationWatch } from './watch';
+import { shipmates } from './journal';
 import { between, Cast, type Pose } from './people';
 import { lookOf, portrait } from './figures';
 import { Sea, SHIP, SINKING } from './scene';
@@ -698,7 +699,11 @@ function controls(threats: Threat[], aimed: Set<number>, landings: Set<number>) 
   }
   el('result').hidden = !over; el('onward').hidden = !touring; put(el('onward'), cruise?.phase === 'over' ? 'Captain’s log' : 'Into harbour'); el('again').hidden = el('swap').hidden = touring;
   if (over) put(el('result').querySelector('h2')!, c.result === 'win' ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost');
-  if (over) { const fate = [ashore(c), aftermath(c)].filter(Boolean).join('\n'); put(el('ashore'), fate); el('ashore').hidden = !fate; }
+  if (over) {
+    const fate = [ashore(c), aftermath(c)].filter(Boolean).join('\n');
+    const line = fate || (touring && cruise && c.result === 'win' ? shipmates(cruise) : '');
+    put(el('ashore'), line); el('ashore').hidden = !line;
+  }
   for (const b of document.querySelectorAll<HTMLButtonElement>('#pause,#crew,#decks button,#actions button')) b.disabled = over;
   const order = over ? null : orderLine(chosen);
   alerts(over ? [] : threats, order);
