@@ -14,6 +14,7 @@ import { AMMO } from './ammo';
 import { BOARDING, type BoardingState, type Capture, type Hook, type ShipId, type Transit } from './boarding';
 import { CANVAS } from './canvas';
 import { BARRED, isBound, readCaptivity } from './captives';
+import { CARGO, chestRoom, deliveredBy, type CargoRaid } from './cargo-raid';
 import { legalPower, seeded, SYSTEMS, type Combat, type CombatModifiers, type Pirate, type Room, type Ship } from './combat';
 import { packLedger, readLedger, type SavedLedger } from './battle-ledger';
 import { beginCues } from './cues';
@@ -257,6 +258,29 @@ function upgrade(v: Raw): Raw {
   return { ...v, version: BATTLE_VERSION, player, enemy, boarding: { ...boarding, hooks: { player: hook('player'), enemy: hook('enemy') } }, helm: { ...object(v.helm, 'bad helm'), away: [] } };
 }
 
+/** A prize in transit must belong to one of our living crew on the far ship, even on the return rope. */
+function readRaid(raw: unknown, c: Combat): CargoRaid {
+  const why = 'bad pay chest', v = object(raw, why), z = object(v.chest, why);
+  const kind = c.battleId ? 'bonus' : 'heist';
+  need(v.kind === kind, why);
+  const state = one(z.state, ['hold', 'opening', 'carried', 'home'] as const, why);
+  if (state === 'hold') return { kind, chest: { state } };
+  if (state === 'home') {
+    const chest = { state, by: text(z.by, 64, why) } as const;
+    need(kind === 'bonus' && c.elapsed >= CARGO.seconds && deliveredBy(c, chest), why);
+    return { kind, chest };
+  }
+  const p = c.player.crew.find(q => q.id === z.by);
+  need(p && !isBound(p) && p.health > 0 && p.shipId === 'enemy', why);
+  if (state === 'carried') {
+    need(c.elapsed >= CARGO.seconds, why);
+    return { kind, chest: { state, by: p.id } };
+  }
+  const progress = num(z.progress, 0, CARGO.seconds, why);
+  need(progress > 0 && progress < CARGO.seconds && progress <= c.elapsed && p.room === chestRoom(c) && !p.transit && !p.travel, why);
+  return { kind, chest: { state, by: p.id, progress } };
+}
+
 export type BattleLoad = { status: 'empty' } | { status: 'ok'; combat: Combat } | { status: 'invalid'; reason: string };
 export function restoreBattle(raw: string | null): BattleLoad {
   if (!raw) return { status: 'empty' };
@@ -303,6 +327,7 @@ export function restoreBattle(raw: string | null): BattleLoad {
       need(typeof v.battleId === 'string' && /^[\w:.-]{1,64}$/.test(v.battleId) && ledger, 'bad battle id');
       combat.battleId = v.battleId; combat.ledger = ledger;
     }
+    if (v.raid !== undefined) combat.raid = readRaid(v.raid, combat);
     if (v.rival === undefined) openPlan(combat); else combat.rival = readRival(v.rival, combat.elapsed);
     // A fresh cue log starts from this state, so nothing already seen or heard repeats.
     beginCues(combat);

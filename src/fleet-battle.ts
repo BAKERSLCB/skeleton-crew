@@ -9,7 +9,7 @@ import { createLedger } from './crew-memory';
 import { beginCues } from './cues';
 import { mountGuns } from './gunnery';
 import { mountHarpoons } from './harpoon';
-import { createHelm, START_GAP } from './helm';
+import { createHelm, setHelm, START_GAP } from './helm';
 import { fleet, opponent } from './horizon/fleet';
 import { fittedPlan, hasSystem, HULL_PLANS, isLoadout, isOarFit, planOf, type HullId, type Loadout, type OarFit } from './plans';
 import { openPlan, planPower, type Opening } from './rival';
@@ -80,6 +80,8 @@ export function makeBlackFin(hull: HullId, count = HULL_PLANS[hull].vessel!.crew
   return ship;
 }
 export interface FleetOptions { enemy?: HullId; enemyCrew?: number; rng?: Rng; modifiers?: CombatModifiers;
+  /** One marked chest. A linked battle offers bonus plunder, a standalone raid ends on its return. */
+  raid?: boolean;
   /** Refits the captain's ship before the battle; what she already has when left out. See `refit` for who moves. */
   mounts?: Loadout;
   /** What the Black Fin has on her open deck; her plan's own fittings when left out. */
@@ -110,7 +112,7 @@ function refit(player: Ship, mounts = player.mounts, oars = player.oars) {
     p.post = (post ? posts : [posts[i], ...posts]).find(id => !player.crew.some(q => q.post === id)) ?? posts[i];
   });
 }
-export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS, mounts, enemyMounts, oars, enemyOars, chain, battleId, opening, gap = START_GAP }: FleetOptions = {}): Combat {
+export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player.hullClass!), enemyCrew, rng = seeded(FLEET_SEED), modifiers = DEFAULT_COMBAT_MODIFIERS, mounts, enemyMounts, oars, enemyOars, chain, battleId, opening, raid, gap = START_GAP }: FleetOptions = {}): Combat {
   if (!player.hullClass) throw new Error('Not a fleet hull');
   const enemy = makeBlackFin(hull, enemyCrew, enemyMounts, enemyOars);
   refit(player, mounts, oars);
@@ -123,7 +125,15 @@ export function createFleetCombat(player: Ship, { enemy: hull = rivalHull(player
     events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, shots: [], helm: { ...createHelm(), gap },
   };
   openPlan(c, opening);
+  if (raid) c.raid = { kind: battleId ? 'bonus' : 'heist', chest: { state: 'hold' } };
   if (battleId) { c.battleId = battleId; c.ledger = createLedger(c); }
   beginCues(c);
+  return c;
+}
+
+/** Both ships want to board. Every hull can reach the line with its starting crew, including the sloop. */
+export function createHeist(hull: HullId): Combat {
+  const c = createFleetCombat(makeFleetShip(hull), { raid: true, opening: 'board', gap: OPENING_GAP, chain: true });
+  setHelm(c, 'close');
   return c;
 }

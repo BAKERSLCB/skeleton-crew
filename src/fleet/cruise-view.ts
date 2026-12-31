@@ -6,6 +6,7 @@
 import { grievancesOf, isBound, isHeld, minding, unrest, type Unrest } from '../captives';
 import { postOf, type Trait } from '../combat';
 import { hasSystem, HULL_PLANS, spaceName, type HullId } from '../plans';
+import { hasChest } from '../cargo-raid';
 import { berths, canBuy, canHire, canRest, canSail, canSalvage, coveId, COVE, spaceLeft, yardOffers, type Cruise, type Done, type Settlement } from './cruise';
 import { canAsk, canHold, canPutAshore, canRansom, canWalkAway, survivorsAt } from './cruise-captives';
 import { dealerAt, FEE, harbourAt, herHand, LEGS, rivalAt, waters, type StopKind, type Stranger } from './cruise-chart';
@@ -45,7 +46,7 @@ export interface HarbourView {
   /** Apart from what is for sale: these are people. `held` are those aboard, and each can be set free here at no cost. */
   captives: { dealer: CaptiveView[]; survivors: CaptiveView[]; held: HeldView[]; unrest: Unrest };
   fittings: { sockets: SocketView[]; spares: Spares; ammunition: Ammunition | null };
-  next: { waters: string; text: string; hull: HullId; hullName: string; crew: number; flagship: boolean; gunners: boolean; warnings: string[] };
+  next: { waters: string; text: string; hull: HullId; hullName: string; crew: number; flagship: boolean; gunners: boolean; warnings: string[]; chest: boolean };
   sail: { available: boolean; reason: string };
 }
 
@@ -139,7 +140,7 @@ export function harbourView(cruise: Cruise): HarbourView | null {
     ship: { name: HULL_PLANS[hull].vessel!.name, hull: player.hull, maxHull: player.maxHull, damaged },
     crew: player.crew.length, berths: berths(cruise), space: berthsLeft, stops, captives,
     fittings: { sockets: socketsOf(hull).map(({ bay, takes }) => ({ bay, place: socketName(hull, bay), takes, holds: fittedAt(cruise, bay) })), spares: { ...cruise.spares }, ammunition: cruise.loadout.ammunition ?? null },
-    next: { waters: water.name, text: water.text, hull: rival.hull, hullName: HULL_NAMES[rival.hull], crew: rival.crew, flagship: rival.flagship, gunners: rival.gunners, warnings },
+    next: { waters: water.name, text: water.text, hull: rival.hull, hullName: HULL_NAMES[rival.hull], crew: rival.crew, flagship: rival.flagship, gunners: rival.gunners, warnings, chest: hasChest(leg) },
     sail: verdict(canSail(cruise)),
   };
 }

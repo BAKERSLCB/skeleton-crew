@@ -98,8 +98,8 @@ footer.gunnery #guns [data-iron] { flex-direction:row }
   #field.sea #order b { grid-row:1 / 3; align-self:center }
   #field.sea #order span { padding:0; border:0 }
 }
-/* On short phones the header can hold three action buttons beside the ship shortcuts. */
-header:has(#pressure:not([hidden])) { display:flex; gap:2px; padding-inline:3px }
+/* Let the warnings shrink inside the grid. Long room names must not push Help past the screen edge. */
+header:has(#pressure:not([hidden])) { display:flex; min-width:0; gap:2px; padding-inline:3px }
 header:has(#pressure:not([hidden])) #views { display:flex; gap:2px }
 header:has(#pressure:not([hidden])) #fleet { width:44px }
 header:has(#pressure:not([hidden])) :is(#anchor,#flag,#fleet span,#fleet svg:last-child,#wide svg) { display:none }
@@ -117,11 +117,19 @@ header:has(#pressure:not([hidden])) #range { font-size:10px; min-width:0 }
   #wide svg { display:none }
   header,footer { padding-block:2px }
 }
+/* Four 44px rows leave a narrow strip even on a wide phone in landscape. */
+@media (max-height:320px) {
+  #field.framed #order { margin-top:0; padding-block:1px; font-size:11px; gap:6px }
+  #field.framed #order b { padding:2px 3px }
+  #field.framed #order svg { width:14px; height:14px }
+  #field.framed #notice { margin-top:0; font-size:11px; padding-block:3px }
+}
 @container (max-width:580px) {
   header:has(#pressure:not([hidden])) :is(.vessel strong,#range) { display:none }
   header:has(#pressure:not([hidden])) #views :is(#anchor,#flag) { display:block }
   header:has(#pressure:not([hidden])) .vessel { width:34px }
   header:has(#pressure:not([hidden])) #options { flex:none }
+  #pressure :is(#alerts button,#uneasy) { padding-inline:3px }
   #field #alerts.concise button { padding-inline:4px; font-size:11px }
   #field #alerts.concise small { font-size:10px }
 }
@@ -180,7 +188,14 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #nearby canvas { width:42px; height:42px }
 dialog:has(#nearby) { width:min(460px,95vw) }
 @container (max-width:700px) { #guns button { padding-inline:5px } }
-@container (max-width:640px) { #intent { width:150px; padding-inline:7px } #field.sea #alerts { right:160px } #field.sea #alerts button,#intent { font-size:12px; padding-inline:5px } #field.sea #alerts:empty ~ #uneasy { max-width:calc(100% - 170px) } #field.sea #alerts:empty ~ #uneasy[hidden] ~ #notice { top:54px; max-width:90% } }
+@container (max-width:640px) {
+  #intent { width:150px; padding-inline:7px }
+  #field.sea #alerts { right:160px }
+  #field.sea #alerts button,#intent { font-size:12px; padding-inline:5px }
+  #field.sea #alerts:empty ~ #uneasy { max-width:calc(100% - 170px) }
+  #field.sea #alerts:empty ~ #uneasy[hidden] ~ #notice { max-width:90% }
+  #field.sea #alerts:empty ~ #uneasy[hidden] ~ #order[hidden] ~ #notice { top:54px }
+}
 @container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px }
   /* The six helm buttons and four decks need the whole width. */
   footer.aiming #crew { display:none } footer.aiming { grid-template-columns:minmax(0,184px) minmax(0,1fr) } footer.aiming #decks { grid-column:1 } footer.aiming #decks button { font-size:11px; white-space:normal; padding-inline:0; min-width:44px } footer.aiming #helm,footer.aiming #guns { grid-column:2; min-width:0 } footer.aiming #helm { gap:1px } #helm button { padding-inline:1px; font-size:11px } }

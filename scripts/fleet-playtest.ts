@@ -45,7 +45,8 @@ function replay(save: Cruise) {
 }
 
 /** #87 on the existing ship. Observe one second in Cargo as a pickup, then a living
- * carrier back aboard before the fight ends. Nothing in the game knows about a prize. */
+ * carrier back aboard before the fight ends. Keep this historical estimate separate
+ * from the actual pay chest, which scripts/raid-report.ts follows on the same engine. */
 const tactics = ['Cut immediately', 'Cut after the first wave', 'Leave the line', 'Defend the rail'] as const;
 function prize(before: string, mate: string, tactic: typeof tactics[number]) {
   const c = reopen(sail(before), { gap: OPENING_GAP, opening: 'board' });

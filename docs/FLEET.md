@@ -4,9 +4,13 @@ Open the [fleet dev preview on GitHub Pages](https://bakerslcb.github.io/skeleto
 
 This is the Black Fin fight on the game's real combat engine, with the four hulls and the camera from [the landscape duel](HORIZON.md). Every space on both ships is a real room, and every order goes through the same rules as the voyage. [Fleet battle rules](FLEET-RULES.md) lists what differs.
 
-## Voyage or single fight
+## Choose a game
 
-The first visit asks for a ship and one of two games. **Voyage** is six fights on one ship, starting with four hands, with a harbour before each. **Single fight** is one battle with a full crew. Each keeps its own save, and the ship menu goes back to either. The highlighted ship is the one still sailing: a tap on her carries on. Any other ship, or **New voyage** and **New fight**, asks before it ends what is going. Leaving before choosing anything saves nothing, so the menu opens again next time.
+Choose a ship and one of three games. Each keeps its own save. Tap a highlighted ship to continue. Choosing another ship asks before it ends the current game in that slot.
+
+- **Voyage** links six fights with a harbour before each. Start with four hands.
+- **Single fight** gives you a full crew for one battle.
+- **Cargo raid** starts [The Heist](CARGO-RAID.md). Tap **Pick crew**, check who will leave their posts, then **Board with 2**. Tap the marked hold and press play. Once a pirate has the chest, tap **Come home** in Sea. The carrier must make it back alive while both ships float. The other ship can still be fighting when you win.
 
 In harbour the ship lies on the left with her damage, fittings and crew as they are. On the right is what this place offers. Tap a person or a fitting to see what they cost, what they rule out and what they are good at. Timber and room repairs are paid for with one tap. **Fittings** moves guns, harpoons and benches about for nothing. The bottom left names the next Black Fin and what is not ready for her; tap it to read all of it. **Set sail** starts the next fight. [Fleet cruise](FLEET-CRUISE.md) has the rules.
 
@@ -57,7 +61,7 @@ Torn and lost canvas follows the health of the rigging that works it. Oars move 
 
 ## Save
 
-Pausing, opening the ship menu or leaving the page saves the battle. A single fight and the fight of a voyage have a key each, and the voyage itself is kept after every choice in harbour. A finished fight is counted at once, so closing the page on the result loses nothing. The voyage and the earlier playtests keep theirs. Opening the page again returns to it paused. An address with `?ship=frigate` starts there, but asks first if a battle is in progress. If the battle is open in two tabs, the one that played on last is kept and the other says it no longer saves. A voyage that has moved on in another tab is opened again as it is there, with a line that says so. Only looking changes nothing.
+Pausing, opening the ship menu or leaving the page saves the battle. The single fight, cargo raid and voyage battle have a key each. The voyage itself is kept after every choice in harbour. A finished fight is counted at once, so closing the page on the result loses nothing. The voyage and the earlier playtests keep theirs. Opening the page again returns to it paused. An address with `?ship=frigate` opens a single fight. Use `?mission=raid` for the raid or `?mission=raid&ship=brigantine` for a raid on Wayward. Each link respects the corresponding save. If the battle is open in two tabs, the one that played on last is kept and the other says it no longer saves. A voyage that has moved on in another tab is opened again as it is there, with a line that says so. Only looking changes nothing.
 
 **Restart fight** asks, then goes back to the opening. In a voyage that is the opening of this leg: the crew, gold and damage she sailed with stay, and so does the single fight.
 
@@ -73,6 +77,8 @@ npx vite preview --mode ink --outDir work/ink-preview --port 4972
 ```sh
 node scripts/fleet-browser.mjs http://127.0.0.1:4972/fleet.html --engines chromium
 ```
+
+The fleet check includes a raid on a 480×300 screen. Use `--raid` to isolate that test and repeat the trip with 14 crew on a 568×320 galleon. [Raid measurements and commands](CARGO-RAID.md#repeat-the-checks) include a comparison with an all-hands defence.
 
 To check how much a thumb can miss by, add `--edges`. This runs a separate paused fight at each of 844×390 and 480×300. It taps away from the centre of Rook and Vesper, then aims and boards at opposite corners of every frigate room. It checks both the saved orders and the marks left after the notice fades.
 

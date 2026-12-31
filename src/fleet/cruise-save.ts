@@ -17,6 +17,7 @@ import { hasSystem, HULL_PLANS, isHullId, type HullId } from '../plans';
 import { ANSWERS, DEMANDS, OUTCOMES } from '../revolt';
 import { BERTHS, LOG_LIMIT, PRICES, sailor, SETTLEMENTS, START_GOLD, STARTERS, type Ashore, type Cruise, type Ending, type Lost, type Phase, type Settlement, type Survivor } from './cruise';
 import { SPOILS } from './cruise-battle';
+import { CARGO, hasChest } from '../cargo-raid';
 import { wouldJoin, wouldStay } from './cruise-captives';
 import type { RevoltRecord } from './cruise-revolt';
 import type { Ending as RevoltEnding } from './demands';
@@ -88,6 +89,8 @@ function readOffers(raw: Raw, seed: number, leg: number, hull: HullId, beaten: (
       need(how !== 'joined' || wouldJoin({ seed }, person.id), why);
       if (how === 'joined') { came.set(person.id, { person, leg: at }); change[at] -= FEE.hand; }
       if (how === 'held') came.set(person.id, { person, leg: at, start: 'taken' });
+    } else if (what === 'chest') {
+      need(which === undefined && how === 'plunder' && hasChest(at) && beaten(at), why);
     } else if (what === 'cove') need(which === undefined && how === 'rested' && stops.includes('cove'), why);
     else {
       need(how === 'bought' && stops.includes('yard'), why);
@@ -256,6 +259,7 @@ export function restoreCruise(raw: string | null): CruiseLoad {
       need(most >= 0, 'more bought than there was gold for');
       const spoils = wins.find(w => w.leg === at);
       if (spoils) most += spoils.gold + (spoils.chain && chainBought ? PRICES.chain : 0);
+      if (settled[`${at}:chest`] === 'plunder') most += CARGO.gold;
     }
     const gold = int(v.gold, 0, most, 'bad gold');
 

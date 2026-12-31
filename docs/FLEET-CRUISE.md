@@ -44,6 +44,7 @@ Each has two or three stops. There are always people, and always something for t
 
 ## After a battle
 
+- On fights 3 and 5, the Black Fin also carries a [pay chest](CARGO-RAID.md). Bring it back before either ship sinks and win the fight to collect 20 extra gold. The receipt is kept with that leg’s spoils. A rescue from the wreck cannot deliver it. Older battle saves without a chest finish normally.
 - A win pays gold and one prize: 45 gold; 45 and chain shot; 50 and a deck gun; 60 and healing for everyone; 70 and up to 60 hull; 120 and her flag. Chain shot already aboard is sold for 30.
 - Getting away pays nothing, and so does letting her get away. Anyone on the wrong ship is left behind. On the last leg it ends the cruise with the flagship afloat.
 - Sinking ends the cruise. So does having nobody left.

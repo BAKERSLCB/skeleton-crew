@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { moveCrewById, queueBoard, queueRetreat } from '../boarding';
 import { step, type Combat } from '../combat';
 import { H, W } from '../explore/ships';
-import { createFleetCombat, makeFleetShip } from '../fleet-battle';
+import { createFleetCombat, createHeist, makeFleetShip } from '../fleet-battle';
+import { atChest, chestRoom } from '../cargo-raid';
 import { steer } from '../helm';
 import { HULL_IDS, planOf, type HullId } from '../plans';
 import { along, between, Cast, type Pose } from './people';
@@ -14,6 +15,37 @@ const setup = (hull: HullId, crew?: number) => {
 };
 const who = (c: Combat, id: string) => c.player.crew.find(p => p.id === id)!;
 const find = (poses: Pose[], id: string) => poses.find(p => p.id === id)!;
+
+it('keeps the two thieves and the guard visible on opposite sides of Cargo', () => {
+  const c = createHeist('brigantine'), room = chestRoom(c);
+  const cast = new Cast({ player: planOf(c.player).vessel!, enemy: planOf(c.enemy).vessel! });
+  for (const id of ['nell', 'vesper']) queueBoard(c, id, room);
+  c.paused = false;
+  for (let i = 0; i < 400 && c.raid!.chest.state !== 'carried'; i++) {
+    step(c, .1); cast.update(c, .1);
+  }
+  const { party, guards } = atChest(c);
+  expect(party).toHaveLength(2); expect(guards).toHaveLength(1);
+  const [a, b, guard] = [...party, ...guards].map(p => find(cast.poses, p.id));
+  expect(Math.abs(a.x - b.x)).toBeGreaterThan(90);
+  for (const p of [a, b]) {
+    expect(p.x - guard.x).toBeGreaterThan(120);
+    expect(p.facing).toBe(-guard.facing);
+    queueRetreat(c, p.id);
+  }
+  // The returning pair share a ladder. They can still be distinguished between landings.
+  let together = false, separate = false;
+  for (let i = 0; i < 80 && !c.result; i++) {
+    step(c, .1); const poses = cast.update(c, .1);
+    const first = find(poses, a.id), second = find(poses, b.id);
+    if (first.room === second.room && first.action === 'climb' && second.action === 'climb') {
+      expect(first.x).toBe(second.x);
+      together = true;
+      if (Math.abs(first.y - second.y) > 55) separate = true;
+    }
+  }
+  expect(together && separate).toBe(true);
+});
 
 describe.each(HULL_IDS)('%s crew on deck', hull => {
   it('gives everyone in a crowded ship a place of their own', () => {

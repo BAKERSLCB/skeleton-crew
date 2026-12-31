@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { restoreBattle, snapshotBattle } from '../battle-save';
+import { CARGO, chestRoom } from '../cargo-raid';
 import { isHeld, unrest, warningOf } from '../captives';
 import type { Combat } from '../combat';
 import { recordOf, tiesOf } from '../crew-memory';
@@ -8,7 +9,7 @@ import { rowing } from '../oars';
 import { planOf } from '../plans';
 import { comeToBlows, REVOLT, stewardOf } from '../revolt';
 import { buyFitting, createCruise, setSail, type Cruise } from './cruise';
-import { advance, resumeBattle, settle, toBattle } from './cruise-battle';
+import { advance, resumeBattle, settle, SPOILS, toBattle } from './cruise-battle';
 import { hold, setFree, survivorsAt } from './cruise-captives';
 import { placeFitting, socketsOf } from './cruise-fittings';
 import { mindsOf } from './cruise-revolt';
@@ -189,6 +190,28 @@ describe('what is left of it afterwards (#79)', () => {
     const { cruise, c } = held(3); chase(c); until(c, stage(c, 'warned')); expect(choose(c, 'boat').ok).toBe(true);
     expect(c.revolt).toMatchObject({ outcome: 'peaceful', answer: 'boat' }); expect(c.player.crew.map(p => p.id)).toEqual(['kit', 'rook', 'nell', 'vesper']); expect(restoreBattle(snapshotBattle(c)).status).toBe('ok');
     close(cruise, c); expect(cruise.ashore[0].story.slice(-2).map(d => d.kind)).toEqual(['freed', 'left']); expect(cruise.lost).toEqual([]); expect(kinds(cruise, 'nell')).toContain('heard'); expect(kinds(cruise, 'kit')).toContain('saw-freed');
+  });
+  it('keeps a delivered chest aboard even if its carrier later leaves in the boat', () => {
+    const { cruise, c } = held(3), before = cruise.gold;
+    c.helm!.gap = 350;
+    const party = ['nell', 'vesper'];
+    expect(applyOrder(c, party, { kind: 'board', space: chestRoom(c) }).every(o => o.ok)).toBe(true);
+    for (let i = 0; i < 300 && c.raid!.chest.state !== 'carried'; i++) advance(c);
+    expect(c.raid!.chest.state).toBe('carried');
+    expect(applyOrder(c, party, { kind: 'retreat' }).every(o => o.ok)).toBe(true);
+    for (let i = 0; i < 200 && c.raid!.chest.state !== 'home'; i++) advance(c);
+    expect(c.raid!.chest.state).toBe('home');
+    chase(c);
+    until(c, stage(c, 'over'));
+    expect(c.revolt?.gone.map(g => g.id)).toEqual(expect.arrayContaining(party));
+    const saved = snapshotBattle(c)!, invalid = JSON.parse(saved);
+    invalid.raid.chest.by = KEEL; // A captive who fled could never have boarded for us.
+    expect(restoreBattle(JSON.stringify(invalid)).status).toBe('invalid');
+    const loaded = resumeBattle(cruise, saved)!;
+    expect(loaded.raid).toEqual(c.raid);
+    close(cruise, loaded);
+    expect(cruise.gold).toBe(before + SPOILS[2].gold + CARGO.gold);
+    expect(cruise.log.some(l => l.text.includes('Nell brought back ' + CARGO.gold))).toBe(true);
   });
   it('unfinished: whoever has part of the ship when the guns stop is free, and an unanswered demand is written down', () => {
     let { cruise, c } = held(); chase(c); until(c, stage(c, 'rising')); close(cruise, c);

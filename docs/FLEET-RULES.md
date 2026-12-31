@@ -201,6 +201,14 @@ A cut costs the 12 seconds, and so does losing a line that had caught. A hook st
 
 **When the battle ends** with people on the other ship, `awayAtEnd` lists them for both sides. The winner's people are back aboard, the loser's are lost, and after an escape everyone is left behind. Someone on the rope belongs to the ship the halfway rule gives them.
 
+### Cargo raid
+
+In [The Heist](CARGO-RAID.md) a visible line or a landing calls a guard to the marked hold and a pirate to the rail. More boarders landing can draw more hands off their stations. Once a thief has the chest the Black Fin tries to cut off the return. She keeps someone for the wheel and one gun.
+
+Only a stationary, conscious pirate in the marked hold can work on the prize. Each guard ties up one pirate. A free hand needs one continuous second. Moving the opener away or losing the advantage interrupts the pickup. If the carrier goes down, the chest returns to the hold. A rescue at the end of a normal battle comes too late.
+
+Check the carrier after movement, combat and damage on each tick. Both hulls must still be afloat when the carrier steps aboard. That wins a dedicated raid. During a fleet voyage the same trip earns a bonus if the captain then wins by the usual rules. Single fights and the original voyage keep their own objectives.
+
 ## Orders to one person or a group
 
 [`src/fleet/orders.ts`](../src/fleet/orders.ts) gives the orders and [`src/fleet/roster.ts`](../src/fleet/roster.ts) is the crew list to pick from ([#72](https://github.com/BAKERSLCB/skeleton-crew/issues/72)).

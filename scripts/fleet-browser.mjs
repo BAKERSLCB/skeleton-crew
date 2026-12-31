@@ -1,14 +1,17 @@
 // Plays fleet.html on a phone-sized screen. Run with an installed Playwright or PLAYWRIGHT_CORE. See docs/FLEET.md.
-//   node scripts/fleet-browser.mjs [url] [--engines chromium,webkit] [--edges]     CAPTURES=dir saves pictures
+//   node scripts/fleet-browser.mjs [url] [--engines chromium,webkit] [--edges | --raid]     CAPTURES=dir saves pictures
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { touchOrders } from './fleet-touch.mjs';
+import { playRaid } from './fleet-raid.mjs';
 const core = process.env.PLAYWRIGHT_CORE;
 const playwright = core ? await import(core) : createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2), flag = args.indexOf('--engines');
 const engines = (flag >= 0 ? args.splice(flag, 2)[1] : 'webkit,chromium').split(',');
 const edges = args.includes('--edges');
 if (edges) args.splice(args.indexOf('--edges'), 1);
+const raids = args.includes('--raid');
+if (raids) args.splice(args.indexOf('--raid'), 1);
 const url = new URL(args[0] || 'http://127.0.0.1:5173/skeleton-crew/fleet.html');
 const ships = [['sloop', 3, 2, 4], ['brigantine', 4, 3, 6], ['frigate', 5, 4, 10], ['galleon', 7, 4, 14]];
 const KEY = 'skeleton-crew.fleet-battle';
@@ -61,9 +64,10 @@ async function play(browser, name, [id, cols, rows, crew]) {
     assert.deepEqual(issues, [], JSON.stringify(page.viewportSize()) + ' ' + id);
   };
 
-  // She comes to us, so that a boarding party has somebody in reach.
-  url.searchParams.set('ship', id); url.searchParams.set('plan', 'board');
-  await page.goto(url.href);
+  // Only this fight opens straight on a ship. The next engine needs the original ship menu for the raid.
+  const fight = new URL(url);
+  fight.searchParams.set('ship', id); fight.searchParams.set('plan', 'board');
+  await page.goto(fight.href);
   await page.waitForSelector('#turn');
   assert(!await page.isVisible('#sea'), 'Portrait shows the battle');
   await size(844, 390);
@@ -242,7 +246,7 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await tap('#home'); await page.locator('[data-side="0"]:not([hidden])').first().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
   assert(await page.evaluate(() => document.activeElement.id === 'sea' || document.activeElement.dataset.side === '0'), 'Focus left the ship'); await tap('#wide');
   // An old address or an old tab never replaces the battle in progress.
-  const other2 = ships.find(ship => ship[0] !== id)[0], address = new URL(url); address.searchParams.set('ship', other2);
+  const other2 = ships.find(ship => ship[0] !== id)[0], address = new URL(fight); address.searchParams.set('ship', other2);
   const tab = await context.newPage(); await tab.setViewportSize({ width: 844, height: 390 }); tab.setDefaultTimeout(9000); await tab.goto(address.href); await tab.waitForSelector('#stay');
   assert.equal(await tab.evaluate(key => JSON.parse(localStorage.getItem(key)).player.hullClass, KEY), id);
   await tab.tap(`dialog [data-ship="${other2}"]`); await tab.waitForTimeout(150);
@@ -420,7 +424,11 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
     // Even three live warnings leave every marked destination available, including the top corners.
     await tab.tap('#aim');
     await tab.waitForSelector('[aria-label^="Target "]');
-    if (width === 844) await tab.setViewportSize({ width: 480, height: 300 });
+    if (width === 844) {
+      await tab.setViewportSize({ width: 480, height: 300 });
+      // Wait for the short layout. The previous target rectangles can outlive the resize by a frame.
+      await tab.waitForSelector('#pressure #alerts.full');
+    }
     await tab.waitForTimeout(200);
     const blocked = await tab.evaluate(() => {
       const buttons = [...document.querySelectorAll('#alerts button')];
@@ -438,6 +446,23 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
     });
     if (process.env.CAPTURES) await tab.screenshot({ path: `${process.env.CAPTURES}/${name}-busy-aim-${width}.png`, scale: 'css' });
     assert.deepEqual(blocked, [], 'Aiming covered a warning or an enemy room');
+    if (width === 844) {
+      // At 480×300, two boarders and a harpoon on Crownfall used to make the entire battlefield wider.
+      // Try those longer labels on the same live controls without depending on when the two boarders land.
+      const clipped = await tab.evaluate(() => {
+        const words = [...document.querySelectorAll('#alerts strong,#alerts small')], before = words.map(n => n.textContent);
+        const labels = ['Raider 7s', 'Helm', 'Raider 2s', 'Deck gun 2', 'Cut line', 'Harpoon'];
+        words.forEach((node, i) => { node.textContent = labels[i]; });
+        const bad = [...document.querySelectorAll('#pressure button:not([hidden]),#options button')].filter(b => {
+          const r = b.getBoundingClientRect();
+          return r.right > visualViewport.width + .1 || r.width < 43.98 || r.height < 43.98 ||
+            [...b.querySelectorAll('span,small')].some(n => n.scrollWidth > n.clientWidth + 1);
+        }).map(b => b.id || b.textContent);
+        words.forEach((node, i) => { node.textContent = before[i]; });
+        return bad;
+      });
+      assert.deepEqual(clipped, [], 'Two raiders and a harpoon pushed a control off screen');
+    }
     await tab.tap('#cancel'); await tab.tap('#wide'); await tab.waitForTimeout(500);
     await tab.tap('#alerts [data-line="yes"]'); await tab.waitForTimeout(150); assert.equal(await tab.textContent('#cut'), 'Cut theirs'); await tab.close();
   }
@@ -470,6 +495,11 @@ for (const name of engines) {
         await touchOrders(browser, name, url, { width, height });
         console.log(name, width, height, 'passed 26 crew taps and 20 rooms each for Aim and Board');
       }
+      continue;
+    }
+    await playRaid(browser, name, url, 480, 300, 'brigantine');
+    if (raids) {
+      await playRaid(browser, name, url, 568, 320, 'galleon');
       continue;
     }
     await touchOrders(browser, name, url);

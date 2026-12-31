@@ -16,6 +16,7 @@ import { AVOID, roomDistance } from './movement';
 import { DECK_STATIONS, LOCATION_NAMES } from './locations';
 import { hasSystem, planOf } from './plans';
 import { raidSize, repairRank, spareHands, stationsOf } from './rival-crew';
+import { carrier, heist } from './cargo-raid';
 
 export type Duty = 'repel' | 'fire' | 'breach' | 'repair' | 'post';
 /** `rest` has no weight: it is what a badly hurt pirate does when their post is burning or flooded. */
@@ -69,14 +70,35 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
   const open: (Job & { kind: Duty; owner?: Pirate; spare?: true })[] = [], pumps = hasSystem(c.enemy, 'pumps');
   // On a fleet hull a party is met by more than one, and at the rail before it lands (#76), by hands she can spare.
   const spare = fleet ? freeHands(c, crew, station) : null, landing = fleet ? landingParty(c) : 0;
+  // The pay ship sees the line, never the captain's orders. One hand covers the chest,
+  // the other meets the landing. When it moves, block the way out and give chase.
+  const alarm = heist(c) && (landing > 0 || invaded.size > 0);
+  if (alarm) {
+    const thief = c.raid!.chest.state === 'carried' && carrier(c);
+    // Pursue the nearest threat to Cargo, regardless of roster or tap order.
+    const approaching = [...invaded].sort((a, b) => roomDistance(a, plan.haven, plan) - roomDistance(b, plan.haven, plan) || a - b);
+    const targets = thief ? [plan.rail, thief.room] : [plan.haven, ...approaching, plan.rail];
+    const watch = raidSize(c), response = [...new Set(targets)].slice(0, watch);
+    // Seeing a larger party land or the prize move calls more hands off their
+    // stations. Each has to walk there. Never abandon the wheel and last gun.
+    const extra = Math.max(0, boarders.length - watch) + (thief ? 1 : 0);
+    for (let i = 0; i < extra; i++) response.push(i % 2 ? plan.rail : thief ? thief.room : plan.haven);
+    for (const room of response) open.push({ kind: 'repel', room, spare: true });
+  }
   const reinforce = (room: number, here: number) => {
     const wanted = Math.min(raidSize(c), here + (room === plan.rail ? landing : 0)) - (here ? 1 : 0);
     for (let i = 0; i < wanted; i++) open.push({ kind: 'repel', room, spare: true });
   };
   rooms.forEach((r, room) => {
     // A room with a boarder in it is a fight first; nobody can work there until it is won.
-    if (invaded.has(room)) { open.push({ kind: 'repel', room }); if (spare) reinforce(room, boarders.filter(p => p.room === room).length); return; }
-    if (spare) reinforce(room, 0);
+    if (invaded.has(room)) {
+      if (!alarm) {
+        open.push({ kind: 'repel', room });
+        if (spare) reinforce(room, boarders.filter(p => p.room === room).length);
+      }
+      return;
+    }
+    if (spare && !alarm) reinforce(room, 0);
     // One pirate sees to everything in a room, so it asks for one: for its heaviest need, or the one in hand.
     const inHand = (kind: Duty) => [...current.values()].some(job => same({ kind, room }, job));
     const needs = (['fire', 'breach', 'repair'] as const).filter(kind => needed(kind, r, plan.machinery.has(room), inHand(kind), pumps, mendLimit(c.enemy, room)))

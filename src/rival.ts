@@ -10,6 +10,7 @@
  */
 import { conscious, engaged, occupants } from './boarding';
 import { isBound } from './captives';
+import { CARGO, carrier, chestRoom, heist } from './cargo-raid';
 import { SYSTEMS, type Combat, type Pirate, type Ship, type System } from './combat';
 import { DUTY, operator } from './duty';
 import { incomingShots } from './gunnery';
@@ -101,6 +102,7 @@ const raiding = (c: Combat) => c.enemy.crew.some(p => p.transit) || (inBoardingR
   || raidersAway(c).some(p => p.travel > 0 || engaged(c, p) || !c.boarding.capture.player[p.room].captured);
 /** Holds the plan to account. It changes only when she is nearly sunk, or when it has gone nowhere for as long as she can bear. */
 export function captain(c: Combat) {
+  if (!c.enemy.crew.some(conscious)) return;
   const r = c.rival!, { gap } = c.helm!, late = () => c.elapsed - r.mark.at >= patience(r);
   if (r.tactic !== 'run' && c.enemy.hull < c.enemy.maxHull * CAPTAIN.flee
     && (!r.atBay || (c.elapsed - r.since >= patience(r) && speedWith(c, 3) > chase(c)))) return turn(c, 'run');
@@ -153,7 +155,20 @@ const COUNTER: Record<Tactic, string> = {
   guns: 'She keeps out of reach and shoots. Evade or brace, shoot her guns or helm, or power your sails and close in. A harpoon holds her.',
   run: 'She is trying to get away. Shoot her sails, with chain if you have it, close in, or harpoon her before she is out of reach.',
 };
-const EXPEL = 'Her people are aboard your ship. Send two of yours against each of them until they are gone.', FINISH = 'Nobody aboard her can fight or steer. Sink her with your guns.';
+const EXPEL = 'Her people are aboard your ship. Send two of yours against each of them until they are gone.';
+
+/** With the last defender down, sinking the prize would still lose a heist (#122). */
+function unopposed(c: Combat): Pick<Intent, 'detail' | 'advice'> {
+  const chest = c.raid?.chest;
+  if (!chest || chest.state === 'home') return { detail: 'Sink her', advice: 'Nobody aboard her can fight or steer. Sink her with your guns.' };
+  if (chest.state === 'carried') return carrier(c)?.transit
+    ? { detail: 'Stay close', advice: 'Keep both ships afloat and close together until the chest is aboard.' }
+    : { detail: 'Bring it home', advice: 'Tap Come home in Sea to bring the chest back before either ship sinks.' };
+  const hold = spaceName(c.enemy, chestRoom(c));
+  return heist(c)
+    ? { detail: 'Go to ' + hold, advice: `Take the chest from ${hold}. Bring it home before either ship sinks.` }
+    : { detail: 'Optional chest', advice: `For ${CARGO.gold} extra gold, bring the chest home from ${hold} before you sink her.` };
+}
 /** Someone working the player's rigging has the height to see her decks. Every warning works without one. */
 export const lookout = (c: Combat): Pirate | null => {
   const { stations, spaces } = planOf(c.player);
@@ -174,10 +189,11 @@ function hampered(c: Combat): string | null {
 export function rivalIntent(c: Combat): Intent | null {
   if (!c.rival || c.result) return null;
   const { tactic } = c.rival, { gap, orders } = c.helm!, { net } = motion(c), stop = hampered(c), up = !!lookout(c);
-  const advice = !hands(c).length ? FINISH : tactic !== 'run' && raidersAway(c).some(p => tactic === 'guns' || p.shipId === 'player' && !p.transit) ? EXPEL : COUNTER[tactic];
+  const empty = up ? emptyStations(c).map(id => spaceName(c.enemy, id)) : [];
+  if (!c.enemy.crew.some(conscious)) return { tactic, state: 'stopped', title: 'Nobody left to fight', ...unopposed(c), empty };
+  const advice = tactic !== 'run' && raidersAway(c).some(p => tactic === 'guns' || p.shipId === 'player' && !p.transit) ? EXPEL : COUNTER[tactic];
   const say = (state: Intent['state'], title: string, detail: string): Intent =>
-    ({ tactic, state, title, detail, advice, empty: up ? emptyStations(c).map(id => spaceName(c.enemy, id)) : [] });
-  if (!hands(c).length) return say('stopped', 'Nobody left to fight', 'Sink her');
+    ({ tactic, state, title, detail, advice, empty });
   if (tactic === 'run') return say(stop || net <= 0 ? 'stopped' : 'moving', 'Running away', stop ?? (net > 0 ? 'Getting clear' : holds(c).length ? 'Held by a line' : 'Cannot shake you'));
   if (tactic === 'board') {
     const over = raidersAway(c).length, hooking = c.enemy.crew.some(p => p.transit?.phase === 'attachment' && !p.transit.retreat);

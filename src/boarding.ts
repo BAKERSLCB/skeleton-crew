@@ -1,4 +1,5 @@
 import { BARRED, isBound, isHeld } from './captives';
+import { interruptChest } from './cargo-raid';
 import { postOf, type Combat, type Pirate, type Ship } from './combat';
 import { enemyJobs, jobText } from './enemy-crew';
 import { inBoardingRange } from './helm';
@@ -61,9 +62,11 @@ export function moveCrewById(c: Combat, id: string, shipId: ShipId, room: number
   const p = find(c, id), result = validate(c, p); if (!result.ok || !p) return result;
   if (p.shipId !== shipId || !validLocation(c[shipId], room) || !validLocation(c[shipId], p.room)) return no('Room unavailable');
   const barred = isHeld(p) && BARRED[kindAt(c[shipId], room)!]; if (barred) return no(`Not there: ${barred}`);
+  if (p.room !== room) interruptChest(c, p);
   release(c, p); go(c, p, room); return yes;
 }
 function queue(c: Combat, p: Pirate, room: number, retreat: boolean): OrderResult {
+  interruptChest(c, p);
   // In a party a new target costs nobody their place, and never drops a hook already flying (#76).
   const again = !!c.helm && p.transit?.retreat === retreat;
   if (again) p.transit = { ...p.transit!, destinationRoom: room };

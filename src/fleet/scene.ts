@@ -1,4 +1,6 @@
 import { live } from './alerts';
+import { CARGO, chestRoom } from '../cargo-raid';
+import { drawChest } from './raid-art';
 import type { ShipId } from '../boarding';
 import type { Combat } from '../combat';
 import { helmsman, orderOf, thrustOf } from '../helm';
@@ -117,7 +119,8 @@ export class Sea {
       c.translate(p.x, p.y);
       c.scale(side ? -scale : scale, scale);
       c.lineJoin = c.lineCap = 'round';
-      const sunk = sinking(v.c.result, side, v.ending, v.quiet);
+      // A raid can end with two intact ships, or fail because the prize ship was sunk.
+      const sunk = v.c[id].hull <= 0 ? sinking(side ? 'win' : 'lose', side, v.ending, v.quiet) : 0;
       if (sunk) {
         // Everything of hers is cut at the waterline, then the ship slides under it, stern first.
         const line = ship.decks * H + 82;
@@ -136,7 +139,11 @@ export class Sea {
       drawOars(c, ship, look, stroke);
       for (const t of v.trails) if (t.ship === id) trail(c, t.points, t.color, time);
       const here = v.poses.filter(q => q.ship === id && q.action !== 'cross');
-      for (const q of [...here.filter(q => q.action === 'down'), ...here.filter(q => q.action !== 'down' && !v.picked.has(q.id)), ...here.filter(q => v.picked.has(q.id))]) person(c, q, time, v, undefined, kindAt(v.c[id], q.room) as Kind, stroke(q.room));
+      const chest = v.c.raid?.chest;
+      const depth = (p: Pose) => p.action === 'down' ? 0 : chest?.state === 'carried' && chest.by === p.id ? 3 : v.picked.has(p.id) ? 2 : 1;
+      for (const q of here.sort((a, b) => depth(a) - depth(b))) {
+        person(c, q, time, v, undefined, kindAt(v.c[id], q.room) as Kind, stroke(q.room));
+      }
       for (const b of inView) drawFront(c, ship, b, states[b.id], time, v.quiet);
       if (sunk) { c.restore(); if (sunk < 1) foam(c, ship, v.quiet ? 0 : v.ending); drawSwell(c, ship, time); }
       c.restore();
@@ -153,6 +160,43 @@ export class Sea {
     if (cam.whole) for (const side of sides) heading(c, cam, side, v);
     effects(c, cam, v);
     if (!cam.canOrder) this.pips(cam, v);
+    if (v.c.raid) this.prize(cam, v);
+  }
+  /** Paint even without room labels. The chest has no hitbox of its own, the whole room takes the order. */
+  private prize(cam: Camera, v: View) {
+    const c = this.c, chest = v.c.raid!.chest;
+    if (chest.state === 'home') return;
+    if (chest.state === 'carried') {
+      // During the crossing the marker travels with the line in effects.ts.
+      const q = v.poses.find(q => q.id === chest.by);
+      if (!q || q.action === 'cross') return;
+      const { x, y } = cam.screen(q.ship === 'enemy' ? 1 : 0, q);
+      const width = Math.min(33, Math.max(22, cam.scale * 110));
+      const label = cam.canOrder && v.picked.size === 1 && v.picked.has(q.id);
+      drawChest(c, x + (label ? 36 : 0), y - cam.scale * 158 - 8, width);
+      return;
+    }
+    const room = chestRoom(v.c), b = v.vessels[1].rooms[room];
+    const { left, top, width, height } = bounds(cam, 1, b);
+    if (width < 16 || height < 9) return;
+    const near = cam.canOrder && width >= 44 && height >= 44;
+    // Once a party walks in, keep the marker clear of the fight and the movement label.
+    const busy = near && !v.boarding && v.poses.some(q => q.faction === 'player' && q.ship === 'enemy' && q.room === room && q.action !== 'cross');
+    const size = busy ? Math.min(40, height * .42) : near ? Math.min(52, height * .58) : 23;
+    const x = busy ? left + width - size / 2 - 6 : left + width / 2;
+    const y = top + height * (busy ? .47 : near ? .68 : .5);
+    c.save();
+    c.beginPath(); c.roundRect(left + 2, top + 2, width - 4, height - 4, 3);
+    c.strokeStyle = '#241628'; c.lineWidth = near ? 5 : 3; c.stroke();
+    c.strokeStyle = '#ffce5a'; c.lineWidth = near ? 3 : 1.75; c.stroke();
+    if (v.boarding) { c.fillStyle = '#ffbb3d33'; c.fill(); }
+    drawChest(c, x, y, size);
+    if (chest.state === 'opening') {
+      const w = Math.max(24, size), bottom = busy ? y + size * .4 + 5 : top + height - 5;
+      c.fillStyle = black; c.fillRect(x - w / 2 - 2, bottom - 3, w + 4, 8);
+      c.fillStyle = '#ffcf5a'; c.fillRect(x - w / 2, bottom - 1, w * chest.progress / CARGO.seconds, 4);
+    }
+    c.restore();
   }
   /**
    * From Sea every room of both ships is in view and an inch wide. Their machinery is drawn small, ten times a second

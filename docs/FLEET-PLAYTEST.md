@@ -1,5 +1,7 @@
 # Fleet playtest · Giving orders under fire
 
+The Cargo experiment here was the starting point for [The Heist](CARGO-RAID.md). Its timed pickup was an observation. The new test plays the mission and records the actual carrier.
+
 31 December 2026 · [#115](https://github.com/BAKERSLCB/skeleton-crew/issues/115) · Baseline `04e10db`
 
 **Keep direct selection, the full view of the target ship and the visible boarding order. Try crew stories before adding a new map.** The developer runs the replays, checks the resulting orders and decides what to keep after each change. Reopen a decision whenever a new replay or a player finds a counterexample.

@@ -8,6 +8,7 @@
  */
 import { allCrew, BOARDING, conscious, occupants, queueRetreat, stationary, type Faction, type ShipId, type Transit } from './boarding';
 import { isBound } from './captives';
+import { heist } from './cargo-raid';
 import { postOf, type Combat, type Pirate } from './combat';
 import { inBoardingRange, type LeftBehind } from './helm';
 import { stand, STEP_SECONDS, tripOf, walk, walkTo } from './movement';
@@ -207,7 +208,7 @@ export interface AwayAtEnd extends LeftBehind {
   fate: 'home' | 'left' | 'lost' }
 /** Who was on the other ship when a fleet battle ended, for both sides, each named once. Empty before the end. */
 export function awayAtEnd(c: Combat): AwayAtEnd[] {
-  if (!c.result || !c.helm) return [];
+  if (!c.result || !c.helm || heist(c)) return [];
   const winner = c.result === 'win' ? 'player' : 'enemy';
   return c.helm.away.map(p => ({ ...p, fate: c.result === 'escaped' ? 'left' : p.faction === winner ? 'home' : 'lost' }));
 }

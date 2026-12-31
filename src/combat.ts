@@ -24,6 +24,7 @@ import { sailCondition, sailLosses } from './sails';
 import { createGreatWard, pastGreatWard, stepGreatWard, strikeWard, type GreatWard } from './great-ward';
 import { stepStrip, type Strip } from './strip';
 import { createPrize, stepPrize, type Prize } from './bell';
+import { heist, stepChest, type CargoRaid } from './cargo-raid';
 export { ROOM_NAMES } from './locations';
 export type System = 'cannons' | 'ward' | 'sails' | 'pumps';
 export type Trait = 'Gunner' | 'Mender' | 'Witch-touched' | 'Cutthroat' | 'None';
@@ -83,6 +84,8 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   strip?: Strip;
   /** The voyage's salvage rig only (#28): the bell in her Cargo hold, and who of ours has it. */
   prize?: Prize;
+  /** The fleet's pay chest (#122). Only a dedicated raid can end with both ships still afloat. */
+  raid?: CargoRaid;
   /** The voyage's Salt Witch only (#30): the great ward her Ward-witch raises. */
   greatWard?: GreatWard;
   /** The enemy system the captain's chainshot has stopped (#25), and for how long. */
@@ -408,9 +411,11 @@ function crewWork(c: Combat, dt: number, fightingCrew: Set<Pirate>): Set<Pirate>
 }
 function settle(c: Combat) {
   if (c.player.hull <= 0) c.result = 'lose';
-  else if (c.enemy.hull <= 0) c.result = 'win';
+  else if (c.enemy.hull <= 0) c.result = heist(c) ? 'lose' : 'win';
+  else if (heist(c) && c.raid!.chest.state === 'home') c.result = 'win';
+  else if (heist(c) && !c.player.crew.some(p => p.health > 0)) c.result = 'lose';
   else if (c.helm && escape(c)) c.result = 'escaped';
-  if (c.result) { c.paused = true; c.incoming = null; if (c.helm) c.helm.away = awayNow(c); if (c.result === 'win') finalizeBoarding(c); }
+  if (c.result) { c.paused = true; c.incoming = null; if (c.helm) c.helm.away = awayNow(c); if (c.result === 'win' && !heist(c)) finalizeBoarding(c); }
 }
 export function step(c: Combat, dt: number) {
   if (c.paused || c.result || dt <= 0) return;
@@ -454,6 +459,7 @@ export function step(c: Combat, dt: number) {
   }
   c.effects = c.effects.filter(e => (e.life -= dt) > 0);
   // Losing takes precedence for simultaneous sinking; defeat freezes the final snapshot.
+  if (c.raid) stepChest(c, dt);
   settle(c); stepCurse(c, dt); stepGreatWard(c, dt);
   if (c.ledger) observeBattle(c.ledger, c, dt);
   c.events = c.events.slice(-24);
