@@ -11,7 +11,7 @@ Start with [SPEC.md](SPEC.md) for the voyage, and [FLEET.md](FLEET.md), [FLEET-R
 
 ## Last pull requests
 
-Merge in this order if any is still open. They were tried together and do not conflict.
+#104 and #105 are merged. Merge the other two if they are still open. All four were tried together and do not conflict.
 
 1. [#104](https://github.com/ch-leon/skeleton-crew/pull/104) Fire shot, a shorter first fight, and Chainshot as a choice (#16, #25)
 2. [#105](https://github.com/ch-leon/skeleton-crew/pull/105) A second crew after the first victory (#34). It contains #104
