@@ -13,7 +13,7 @@
 /* A third warning goes under the first. */
 #alerts > :nth-child(3) { position:absolute; top:49px; left:0 } #alerts.full ~ #uneasy { top:103px }
 #uneasy small { color:#ffd68f; font-weight:650 } #uneasy span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-/* In the sky from Sea. On a deck it sits along the bottom, clear of room names and warnings. */
+/* Fall back to the bottom when warnings already occupy the space above the deck. */
 #notice.low,#alerts:not(:empty) ~ #notice,#uneasy:not([hidden]) ~ #notice { top:auto; bottom:7px; max-width:calc(100% - 124px) }
 /* What the Black Fin means to do, in the sky over her. Warnings and notices keep clear of it. */
 #intent {
@@ -70,6 +70,9 @@ footer.gunnery #guns [data-iron] { flex-direction:row }
 #field:not(.sea) { display:flex; justify-content:center; align-items:flex-start; gap:5px; padding:0 5px }
 #field:not(.sea,.framed) #zoom { display:flex; top:0; bottom:auto; right:3px }
 #field:not(.sea,.framed) { padding-right:98px }
+#field:not(.sea,.framed) #alerts:empty ~ #uneasy[hidden] ~ #order[hidden] ~ #notice {
+  top:5px; bottom:auto; left:calc(50% - 46px); max-width:calc(100% - 110px);
+}
 #field.sea #minus:disabled { display:none }
 #field:not(.sea) :is(#order,#alerts,#uneasy),#field.framed #notice { position:relative; inset:auto; transform:none; min-width:0 }
 #field:not(.sea) #order { margin-top:5px }

@@ -51,6 +51,9 @@ export async function touchOrders(browser, engine, url) {
     await touch(0, 6, .34, .85); assert.equal(await text('#chosen'), 'Rook');
     await touch(0, 5, .68, .28); assert.equal(await text('#chosen'), 'Vesper');
     assert.deepEqual(await state(), opening, 'Switching changed the battle');
+    const hint = await page.locator('#notice').boundingBox();
+    const rail = await page.locator(bay(0, 0)).boundingBox();
+    assert(hint && hint.y + hint.height <= rail.y, 'Selection advice hides the next pirate');
     await snap('switch');
     await touch(0, 6, .87, .13);
     assert.equal((await crew('vesper')).destination, 6, 'Missed the label of an occupied room');

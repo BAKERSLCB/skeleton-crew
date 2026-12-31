@@ -66,6 +66,16 @@ async function play(browser, name, [id, cols, rows, crew]) {
 
   // Every space on both ships can be reached, one deck at a time, and looking changes nothing.
   const before = JSON.stringify(await state());
+  if (id === 'galleon') {
+    await tap('#home');
+    for (const [n, who] of [[9, 'Rook'], [10, 'Dax'], [11, 'Gale']]) {
+      const r = await page.locator(bay(0, n)).boundingBox();
+      await page.touchscreen.tap(r.x + .35 * r.width, r.y + .54 * r.height); await settled();
+      assert.equal(await text('#chosen'), who);
+    }
+    await snap('switch'); await tap('#clear');
+    assert.equal(JSON.stringify(await state()), before, 'Switching on Crownfall moved a pirate');
+  }
   for (const [side, button] of [[0, '#home'], [1, '#enemy']]) {
     await tap(button); await selected(button);
     const plan = await page.evaluate(s => document.querySelectorAll(`[data-side="${s}"]`).length, side), decks = await page.locator('#decks button').count(), wide = plan / decks;
