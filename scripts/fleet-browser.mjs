@@ -240,7 +240,9 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await tap('#back'); await tap('#crew'); await tap('[data-mate="kit"]'); await tap('#home'); await tap(`[data-deck="${rows - 1}"]`);
   const below = await page.evaluate(n => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)).find(b => b >= n), cols * (rows - 1));
   await touch(bay(0, below)); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, below));
-  await tap('#clear'); await tap('#wheel'); assert.equal(await text('#cut'), 'Cut theirs'); await tap('#cut'); await tap('#pause'); await page.waitForTimeout(700); await tap('#pause');
+  await tap('#clear'); await tap('#wheel'); assert.equal(await text('#cut'), 'Cut theirs'); await tap('#cut'); await tap('#pause');
+  // Stop the clock from inside the page as soon as the work has moved: she lets the line go after two seconds, and on a slow machine a tap from outside can be later than that.
+  await page.evaluate(key => new Promise(done => { const look = () => { dispatchEvent(new Event('pagehide')); if (JSON.parse(localStorage.getItem(key)).enemy.harpoons[0].cut === 0) return requestAnimationFrame(look); document.querySelector('#pause').click(); done(true); }; look(); }), KEY);
   const worked = await state(); assert.equal(worked.helm.wheel.player, mate.id); assert(worked.enemy.harpoons[0].cut > 0, 'The cut was thrown away');
   // With nothing of theirs left, the same button cuts our own line and says whose it is.
   caught.enemy.harpoons[0].line = null; await load(caught);

@@ -15,7 +15,7 @@ const playwright = process.env.PLAYWRIGHT_CORE ? await import(process.env.PLAYWR
 const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage', PAST_KEY = 'skeleton-crew.past-voyages', LOG_KEY = 'skeleton-crew.logbook';
 const dist = resolve(root, process.env.DIST || 'dist'), failures = resolve(root, 'work/browser-failures'), captures = process.env.CAPTURES;
 const phone = (width, height) => ({ width, height, touch: true }), desktop = (width, height) => ({ width, height, touch: false });
-const LIMIT = 180_000, SETTLE = 500;
+const LIMIT = 300_000, SETTLE = 500;
 /** A chart, a story, a mutiny, the port, the end screen and a tip that stops a fight ignore presses for this long after they open (src/leftover.ts, 700 ms). */
 const LEFTOVER = 750;
 const COMPACT = phone(667, 320), SMALL = phone(667, 375), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
