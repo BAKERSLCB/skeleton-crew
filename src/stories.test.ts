@@ -165,7 +165,7 @@ describe('sailing by the stories (#23)', () => {
     }
   }, 20_000);
   it('wreckage is taken once, journaled, and never by a ship the fog takes on the way', () => {
-    const run = [...Array(50).keys()].map(createRun).find(r => passages(r.chart, START).some(e => e.salvage))!, to = passages(run.chart, START).find(e => e.salvage)!.to;
+    const run = [...Array(50).keys()].map(seed => createRun(seed)).find(r => passages(r.chart, START).some(e => e.salvage))!, to = passages(run.chart, START).find(e => e.salvage)!.to;
     const lost = structuredClone(run); lost.fogFront = 0; lost.fogContacts = FOG.fatalContacts - 1;
     expect(stopOffers(run, to).arrival).toEqual([`◈ Wreck in rough water: +${SALVAGE} gold, −${ROUGH} hull`]);
     commitJump(run, to); expect(run.gold).toBe(25 + SALVAGE); expect(run.journal.at(-1)).toContain(`Wreckage in rough water: +${SALVAGE} gold, −${ROUGH} hull.`);
@@ -183,7 +183,7 @@ describe('sailing by the stories (#23)', () => {
     }
   });
   it('rough water comes after the fog and never takes the last of the hull', () => {
-    const rough = [...Array(50).keys()].map(createRun).find(r => passages(r.chart, START).some(e => e.salvage))!, to = passages(rough.chart, START).find(e => e.salvage)!.to;
+    const rough = [...Array(50).keys()].map(seed => createRun(seed)).find(r => passages(r.chart, START).some(e => e.salvage))!, to = passages(rough.chart, START).find(e => e.salvage)!.to;
     for (const [hull, fog, cost, left] of [[60, 0, 10, 20], [35, 0, 4, 1], [31, 0, 0, 1], [5.5, -2, 4.5, 1], [.5, -2, 0, .5]]) {
       const run = structuredClone(rough); run.player.hull = hull; run.fogFront = fog;
       const p = previewJump(run, to); expect(p).toMatchObject({ rough: cost, fatal: false, salvage: SALVAGE });

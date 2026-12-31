@@ -7,3 +7,5 @@
 .boarding-r2 button:disabled { border-style: dashed; }
 .boarding-r2 .boarding-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .boarding-r2 p { margin: 4px 0; }
+.boarding-r2 .boarding-guns { margin: 6px 0; }
+.boarding-r2 .boarding-guns[hidden] { display: none; }

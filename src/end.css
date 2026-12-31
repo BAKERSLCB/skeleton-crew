@@ -29,6 +29,8 @@
 .end-screen .end-stats{gap:24px;margin:12px 0}.end-stats b{font-size:22px;margin-bottom:2px}.end-highlight{font-size:15px}
 .end-actions{margin-top:8px;padding:6px 0 max(6px,env(safe-area-inset-bottom))}
 }
+/* Lower still, the title and the figures take one line each, so all of them stand above the buttons before any scrolling (#34). */
+@media(max-height:374px) and (orientation:landscape){.end-screen{padding-top:8px}.end-screen h1{font-size:24px}.end-screen h1 br{display:none}.end-screen .end-stats{gap:6px 18px;margin:8px 0;flex-wrap:wrap}.end-screen .end-stats span{white-space:nowrap}.end-stats b{display:inline;font-size:20px;margin:0}}
 .start-extras{display:flex;gap:10px}
 .start-actions .start-extras button{flex:1 1 auto;width:auto;white-space:nowrap}
 @media(max-width:700px){.start-actions .start-extras button{padding-inline:12px;font-size:11px}}

@@ -3,9 +3,12 @@ import { postOffer } from './commands';
 import { allCrew, type CommandMode, type ShipId } from './boarding';
 import { jobOf, jobText } from './enemy-crew';
 import { healingText } from './readouts';
+import type { WeaponId } from './equipment';
 import './boarding.css';
-export interface BoardingViewState { combat: Combat; selectedId: string | null; mode: CommandMode; prompt?: { primary: { text: string }; secondary: string } }
-export interface BoardingCommands { selectCrew: (id: string) => void; setMode: (mode: CommandMode) => void; retreat: (id: string) => void; cancel: (id: string) => void; makePost: (id: string) => void }
+export interface BoardingViewState { combat: Combat; selectedId: string | null; mode: CommandMode; prompt?: { primary: { text: string }; secondary: string };
+  /** Buttons for the owned weapons, before the first shot only (#25). */
+  weapons?: string }
+export interface BoardingCommands { selectCrew: (id: string) => void; setMode: (mode: CommandMode) => void; retreat: (id: string) => void; cancel: (id: string) => void; makePost: (id: string) => void; load?: (weapon: WeaponId) => void }
 export function locationLabel(p: ReturnType<typeof allCrew>[number]): string {
   if (p.transit) return `${p.transit.phase === 'crossing' ? 'Transit' : p.shipId === p.faction ? 'Home' : 'Abroad'} · ${p.transit.retreat ? 'Retreat' : 'Board'}: ${p.transit.phase} → ${p.transit.destinationShip} ${ROOM_NAMES[p.transit.destinationRoom]}${p.transit.remaining ? ` (${p.transit.remaining.toFixed(1)}s)` : ''}`;
   const job = jobOf(p);
@@ -27,7 +30,8 @@ export function mountBoarding(root: HTMLElement, read: () => BoardingViewState, 
     b.textContent = action === 'board' ? 'Board → choose enemy room' : action === 'retreat' ? 'Retreat to home Cargo' : action === 'cancel' ? 'Cancel pending order' : 'Make this their post';
     actions.append(b); return b;
   });
-  panel.append(roster, status, actions, enemies);
+  const guns = document.createElement('div'); guns.className = 'boarding-actions boarding-guns'; guns.setAttribute('role', 'group'); guns.setAttribute('aria-label', 'Load for this fight');
+  panel.append(roster, status, actions, guns, enemies);
   let disposed = false;
   function renderRoster(c: Combat, container: HTMLElement, crew: Combat['player']['crew'], selectedId: string | null, finished: boolean, enemy: boolean) {
     for (const card of Array.from(container.querySelectorAll<HTMLButtonElement>('button'))) {
@@ -48,7 +52,8 @@ export function mountBoarding(root: HTMLElement, read: () => BoardingViewState, 
   }
   function render() {
     if (disposed) return;
-    const { combat: c, selectedId, mode, prompt } = read();
+    const { combat: c, selectedId, mode, prompt, weapons = '' } = read();
+    if (guns.dataset.shown !== weapons) { guns.innerHTML = weapons; guns.dataset.shown = weapons; guns.hidden = !weapons; }
     renderRoster(c, roster, c.player.crew, selectedId, !!c.result, false);
     renderRoster(c, enemies, c.enemy.crew, selectedId, !!c.result, true);
     const p = c.player.crew.find(p => p.id === selectedId);
@@ -69,7 +74,9 @@ export function mountBoarding(root: HTMLElement, read: () => BoardingViewState, 
   const click = (event: Event) => {
     const b = (event.target as Element).closest<HTMLButtonElement>('button'); if (!b || b.disabled || !panel.contains(b)) return;
     const state = read(); if (state.combat.result) return;
-    if (b.dataset.crew) commands.selectCrew(b.dataset.crew);
+    const weapon = b.dataset.load as WeaponId | undefined;
+    if (weapon) commands.load?.(weapon);
+    else if (b.dataset.crew) commands.selectCrew(b.dataset.crew);
     else if (state.selectedId) {
       if (b.dataset.action === 'board') commands.setMode('board');
       else if (b.dataset.action === 'retreat') commands.retreat(state.selectedId);
@@ -78,6 +85,7 @@ export function mountBoarding(root: HTMLElement, read: () => BoardingViewState, 
     }
     render();
     // The post button leaves once used; keep keyboard focus inside the dialog.
+    if (weapon) guns.querySelector<HTMLElement>(`[data-load="${weapon}"]`)?.focus({ preventScroll: true });
     if (b.hidden && panel.isConnected) roster.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
   };
   panel.addEventListener('click', click); render();

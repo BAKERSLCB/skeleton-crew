@@ -6,7 +6,8 @@
  * Prompt priority: an answer just asked for while paused (a system explanation, #44, who All hands left
  * behind, #45, or why an order was refused), then Quarters for a badly hurt pirate just selected (#50), then boarding danger, then order feedback, then a broadside about to land (#43),
  * then the selected pirate's real location and active order, then general
- * guidance. Feedback stays until the next deliberate action or a new urgent alert.
+ * guidance. While every boarder is being met, that danger needs no order, so fire shot (#16) comes ahead of it.
+ * Feedback stays until the next deliberate action or a new urgent alert.
  */
 import { healingRate, homeStation, incomingBroadside, postOf, stationWorker, SICK_BAY, sickBayStop, type Combat, type Pirate, type System } from './combat';
 import { cancelBoard, engaged, occupants, stationary, type CommandMode, type ShipId } from './boarding';
@@ -17,6 +18,7 @@ import { arrivalSeconds, tripOf } from './movement';
 import { isDeck, LOCATION_NAMES } from './locations';
 import { validLocation } from './plans';
 import { healingText, sickBayAdvice, sickBayInfo, systemInfo } from './readouts';
+import { isJammed } from './chainshot';
 import { isNewAlert, playerThreats, threatKey, threatText } from './threats';
 
 export type Tone = 'danger' | 'error' | 'info' | 'ok' | 'guide';
@@ -69,7 +71,7 @@ export function readableReason(c: Combat, reason: string, p?: Pirate): string {
   }
 }
 
-const aimedAt = (c: Combat, ship: ShipId, index: number) => ship === 'player' && incomingBroadside(c)?.room === index;
+const aimedAt = (c: Combat, ship: ShipId, index: number) => { const shot = ship === 'player' ? incomingBroadside(c) : null; return shot?.room === index ? shot.fire ? 'fire shot aimed here' : 'broadside aimed here' : ''; };
 export function roomInfo(c: Combat, ship: ShipId, index: number): string {
   if (!validLocation(c[ship], index)) return 'That location is unavailable.';
   if (isDeck(index)) {
@@ -80,7 +82,7 @@ export function roomInfo(c: Combat, ship: ShipId, index: number): string {
     return [`${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}`, status, ...others].join(' · ') + '.';
   }
   const r = c[ship].rooms[index], capture = c.boarding.capture[ship][index];
-  const hazards = [r.fire > .01 ? 'fire' : '', r.breach > .01 ? 'breach' : '', r.water > .05 ? `${Math.round(r.water * 100)}% flooded` : '', capture.captured ? 'captured' : '', aimedAt(c, ship, index) ? 'broadside aimed here' : ''].filter(Boolean);
+  const hazards = [r.fire > .01 ? 'fire' : '', r.breach > .01 ? 'breach' : '', r.water > .05 ? `${Math.round(r.water * 100)}% flooded` : '', capture.captured ? 'captured' : '', isJammed(c, c[ship], index) ? 'jammed by chainshot' : '', aimedAt(c, ship, index)].filter(Boolean);
   const crew = c[ship].crew.concat(ship === 'player' ? c.enemy.crew : c.player.crew).filter(p => p.shipId === ship && p.room === index && p.health > 0 && !crossing(p));
   return `${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}: ${Math.round(r.health)}% condition${hazards.length ? ` · ${hazards.join(', ')}` : ''}${crew.length ? ` · ${crew.map(p => p.name).join(', ')}` : ''}${ship === 'enemy' ? openPosts(c).filter(o => o.post === index).map(o => ` · ${o.pirate.name} has left: ${jobText(o.job)}`).join('') : ''}.${index === SICK_BAY.room ? ` ${sickBayInfo(c, ship)}` : ''}`;
 }
@@ -322,10 +324,13 @@ export function guidance(c: Combat, ui: CommandUI): string {
   return c.paused ? `Paused · target enemy ${room(c.target)}. Select a pirate, or Resume ▶.` : `Firing at enemy ${room(c.target)} · tap the battlefield to pause.`;
 }
 
+/** Whether the captain has sent somebody to this room, or has them standing there. */
+const covered = (c: Combat, index: number) => c.player.crew.some(p => p.health > 0 && home(p) && !p.transit && p.destination === index);
 export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
   const lines: { text: string; tone: Tone }[] = [];
   const threats = c.result ? [] : playerThreats(c), aimed = threats.find(t => t.kind === 'aimed');
   const boarding = threats.find(t => t.kind !== 'aimed');
+  const ablaze = !!aimed?.fire && !aimed.held && threats.every(t => t.kind === 'aimed' || t.passing || covered(c, t.room));
   // Phones show one line. The tap paused the battle and Resume clears the answer, so leading with it
   // delays nothing; the boarded room keeps its badge on the ship meanwhile.
   const explained = !!ui.feedback?.leads && c.paused;
@@ -335,12 +340,13 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
   // behind the alert a phone would never show it. It gives way to any feedback and to Resume.
   const advised = !!p && c.paused && !ui.feedback && ui.mode === 'move' && !!sickBayAdvice(c, p)?.able;
   if (advised) lines.push({ text: pirateStatus(c, p, ui.mode), tone: 'info' });
-  if (boarding) lines.push({ text: threatText(boarding), tone: 'danger' });
+  if (boarding && !ablaze) lines.push({ text: threatText(boarding), tone: 'danger' });
   // A broadside comes every reload and phones show one line, so the answer to a deliberate tap goes
   // first. (A new warning clears older feedback, so it is always seen once.)
   if (ui.feedback && !explained) lines.push({ text: ui.feedback.text, tone: ui.feedback.tone });
-  const live = !!aimed && !aimed.held && !boarding;
+  const live = !!aimed && !aimed.held && (!boarding || ablaze);
   if (live) lines.push({ text: threatText(aimed), tone: 'danger' });
+  if (boarding && ablaze) lines.push({ text: threatText(boarding), tone: 'danger' });
   if (p && !c.result && !advised) lines.push({ text: pirateStatus(c, p, ui.mode), tone: 'guide' });
   if (aimed && !live) lines.push({ text: threatText(aimed), tone: aimed.held ? 'info' : 'danger' });
   lines.push({ text: guidance(c, ui), tone: 'guide' });
@@ -350,7 +356,7 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
 /** Accessible label that matches what a tap on this room will actually do. */
 export function roomLabel(c: Combat, ui: CommandUI, ship: ShipId, index: number, visibleId?: string | null): string {
   if (!validLocation(c[ship], index)) return 'Unavailable location';
-  return actionLabel(c, ui, ship, index, visibleId) + (aimedAt(c, ship, index) ? ' · broadside aimed here' : '')
+  return actionLabel(c, ui, ship, index, visibleId) + (aimedAt(c, ship, index) && ` · ${aimedAt(c, ship, index)}`)
     + (ship === 'enemy' && openPosts(c).some(o => o.post === index) ? ' · unguarded' : '') + (ship === 'player' && index === SICK_BAY.room ? sickBayLabel(c, ui) : '');
 }
 /** Who is healing in Quarters, or that the selected pirate could. */

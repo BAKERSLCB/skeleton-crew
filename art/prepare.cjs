@@ -68,6 +68,25 @@ async function recruitVariant(image, role, portrait) {
   return encodeRgba(data, info);
 }
 
+// Grist wears bone white, Hazel green, and Juno red with a warm lantern.
+async function watchVariant(image, name, portrait) {
+  const { data, info } = await sharp(image).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const bottom = info.height * (portrait ? .60 : .42);
+  for (let y = 0; y < info.height; y++) {
+    for (let x = 0; x < info.width; x++) {
+      const i = (y * info.width + x) * 4;
+      if (!data[i + 3]) continue;
+      const r = data[i], g = data[i + 1], b = data[i + 2];
+      const set = (...colour) => data.set(colour.map(v => Math.min(255, Math.round(v))), i);
+      if (name === 'grist' && y <= bottom && r > 42 && r > g * 1.65 && r > b * 1.7 && g < b * 1.5) set(r * 1.05, r * .98, r * .82);
+      if (name === 'hazel' && y <= bottom && r > 69 && r > g * 1.18 && g > b * 1.65 && !(x > info.width * .50 && y > info.height * .32)) set(r * .52, r * .80, r * .36);
+      if (name === 'juno' && r > g && b > r * 1.08) set(b * 1.25 + 10, g * .42, b * .40);
+      else if (name === 'juno' && !portrait && g > r * 1.12 && g > b * 1.02) set(g * 1.15, g * .72, b * .40);
+    }
+  }
+  return encodeRgba(data, info);
+}
+
 async function crew() {
   const bodies = [], faces = [], names = cuts.figures.map(figure => figure.name);
   for (const [i, figure] of cuts.figures.entries()) {
@@ -82,13 +101,25 @@ async function crew() {
     faces.push(await recruitVariant(faces[model], role, true));
     names.push('recruit-' + role);
   }
+  // The Red Watch: the same three poses, turned the other way in their portraits, in colours nobody else aboard wears.
+  for (const [model, name] of ['grist', 'hazel', 'juno'].entries()) {
+    bodies.push(await watchVariant(bodies[model], name, false));
+    faces.push(await sharp(await watchVariant(faces[model], name, true)).flop().png().toBuffer());
+    names.push(name);
+  }
+  for (const [i, face] of faces.entries()) await save(sharp(face), 'portrait-' + names[i]);
+  // Sheets of their own: a sheet shares one palette, so three more figures would shift the shades of the first six.
+  await sheet(bodies.slice(0, 6), 'crew');
+  await sheet(bodies.slice(6), 'red-watch');
+}
+
+async function sheet(bodies, name) {
   const cells = [];
   for (const [i, body] of bodies.entries()) {
     const { data, info } = await sharp(body).resize(46, 42, { fit: 'inside' }).png().toBuffer({ resolveWithObject: true });
     cells.push({ input: data, left: i * 48 + Math.floor((48 - info.width) / 2), top: 46 - info.height });
-    await save(sharp(faces[i]), 'portrait-' + names[i]);
   }
-  await save(sharp({ create: { width: 48 * bodies.length, height: 48, channels: 4, background: '#00000000' } }).composite(cells), 'crew');
+  await save(sharp({ create: { width: 48 * bodies.length, height: 48, channels: 4, background: '#00000000' } }).composite(cells), name);
 }
 
 async function hulls() {

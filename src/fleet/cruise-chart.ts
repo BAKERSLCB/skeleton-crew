@@ -41,6 +41,7 @@ const LINES: Record<Trait, readonly string[]> = {
   Mender: ['Carries a mallet everywhere, weddings included.', 'Says a ship tells you where it hurts, if you are polite.', 'Once kept a hull afloat for nine days with bedsheets and tar.'],
   'Witch-touched': ['Candles lean towards this one.', 'Casts no reflection in still water, and would rather you did not mention it.', 'Hums a tune the drowned seem to know.'],
   None: ['Wants to see anywhere that is not here.', 'Owes money in this port and the next.', 'Has never been to sea, and says so.', 'Walked off a merchantman and will not say which.', 'Good company, by their own account.'],
+  Cutthroat: [], // Only the voyage's second crew has one (#34). Empty and last, so it draws no lots here.
 };
 const SURVIVORS = ['Was singing to keep awake when we found the raft.', 'Would not let go of the mast until we asked twice.', 'Says the Black Fin did it, and would like to see her again.', 'Has been bailing a sinking boat with a hat.', 'Asked for water, then for work.'] as const;
 
@@ -149,7 +150,7 @@ const PASTS: Record<Trait, readonly string[]> = {
   None: ['Mended nets at Lowtide until the bailiffs came for a dead father’s debt.', 'Was taken off a ferry, four months ago. Knows the date.', 'Taught children their letters. Asks everybody for news of the school.', 'Signed a paper that said something else than was read out.'],
   Gunner: ['Served six years on a fort’s guns and was sold when the fort was.'],
   Mender: ['Built boats at Ropewalk. The dealer has the tools as well, and is selling them separately.'],
-  'Witch-touched': ['Was handed over by the neighbours after a bad harvest.'],
+  'Witch-touched': ['Was handed over by the neighbours after a bad harvest.'], Cutthroat: [],
 };
 /** More than a hand asks to sign on, always. */
 export const DEALER = { first: 2, last: 5, people: 2, low: 26, high: 32, skilled: 10 } as const;

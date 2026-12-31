@@ -4,6 +4,7 @@ import { generateChart, passages, type EncounterId } from './chart';
 import type { RunState } from './contracts';
 import { checkMutiny, recordOf, remember, resolveMutiny, tiesOf } from './crew-memory';
 import { encounterAnswers, encounters, unlockFor, type Choice, type Requirement } from './encounters';
+import { shipFor } from './crews';
 import { createPortStock, purchase } from './port';
 import { commitJump, completeVisit, createRun, initializePort } from './run';
 import { hydrateRun, parseSave, SAVE_LIMITS, snapshotRun } from './save';
@@ -57,7 +58,7 @@ describe('encounter catalog (#48)', () => {
       expect(e.choices.slice(0, 2).some(c => c.gold >= 0)).toBe(true);
     }
     const needs = entries.flatMap(([, e]) => e.choices.flatMap(c => c.requires ? [c.requires.kind === 'trait' ? c.requires.trait : c.requires.kind] : []));
-    expect([...new Set(needs)].sort()).toEqual(['Gunner', 'Mender', 'Witch-touched', 'bond', 'item']);
+    expect([...new Set(needs)].sort()).toEqual(['Cutthroat', 'Gunner', 'Mender', 'Witch-touched', 'bond', 'item']);
   });
   it('special answers trade differently: none matches or beats an ordinary choice on every count, nor loses on every count', () => {
     const counts = (c: Choice) => [c.gold + (c.later?.gold ?? 0), c.hull + (c.later?.hull ?? 0), c.morale + (c.later?.morale ?? 0), -(c.toll ?? 0)];
@@ -307,6 +308,7 @@ describe('the affordable-choice rule across 1,000 charts', () => {
   const rosters: [string, (run: RunState) => void][] = [
     ['the original three', () => {}],
     ['nobody', keep()],
+    ['the Red Watch', r => { r.player.crew = shipFor('red-watch').crew; }],
     ['one Mender', keep('nell')],
     ['a crew with no traits', r => { r.player.crew = [extra('ash', 'None'), extra('reef', 'None')]; }],
     ['a badly hurt crew', r => { r.player.crew.forEach(p => { p.health = 5; }); }],

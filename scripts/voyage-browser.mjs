@@ -12,11 +12,11 @@ import { stripVTControlCharacters as plain } from 'node:util';
 const root = fileURLToPath(new URL('..', import.meta.url));
 // require also finds a global Playwright through NODE_PATH; import does not.
 const playwright = process.env.PLAYWRIGHT_CORE ? await import(process.env.PLAYWRIGHT_CORE) : createRequire(import.meta.url)('playwright');
-const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage', PAST_KEY = 'skeleton-crew.past-voyages';
+const BASE = '/skeleton-crew/', SAVE_KEY = 'skeleton-crew.voyage', PAST_KEY = 'skeleton-crew.past-voyages', LOG_KEY = 'skeleton-crew.logbook';
 const dist = resolve(root, process.env.DIST || 'dist'), failures = resolve(root, 'work/browser-failures'), captures = process.env.CAPTURES;
 const phone = (width, height) => ({ width, height, touch: true }), desktop = (width, height) => ({ width, height, touch: false });
-const LIMIT = 180_000, SETTLE = 500;
-/** A chart, a story, a mutiny, the port and the end screen ignore presses for this long after they open (src/leftover.ts, 700 ms). */
+const LIMIT = 300_000, SETTLE = 500;
+/** A chart, a story, a mutiny, the port, the end screen and a tip that stops a fight ignore presses for this long after they open (src/leftover.ts, 700 ms). */
 const LEFTOVER = 750;
 const COMPACT = phone(667, 320), SMALL = phone(667, 375), REGULAR = phone(844, 390), DESKTOP = desktop(1440, 900);
 /** With a notch at each side and a home indicator. Only Chromium can pretend to have them. */
@@ -148,7 +148,9 @@ class Voyage {
     const target = this.$(selector);
     await target.waitFor({ state: 'visible' });
     if (scrolls) await target.scrollIntoViewIfNeeded();
-    const { seen, unseen } = await target.evaluate(e => window.voyageRead(e));
+    let { seen, unseen } = await target.evaluate(e => window.voyageRead(e));
+    // In the viewport can still be under the end screen's replay bar: scroll on, as a reader would.
+    if (scrolls && unseen.length) ({ seen, unseen } = await target.evaluate(e => { e.scrollIntoView({ block: 'center' }); return window.voyageRead(e); }));
     const right = typeof expected === 'string' ? seen === expected : expected.test(seen);
     assert(right, `${selector} should read ${expected} but shows "${seen}"${unseen.length ? ` (${unseen.join('; ')})` : ''}`);
   }
@@ -252,16 +254,16 @@ class Voyage {
   }
   async resume() { await this.press('#pause'); await this.says('#pause', /^Pause/); assert(!await this.$('#pause-banner').isVisible()); }
   async pause() { await this.press('#pause'); await this.says('#pause', /^Resume/); }
-  /** Plays on under way until the battle ends or a pirate's card reads `where`, answering the one boarding tip. */
+  /** Plays on under way until the battle ends or a pirate's card reads `where`, answering the boarding tip and the fire shot tip. */
   async play(crew, where, late) {
     for (let seconds = 0; seconds < 900; seconds += 15) {
       const state = await this.page.evaluate(([c, w, l]) => window.voyageAdvance(15, c, w, l), [crew, where, late]);
       if (state === 'over' || state === 'there') { this.note(`${state} by ${seconds + 15}s`); return state; }
       if (state === 'running') continue;
       assert.equal(state, 'tip', 'the battle paused without a reason');
-      this.note('boarding tip');
-      if (this.size.touch) await this.tip(/hook|board/i, 'tip'); else { await this.says('#coach', /hook|board/i); await this.reachable('#coach-ok'); await this.snap('tip'); }
-      await this.press('#coach-ok'); assert(!await this.$('#coach').isVisible());
+      const about = /hook|board|fire shot/i; this.note('tip');
+      if (this.size.touch) await this.tip(about, 'tip'); else { await this.says('#coach', about); await this.reachable('#coach-ok'); await this.snap('tip'); }
+      await this.seen(); await this.press('#coach-ok'); assert(!await this.$('#coach').isVisible());
       await this.resume();
     }
     throw new Error('the battle did not finish in 15 minutes of game time');
@@ -330,6 +332,28 @@ class Voyage {
     assert.deepEqual(unseen, [], 'part of the tip cannot be read'); assert.deepEqual(over, [], 'the tip lies over controls');
     await this.allReachable();
   }
+  /** Plays until a tip stops the fight. Every tap and key already on its way then is lost: the tip stays in view and nothing changes. */
+  async unanswered(seconds) {
+    assert.deepEqual(await this.page.evaluate(seconds => {
+      const state = window.voyageAdvance(seconds), screen = document.querySelector('.battle-screen'), before = screen.innerHTML, changed = [];
+      const still = what => { if (screen.innerHTML !== before || !document.querySelector('#coach').getClientRects().length || document.querySelector('#modal')) changed.push(what); };
+      document.activeElement?.blur();
+      for (const [code, key] of [['Space', ' '], ['Digit3', '3'], ['Escape', 'Escape']]) { document.body.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true, cancelable: true })); still(code); }
+      for (const aimed of ['.room-hit[data-enemy="false"][data-room="4"]', '.room-hit[data-enemy="true"][data-room="0"]', '#battlefield', '[data-crew="vesper"]', '[data-select-system="ward"]', '[data-power="sails"][data-delta="-1"]', '#all-hands', '#boarding-orders', '#pause', '#coach-ok']) { document.querySelector(aimed).click(); still(aimed); }
+      return [state, changed];
+    }, seconds), ['tip', []]);
+  }
+  /** The fire tip leaves the tabs under the lower rooms in view, whichever room and pirate it has to name. */
+  async clearOfTabs() {
+    const low = await this.page.evaluate(rooms => {
+      const tip = document.querySelector('#coach'), words = [...tip.querySelectorAll('.coach-text > *')], own = words.map(e => e.textContent), sea = document.querySelector('#battle-canvas').getBoundingClientRect();
+      const named = rooms.find(room => own[0].includes(room)), room = document.querySelector('.room-hit[data-enemy="false"][data-room="3"]').getBoundingClientRect();
+      // `roomTab` in src/render.ts: 12px high, just below the room or at the foot of the picture.
+      const foot = Math.min(room.bottom + 13, sea.bottom), over = rooms.filter(other => { words.forEach((e, i) => { e.textContent = own[i].replace(named, other).replace('Nell', 'Vesper'); }); return tip.getBoundingClientRect().top < foot - 1; });
+      words.forEach((e, i) => { e.textContent = own[i]; }); return over;
+    }, ROOMS);
+    assert.deepEqual(low, [], 'the tip lies over the tab of the room it names');
+  }
   /** The tip has given its place to the command line, which must be readable. */
   async noTip(hint, name) { assert(!await this.$('#coach').isVisible(), 'the tip is still showing'); await this.says('#hint-primary', hint); await this.allReachable(); await this.snap(name); }
   // ---- port
@@ -375,6 +399,9 @@ class Voyage {
     await this.reachable('#restart'); await this.reachable('#end-title');
     await this.says('.end-screen .eyebrow', ending); await this.says('.end-screen h1', title); await this.says('.intro-copy', reason); await this.says('.end-why', why);
     await this.purse(gold); await this.snap('end');
+    // Gold, hull and who still stands, labels and all, before any scrolling.
+    await this.says('.end-stats', /^\d+ GOLD[\d.]+ HULL\d\/\d STANDING$/);
+    assert.deepEqual(await this.page.evaluate(() => [scrollY, document.querySelector('.end-stats').getBoundingClientRect().bottom <= document.querySelector('.end-actions').getBoundingClientRect().top]), [0, true], 'the figures start behind the buttons');
     if (memory) await this.says('.end-highlight', memory, true);
     await this.says('.end-route', / *\S/, true); await this.snap('end-tale'); await this.reachable('#restart');
     assert.equal(await this.save(), null, 'a finished voyage must not be offered again');
@@ -394,8 +421,26 @@ class Voyage {
     assert(await inside(), 'the dialog did not take focus');
     for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) { await this.key(key); assert(await inside(), `${key} left the dialog`); }
   }
+  /** Both crews side by side, all of it readable and in reach, then one of them. The Old Watch is picked until the captain picks another. */
+  async muster(crew, seed) {
+    this.note(`sail with the ${crew} watch`); await this.$('.crew-choice').waitFor(); await this.seen();
+    await this.says('[data-start-crew="old-watch"]', /^The Old Watch.*Rook.*Gunner.*Nell.*Mender.*Vesper.*Witch-touched.*ward recharges 50% faster.*Nobody is a born boarder/s);
+    await this.says('[data-start-crew="red-watch"]', /^The Red Watch.*Grist.*Gunner.*Hazel.*Mender.*Juno.*Cutthroat.*twice as hard aboard an enemy ship.*Nobody can hurry the ward/s);
+    for (const button of ['[data-start-crew="old-watch"]', '[data-start-crew="red-watch"]', '#sail-with', '#crew-back']) await this.reachable(button);
+    assert(await this.page.evaluate(() => { const m = document.querySelector('.modal'); return m.scrollHeight <= m.clientHeight + 1; }), 'the choice of crew scrolls');
+    // What a crew gives up must not look like a gain: ordinary text, and only the signs in colour.
+    assert.deepEqual(await this.$('.crew-choice .choice small > span').evaluateAll(all => [...new Set(all.map(e => getComputedStyle(e).color))]), ['rgb(229, 230, 210)'], 'the colour of what a crew is good at and gives up');
+    assert.equal(await this.$('[aria-pressed="true"][data-start-crew]').getAttribute('data-start-crew'), 'old-watch'); await this.says('#sail-with', 'Sail with the Old Watch →');
+    if (crew === 'red') { await this.press('[data-start-crew="red-watch"]'); await this.says('#sail-with', 'Sail with the Red Watch →'); }
+    await this.snap(`crews-${crew}`);
+    // Two clicks in one go sail one voyage.
+    await this.$('#sail-with').evaluate(b => { b.click(); b.click(); }); await this.fresh(seed);
+    assert.deepEqual((await this.save()).ship.crew.map(p => p.name), crew === 'red' ? RED : ['Rook', 'Nell', 'Vesper']);
+  }
+  logbook() { return this.page.evaluate(key => localStorage.getItem(key), LOG_KEY); }
   async restart(seed) { await this.seen(); await this.press('#restart', { scrolls: true }); await this.fresh(seed); }
 }
+const RED = ['Grist', 'Hazel', 'Juno'];
 const ROOMS = ['Cannons', 'Ward-witch', 'Sails', 'Bilge pumps', 'Cargo hold', 'Quarters'];
 
 // ---- scenarios -------------------------------------------------------------------------
@@ -426,9 +471,94 @@ async function victory(v, url) {
   await v.sail('pale-sovereign'); await v.opening(); await v.snap('boss'); await v.aim(0); await v.resume();
   assert.equal(await v.play(), 'over');
   await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign in \d+:\d\d/, /^Rook boarded the Black Fin/);
+  await v.page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await v.says('.end-gains', /^The drowned hands · .* · Planking doubled by the last shipwright$/, true);
   assert.equal((await v.past()).length, 1);
-  await v.restart(7);
+  // The first victory brings the second crew, once, and a reload brings nothing more. A cleared list does not take it away.
+  await v.page.evaluate(() => scrollTo(0, 0)); await v.says('#end-unlock', /^The Red Watch has heard/); const kept = await v.logbook(); assert(kept);
+  await v.page.reload(); await v.says('#victory-mark', await v.page.evaluate(log => ` The Pale Sovereign, sunk · ${new Date(JSON.parse(log).victory.won).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`, kept)); assert.equal(await v.logbook(), kept);
+  await v.press('#past-voyages'); await v.press('#clear-history'); await v.press('#confirm-proceed'); await v.says('#start-warning', 'Past voyages cleared.');
+  await v.says('#victory-mark', /The Pale Sovereign, sunk/); assert.equal(await v.logbook(), kept); await v.snap('title-mark');
+  await v.press('#new-voyage'); await v.seen(); await v.press('#crew-back'); assert.equal(await v.save(), null, 'backing out sailed a voyage');
+  await v.seen(); await v.press('#new-voyage'); await v.muster('old', 7);
+}
+/** Seed 22 with the Red Watch, for a captain who won before there was a logbook: the boarding tip, a raid, a recruit, reloads and a second victory. */
+async function secondCrew(v, url) {
+  const names = async () => (await v.save()).ship.crew.map(p => p.name), stranger = /Rook|Nell|Vesper/;
+  await v.open(url); assert.equal(await v.$('#victory-mark').count(), 0);
+  await v.page.evaluate(key => localStorage.setItem(key, JSON.stringify({ version: 1, voyages: [{ id: '5:1700000000000', begun: 1700000000000, ending: 'victory', place: 'The Pale Sovereign', depth: 6, reason: 'The Pale Sovereign is gone', why: '', highlight: null, route: ['Bell'], gains: [], gold: 90, hull: 60, maxHull: 180, standing: 3, crew: 3 }] })), PAST_KEY);
+  await v.page.reload(); await v.says('#victory-mark', / The Pale Sovereign, sunk$/); const kept = await v.logbook(); assert(kept);
+  await v.press('#new-voyage'); await v.muster('red', 22);
+  await v.press('#help'); await v.says('.help-traits', /^Grist reloads faster at Cannons, Hazel repairs faster, Juno waits in the Cargo hold and hits twice as hard aboard an enemy ship\./, true); await v.press('#close', { scrolls: true });
+  await v.sail('sea-1-1'); await v.answer(1, 20);
+  await v.sail('sea-2-1'); await v.opening(); await v.snap('red-battle'); await v.press('#coach-ok');
+  assert.deepEqual(await v.$('.crew-card').evaluateAll(all => all.map(e => `${e.querySelector('.crew-name').textContent} ${e.querySelector('.crew-location').textContent} ${e.dataset.mark}`)), ['Grist Cannons square', 'Hazel Bilge pumps star', 'Juno Cargo hold triangle']);
+  await v.aim(1); await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(120)), 'tip'); await v.snap('red-tip');
+  const tip = await v.$('#coach').textContent(); assert.match(tip, /Boarders!.*(Grist|Hazel|Juno)/); assert.doesNotMatch(tip, stranger); await v.seen(); await v.press('#coach-ok');
+  await v.raid('juno', 0); await v.resume(); await v.keep('drowned-hands');
+  assert.deepEqual(await names(), RED);
+  await v.press('[data-crew-roster]'); assert.deepEqual(await v.$('.crew-entry-name').allTextContents(), RED); await v.press('#close', { scrolls: true });
+  await v.sail('sea-3-0'); await v.docked(); await v.buy('recruit-mender', 40); await v.reload(); await v.docked(); await v.leavePort();
+  const four = await names(); assert.deepEqual(four.slice(0, 3), RED); assert.equal(new Set(four).size, 4);
+  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle/); await v.opening(); assert.equal(await v.$('.crew-card').count(), 4); assert.equal(new Set(await v.$('.crew-card').evaluateAll(all => all.map(e => e.dataset.mark))).size, 4);
+  await v.aim(0); await v.resume(); await v.page.evaluate(() => window.voyageAdvance(20));
+  await v.reload(); await v.opening(); assert.deepEqual(await names(), four); await v.snap('red-restored'); await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume(); await v.win(35);
+  await v.sail('sea-5-0', /Widow’s Passage/); await v.answer(1, 20);
+  await v.sail('pale-sovereign'); await v.opening(); await v.aim(0); await v.power('pumps', -1); await v.power('ward', 1); await v.resume();
+  assert.equal(await v.play(), 'over');
+  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /Sovereign/, /\S/);
+  assert.doesNotMatch(await v.$('.end-screen').textContent(), stranger);
+  // This is not the first victory, so it brings nothing. The Old Watch is offered first again.
+  assert.equal(await v.$('#end-unlock').count(), 0); assert.equal(await v.logbook(), kept);
+  await v.seen(); await v.press('#restart'); await v.seen();
+  // A double tap low on Back leaves the ending where it was: Title screen can lie right under it.
+  const back = await v.$('#crew-back').boundingBox(), low = [back.x + back.width / 2, back.y + back.height - 6];
+  const hit = await v.page.evaluate(([clientX, clientY]) => [1, 2].map(() => { const e = document.elementFromPoint(clientX, clientY); e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX, clientY })); return e.closest('button')?.id; }), low);
+  assert.equal(hit[0], 'crew-back'); if (v.size === COMPACT) assert.equal(hit[1], 'end-title', 'nothing lies under Back: this check needs another look');
+  assert.equal(await v.$('#modal').count(), 0); assert(await v.$('.end-screen').isVisible(), 'a double tap on Back left the ending');
+  await v.seen(); await v.press('#restart'); await v.muster('old', 9);
+}
+/** Seed 22: the cutlasses, then Chainshot bought with the voyage's own gold, tapped twice, switched in port and at the boss, reloaded each time (#25). */
+async function chainshot(v, url) {
+  const loaded = async (where, name, other) => { await v.says(`${where} [aria-pressed="true"]`, new RegExp(`^✓ ${name}$`), true); await v.reachable(`${where} [data-load="${other}"]`); };
+  await v.open(url); await v.newVoyage(22);
+  await v.sail('sea-1-0'); await v.answer(0, 25);
+  await v.sail('sea-2-0'); await v.opening();
+  await v.press('#boarding-orders'); assert.equal(await v.$('[data-load]').count(), 0, 'a choice with one weapon'); await v.press('#close');
+  await v.aim(0); await v.resume(); await v.keep('cutlasses');
+  await v.sail('sea-3-0'); await v.docked();
+  // With both charms and the reward the line over the shop is at its longest. It must not push what is read out of view.
+  const fits = async () => assert(await v.$('.port-description').evaluate(e => e.scrollHeight <= e.clientHeight + 1), 'what Chainshot is for does not fit');
+  const given = await v.save(), hold = save => v.page.evaluate(([key, s]) => localStorage.setItem(key, JSON.stringify(s)), [SAVE_KEY, save]);
+  await hold({ ...given, equipment: { ...given.equipment, charms: ['shipwrights-knot', 'witchglass'] } }); await v.reload(); await v.docked();
+  await v.press('[data-item="chainshot"]', { scrolls: true }); await v.says('.port-balances', /Charms 2\/2.*Black Fin cutlasses$/); await v.snap('chainshot-charms'); await fits();
+  await hold(given); await v.reload(); await v.docked();
+  await v.press('[data-item="chainshot"]', { scrolls: true }); await v.says('.port-description', /stops a system for 3s.*saves hull at the Pale Sovereign’s Cannons.*a quarter longer.*Otherwise Roundshot is usually better.*7 hull every 14s, not 10 every 16s/);
+  await fits(); await v.snap('chainshot-offer');
+  // The second tap of a double tap lands where Buy was: it must neither pay again nor switch the weapon.
+  await v.reachable('.port-buy', { scrolls: true }); await v.$('.port-buy').evaluate(b => { const r = b.getBoundingClientRect(), tap = () => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest('button')?.click(); tap(); tap(); });
+  await v.purse(-45); await loaded('.port-load', 'Chainshot', 'roundshot'); await v.snap('chainshot-owned');
+  await v.press('[data-load="roundshot"]', { scrolls: true }); await v.says('.port-balances', /Roundshot.*Black Fin cutlasses$/); await v.reload(); await v.purse(); await v.docked();
+  await v.press('[data-item="chainshot"]', { scrolls: true }); await loaded('.port-load', 'Roundshot', 'chainshot');
+  await v.leavePort();
+  await v.sail('sea-4-0', /battle/); await v.opening(); await v.aim(0); await v.resume();
+  // No tip in this fight: the one line has to name the fire shot as it is marked, though a hook lands on the manned guns just then (#16).
+  const marked = v.$('.room-hit[data-enemy="false"][aria-label*="fire shot aimed here"]');
+  for (let i = 0; i < 60 && !await marked.count(); i++) assert.equal(await v.page.evaluate(() => window.voyageAdvance(1)), 'running');
+  await v.says('#hint-primary', /^⚠ Fire shot at your .* Send crew there to smother it\.$/); await v.snap('fire-second-fight');
+  await v.win(35);
+  await v.sail('sea-5-0', /Widow’s Passage/); await v.answer(1, 20); await v.refit('mend', /\/180 hull/);
+  await v.sail('pale-sovereign'); await v.opening();
+  await v.press('#boarding-orders'); await loaded('.boarding-guns', 'Roundshot', 'chainshot'); await v.press('[data-load="chainshot"]', { scrolls: true }); await loaded('.boarding-guns', 'Chainshot', 'roundshot'); await v.snap('boss-loadout'); await v.press('#close', { scrolls: true });
+  const { equipment, spoils, refit } = await v.save(); assert.deepEqual([equipment, spoils.taken, refit], [{ weapon: 'chainshot', charms: [] }, 'cutlasses', 'mend']);
+  await v.reload(); await v.opening(); await v.press('#boarding-orders'); await loaded('.boarding-guns', 'Chainshot', 'roundshot'); await v.press('#close', { scrolls: true });
+  await v.aim(0); await v.resume();
+  // The first shots break the ward; the first one past it jams the guns.
+  let info = ''; for (let i = 0; i < 40 && !/jammed by chainshot/.test(info); i++) { assert.equal(await v.page.evaluate(() => window.voyageAdvance(2)), 'running'); await v.pause(); await v.press(v.room('enemy', 0)); info = await v.$('#hint-primary').textContent(); if (!/jammed/.test(info)) await v.resume(); }
+  assert.match(info, /jammed by chainshot/); await v.snap('jammed');
+  await v.press('#boarding-orders'); assert.equal(await v.$('[data-load]').count(), 0, 'switched in the middle of a fight'); await v.press('#close');
+  await v.resume(); assert.equal(await v.play(), 'over'); await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign in \d+:\d\d/);
+  await v.says('.end-gains', /^Black Fin cutlasses · Chainshot · Hull mended by the last shipwright$/, true);
 }
 /** Seed 2: two treacherous passages and their wreckage, a promise kept, one fog contact and the escape from it, then a warned and fatal second. */
 async function fogDefeat(v, url) {
@@ -505,14 +635,27 @@ async function tips(v, url) {
   await v.power('sails', 1); await v.reachable('#all-hands'); await v.tip(opening, 'tip-all-hands');
   // Resume is an answer too. A pirate selected beforehand must not hide the boarding tip that pauses the battle.
   await v.press('[data-crew="rook"]'); await v.press('[data-select-system="cannons"]'); await v.resume(); assert(!await v.$('#coach').isVisible());
-  assert.equal(await v.page.evaluate(() => window.voyageAdvance(120)), 'tip');
+  // It stops the fight by itself. A press already on its way, to pause or to give an order, must not take it away unread.
+  await v.unanswered(120); assert.equal((await v.save()).tutorial.hook, false);
   const boarders = /^Boarders! A hook is on your .*Crew in the room fight back\..*Got it$/;
-  await v.tip(boarders, 'tip-boarders');
+  await v.tip(boarders, 'tip-boarders'); await v.seen();
   await v.press('[data-crew="vesper"]'); await v.noTip(/hook/i, 'tip-boarders-crew');
   await v.press('[data-crew="vesper"]'); await v.tip(boarders, 'tip-boarders-again');
   await v.press('#coach-ok'); assert(!await v.$('#coach').isVisible()); await v.allReachable();
-  const { tutorial } = await v.save(); assert.deepEqual([tutorial.aim, tutorial.hook], [true, true]);
+  const { tutorial } = await v.save(); assert.deepEqual([tutorial.aim, tutorial.hook, tutorial.fire], [true, true, undefined]);
   await v.resume();
+  // The first fire shot pauses once too, with time to do what its tip says (#16).
+  await v.unanswered(60);
+  const fire = /^Fire shot! It is aimed at your .*Try: select Nell, then tap your .*Got it$/;
+  await v.tip(fire, 'tip-fire'); await v.clearOfTabs();
+  // Not answered yet, so a reload here starts the battle over and must bring the same tip back.
+  assert.equal((await v.save()).tutorial.fire, undefined);
+  await v.reload(); await v.opening(); await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(60)), 'tip'); await v.tip(fire, 'tip-fire-again'); await v.seen();
+  const example = await v.$('#coach-example').textContent(), aimed = ROOMS.findIndex(name => example.includes(`tap your ${name}`));
+  await v.press('[data-crew="nell"]'); await v.noTip(/^⚠ Fire shot at your/, 'tip-fire-crew');
+  await v.press(v.room('player', aimed)); await v.noTip(/Nell/, 'tip-fire-answered'); await v.allReachable();
+  await v.resume(); assert.equal((await v.save()).tutorial.fire, true); assert.equal(await v.page.evaluate(() => window.voyageAdvance(6)), 'running'); await v.pause(); await v.says('#command-hint', /Nell will smother it/); await v.snap('fire-guarded');
+  await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(2.6)), 'running'); await v.snap('fire-smothered');
 }
 /** Seed 22 on the ordinary browser clock: pause, a turn to portrait mid-battle and one with a dialog open. */
 async function interrupted(v, url) {
@@ -738,6 +881,10 @@ const scenarios = [
   { name: 'victory', size: REGULAR, seeds: [22, 7], run: victory },
   { name: 'victory', size: COMPACT, seeds: [22, 7], run: victory },
   { name: 'victory', size: DESKTOP, seeds: [22, 7], run: victory },
+  { name: 'second-crew', size: REGULAR, seeds: [22, 9], run: secondCrew },
+  { name: 'second-crew', size: COMPACT, seeds: [22, 9], run: secondCrew },
+  { name: 'chainshot', size: COMPACT, seeds: [22], run: chainshot },
+  { name: 'chainshot', size: REGULAR, seeds: [22], run: chainshot },
   { name: 'fog-defeat', size: COMPACT, seeds: [2, 8], run: fogDefeat },
   { name: 'fog-defeat', size: DESKTOP, seeds: [2, 8], run: fogDefeat },
   { name: 'sunk', size: REGULAR, seeds: [22, 9], run: sunk },

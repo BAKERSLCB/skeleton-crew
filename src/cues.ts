@@ -13,7 +13,7 @@ import type { Combat } from './combat';
 import type { ShipId } from './boarding';
 
 export type CueKind =
-  | 'cannon' | 'impact' | 'ward-hit' | 'ward-break' | 'dodge'
+  | 'cannon' | 'impact' | 'smothered' | 'jam' | 'ward-hit' | 'ward-break' | 'dodge'
   | 'ignite' | 'extinguish' | 'sealed'
   | 'harpoon' | 'harpoon-hit' | 'harpoon-miss' | 'line-parted'
   | 'hook' | 'land' | 'clash' | 'down' | 'captured' | 'recaptured'
