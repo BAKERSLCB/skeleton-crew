@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { BATTLE_KEY, snapshotBattle } from '../battle-save';
-import { postOf, seeded, stationWorker, step, type Combat } from '../combat';
+import { postOf, seeded, stationWorker, step, type Combat, type Pirate } from '../combat';
 import { loyaltyOf, tiesOf } from '../crew-memory';
 import { setHelm } from '../helm';
 import { HULL_IDS, HULL_PLANS, type HullId } from '../plans';
-import { BERTHS, buyFitting, createCruise, decline, hire, PRICES, repair, rest, setSail, spaceLeft, START_GOLD, takeSalvage, yardOffers, type Cruise } from './cruise';
+import { BERTHS, buyFitting, createCruise, decline, hire, openPost, PRICES, repair, rest, sailor, setSail, spaceLeft, START_GOLD, takeSalvage, yardOffers, type Cruise } from './cruise';
 import { advance, CRUISE_BATTLE_KEY, resumeBattle, settle, SPOILS, toBattle } from './cruise-battle';
 import { harbourAt, LEGS, rivalAt, strangerId } from './cruise-chart';
 import { chooseAmmunition, fittedAt, ITEMS, moveFitting, placeFitting, removeFitting, socketsOf } from './cruise-fittings';
@@ -199,6 +199,19 @@ describe('taking people on (#71)', () => {
       cruise.gold = 100; hire(cruise, gunner.id);
       expect(HULL_PLANS.frigate.stations.cannons).toContain(cruise.player.crew.at(-1)!.post);
       return;
+    }
+  });
+  it('never leaves a gun idle for a post that works alone (#81)', () => {
+    for (const hull of HULL_IDS) {
+      const cruise = createCruise(5, hull), { stations: { cannons, pumps, ward }, rail } = HULL_PLANS[hull], { mounts } = cruise.loadout, idle = () => cannons.filter(id => mounts[id] !== 'empty' && !cruise.player.crew.some(p => p.post === id));
+      const come = (trait: Pirate['trait']) => { const post = openPost(cruise, trait), n = cruise.player.crew.length; cruise.player.crew.push(sailor({ id: `new-${n}`, name: `New ${n}`, trait, health: 100, morale: 75 }, post)); return post; };
+      for (let guns = idle(), i = 0; guns.length; guns = idle(), i++) expect(guns, hull).toContain(come((['Mender', 'Witch-touched', 'None', 'Gunner'] as const)[i % 4]));
+      // Then the pumps, for whoever is quick to mend.
+      if (pumps.length) expect(pumps).toContain(come('Mender'));
+      // The ward has somebody from the start. With nobody there it is worth more than a second gun.
+      if (!ward.length) continue;
+      const fresh = createCruise(5, hull); fresh.player.crew.find(p => p.trait === 'Witch-touched')!.post = rail;
+      expect([openPost(fresh, 'Witch-touched'), openPost(fresh, 'Mender')]).toEqual([ward[0], cannons.find(id => fresh.loadout.mounts[id] !== 'empty' && !fresh.player.crew.some(p => p.post === id))]);
     }
   });
   it('puts a hire under orders in the next battle, alone and in a group', () => {

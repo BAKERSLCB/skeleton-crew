@@ -22,7 +22,7 @@ import { isHeld } from '../src/captives';
 import { captain, CAPTAIN_IDS, ORDERS, play, reopen, type CaptainId, type FightRecord, type Habits } from '../src/fleet/captains';
 import { BERTHS, createCruise, openPost, PRICES, sailor, setSail } from '../src/fleet/cruise';
 import { advance, RAID_GAP, STEP, toBattle } from '../src/fleet/cruise-battle';
-import { FEE } from '../src/fleet/cruise-chart';
+import { FEE, harbourAt } from '../src/fleet/cruise-chart';
 import { fight, FIGHT_LIMIT, habitsOf, MORE_POLICIES, playCruise, POLICIES, type CruiseRecord, type LegRecord, type Policy } from '../src/fleet/cruise-sim';
 import { applyOrder } from '../src/fleet/orders';
 import { START_GAP } from '../src/helm';
@@ -51,7 +51,7 @@ function voyage(seed: number, hull: HullId, policy: Policy, who: CaptainId, answ
   const fights: Leg['fight'][] = [], told: Record<string, number> = {}, count = (what: string) => { told[what] = (told[what] ?? 0) + 1; };
   const record = playCruise(seed, hull, policy, was => {
     const start = was.player.hull, { crew } = was.player, held = crew.filter(isHeld).length, free = crew.length - held, { c, record } = play(was, captain(who, habitsOf(policy, answers)), undefined, FIGHT_LIMIT);
-    fights.push({ ...record, spent: start - Math.max(0, record.hull), free, held, refused: c.player.crew.filter(p => p.captivity?.refusing).length });
+    fights.push({ ...record, spent: start - Math.max(0, record.hull), free, held, refused: [...c.player.crew.map(p => p.captivity?.story), ...(c.revolt?.gone ?? []).map(g => g.story)].filter(story => story?.some(d => d.kind === 'refused' && d.leg === story.filter(e => e.kind === 'sailed').at(-1)?.leg)).length });
     if (!c.result) { c.result = 'escaped'; c.helm!.escaped = 'enemy'; }
     return c;
   }, (what, id, price) => count(what === 'hire' ? price ? 'paid' : 'saved' : what === 'ask' ? price ? 'asked, yes' : 'asked, no' : what));
@@ -112,6 +112,10 @@ if (part === 'battles') {
   const DID = ['paid', 'saved', 'salvage', 'asked, yes', 'asked, no', 'hold', 'free'];
   head(['Captain', 'Paid hands', 'Off wrecks', 'Salvage instead', 'Hers who said yes', 'Hers who said no', 'Held', 'Set free in harbour', 'Of those stayed', 'Stopped work', 'Revolts']);
   for (const { policy, all } of runs) { const flat = all.flat(); row([policy.label, ...DID.map(d => mean(flat.map(v => v.told[d] ?? 0))), mean(flat.map(v => Object.keys(v.record.cruise.settled).length && v.record.cruise.player.crew.filter(p => p.captivity?.state === 'joined').length)), mean(flat.map(v => sum(v.legs.map(l => l.fight.refused)))), mean(flat.map(v => v.record.cruise.revolts.length))]); }
+  console.log('\nHow whole she sailed, and what came of it: legs, those won, and voyages won in the end by whoever was ever that low.\n');
+  const HULLS = [[0, 60], [60, 100], [100, 140], [140, 181]];
+  head(['Captain', ...HULLS.map(([low, high]) => `Hull ${low} to ${high - 1}`), 'Could not pay for timber on offer']);
+  for (const { policy, all } of runs) { const flat = all.flat(), legs = flat.flatMap(v => v.legs); row([policy.label, ...HULLS.map(([low, high]) => { const at = (l: Leg) => l.hull >= low && l.hull < high, n = legs.filter(at); return n.length ? `${n.length}, ${n.filter(l => l.result === 'win').length} won, ${won(flat.filter(v => v.legs.some(at)))} of ${flat.filter(v => v.legs.some(at)).length}` : '-'; }), `${flat.flatMap(v => v.legs.filter(l => l.hull <= 160 && l.gold - l.spent < PRICES.lot / PRICES.hullPerGold && harbourAt(v.record.seed, l.leg).stops.includes('yard'))).length}`]); }
 } else if (part === 'revolts') {
   const ANSWERS: Record<string, readonly NonNullable<Habits['answers']>[number][]> = { freed: ['freed'], rest: ['rest', 'freed'], boat: ['boat', 'freed'], hold: ['hold'], wheel: ['wheel'], silent: [] };
   const SAID: Record<string, string> = { freed: 'Sets them free', rest: 'Promises rest, or else frees them', boat: 'Gives them the boat, or else frees them', hold: 'Stands in their way', wheel: 'Gives them the wheel', silent: 'Says nothing' }, said = ANSWERS[fighter] ? [fighter] : Object.keys(ANSWERS);
