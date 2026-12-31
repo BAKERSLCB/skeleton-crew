@@ -707,7 +707,7 @@ Average hull lost to the Sovereign:
 | Red Watch, two raiders + power 3 / 3 | 0.3 | **18.5** | 12.3 | 3.3 | 0.3 |
 
 - **With the crew at home, any of the three answers keeps the fight where it was.** No row moves by more than 2 voyages, or by more than about 4 hull.
-- **A raiding party has to think about it.** With two away there is one left at home, so standing in the room fails 25 times in 100 for the Old Watch and 60 for the Red. The two aboard can go next door to her Ward-witch, which fails 20 and 15 times, mostly because both are down by then. No voyage was lost to it.
+- **A raiding party has to think about it.** With two away there is one left at home, so standing in the room fails 25 times in 100 for the Old Watch and 60 for the Red. The two aboard can go next door to her Ward-witch, which fails 20 and 15 times. No voyage was lost to it.
 - With raiders who break it from aboard, and otherwise whoever is left standing in the room, both crews' best orders are still two raiders at 3 / 3, and still close (`src/crews.test.ts`, seeds 1–10).
 - **Ignoring it costs 15 to 24 hull and up to 5 voyages in a hundred.** Most of those captains still win.
 - **An answer is sometimes a little better than no curse at all**, because she throws no new hook while it runs.
