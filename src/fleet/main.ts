@@ -720,26 +720,30 @@ let tapped = { x: 0, y: 0, at: -1e9, on: '', crew: false };
  * behind the crew list. Nor is it a second thought, where one is asked for. Nothing at that spot answers until the
  * thumb has rested, so a third tap waits too. Two thumbs on a wide button do not count as a second thought either.
  */
-function slipped(x: number, y: number, at: number, wait = 600, near = 24, again = false): boolean {
-  const slip = at - tapped.at < wait && Math.hypot(x - tapped.x, y - tapped.y) < near && (again || screenName() !== tapped.on);
-  if (slip) tapped.at = at;
-  return slip;
+function slipped(press: MouseEvent, wait = 600, near = 24, again = false): boolean {
+  return press.timeStamp - tapped.at < wait && Math.hypot(press.clientX - tapped.x, press.clientY - tapped.y) < near && (again || screenName() !== tapped.on);
 }
-// A touch can open the nearby list on pointerup. Mobile browsers can then deliver
-// the same contact's click to a newly visible button, even with pointer capture.
-let beganOnDeck = false, repeatsMenuTap = false;
+// Compare the start of the second press with the previous click. Its release may
+// come much later, over a room behind Crew or a new decision back in harbour.
+let contact: PointerEvent | null = null, repeatsMenuTap = false;
 document.addEventListener('pointerdown', e => {
-  beganOnDeck = e.target === canvas;
-  // Compare the first contact with the previous click. A slow release or a
-  // busy frame must not turn a second tap on a portrait into a walking order.
-  repeatsMenuTap = beganOnDeck && slipped(e.clientX, e.clientY, e.timeStamp, tapped.crew ? 600 : 400);
+  contact = e;
+  repeatsMenuTap = e.target === canvas && slipped(e, tapped.crew ? 600 : 400);
+  if (repeatsMenuTap) tapped.at = e.timeStamp;
 }, true);
+document.addEventListener('pointercancel', () => { contact = null; }, true);
 document.addEventListener('click', e => {
   const b = (e.target as Element).closest('button');
   if (b && e.detail) {
-    if (beganOnDeck) return;
+    const press = contact ?? e;
+    contact = null;
+    // A tap on the deck can open the nearby list before its click arrives.
+    if (press.target === canvas) return;
     // Pause lies beside Done on a small phone and is wanted in a hurry, so only a true double tap misses it.
-    if (b.id === 'pause' ? slipped(e.clientX, e.clientY, e.timeStamp, 280, 9) : slipped(e.clientX, e.clientY, e.timeStamp, 600, b.dataset.sure ? Infinity : 24, !!(b.dataset.free || b.dataset.sure))) return;
+    if (b.id === 'pause' ? slipped(press, 280, 9) : slipped(press, 600, b.dataset.sure ? Infinity : 24, !!(b.dataset.free || b.dataset.sure))) {
+      tapped.at = e.timeStamp;
+      return;
+    }
     const crew = !!(b.dataset.mate || b.dataset.near || b.id === 'use');
     tapped = { x: e.clientX, y: e.clientY, at: e.timeStamp, on: screenName(), crew };
   }

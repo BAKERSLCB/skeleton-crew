@@ -182,6 +182,18 @@ const slips = {
       await t.twice('#onward'); assert.deepEqual(await t.saved(CRUISE), before, `Into harbour at ${w} also bought something`);
     }
   },
+  'Holding the second press on Into harbour leaves survivors for the captain': async t => {
+    await t.later({ gold: 100 }); await t.size(568, 320); await t.tap('#port-sail'); await t.decide(LEG, true, true);
+    const before = await t.saved(CRUISE);
+    assert.equal(before.leg, 6);
+    assert(before.survivors.length > 1);
+    await t.holdSecond('#onward');
+    assert(await t.page.isVisible('#port-ashore'));
+    assert.deepEqual(await t.saved(CRUISE), before, 'Into harbour also sent the survivors ashore');
+    await t.page.waitForTimeout(650);
+    await t.tap('#port-ashore');
+    assert.deepEqual((await t.saved(CRUISE)).survivors, [], 'A deliberate decision was ignored');
+  },
   'A slow double tap or a third tap ends and pays for nothing': async t => {
     const times = async (s, waits) => { const b = await t.page.locator(s).boundingBox(), x = b.x + b.width * .3, y = b.y + b.height / 2; await t.page.touchscreen.tap(x, y); for (const ms of waits) { await t.page.waitForTimeout(ms); await t.page.touchscreen.tap(x, y); } await t.settled(); };
     for (const waits of [[430], [160, 190], [160, 190, 300]]) for (const [w, h] of [[568, 320], [667, 320]]) {
@@ -203,12 +215,7 @@ const slips = {
     await t.tap('#home'); await t.leave();
     const posts = async () => (await t.saved(FIGHT)).player.crew.map(p => p.destination), before = await posts();
     await t.tap('#crew');
-    const card = t.page.locator('[data-mate="vesper"]');
-    await card.scrollIntoViewIfNeeded();
-    const r = await card.boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
-    await t.page.mouse.move(x, y); await t.page.mouse.down(); await t.page.mouse.up();
-    await t.page.mouse.down(); await t.page.waitForTimeout(650); await t.page.mouse.up();
-    await t.settled(); await t.leave();
+    await t.holdSecond('[data-mate="vesper"]'); await t.leave();
     assert.equal(await t.text('#chosen'), 'Vesper');
     assert.deepEqual(await posts(), before);
   },
@@ -337,6 +344,14 @@ async function slip(browser, name, title, run) {
     sail: async () => { await t.tap('#fleet'); await t.tap('#offer-cruise'); await t.tap('[data-ship="brigantine"]'); await t.tap('#port-sail'); },
     /** Two quick touches on the same spot, as a hurried thumb makes. */
     twice: async s => { await page.locator(s).scrollIntoViewIfNeeded(); const b = await page.locator(s).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await page.touchscreen.tap(x, y); await page.waitForTimeout(180); await page.touchscreen.tap(x, y); await settled(); },
+    /** The second press begins immediately, but ends after the double-tap window. */
+    holdSecond: async s => {
+      const button = page.locator(s);
+      await button.scrollIntoViewIfNeeded();
+      const r = await button.boundingBox();
+      await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); await page.mouse.up();
+      await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await settled();
+    },
     decide: async (key, win, worn) => {
       for (let i = 0; i < 4; i++) {
         if (i && await page.isVisible('#result')) return;
