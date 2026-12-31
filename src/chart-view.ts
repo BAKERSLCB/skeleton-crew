@@ -1,15 +1,15 @@
 import './chart.css';
 import { nodeAt, passages, type ChartNode } from './chart';
-import { chartOutlook, FOG, previewJump, type JumpPreview, type Outlook } from './run';
+import { chartOutlook, FOG, previewJump, REWARDS, type JumpPreview, type Outlook } from './run';
 import type { MountedView, RunState } from './contracts';
 import { emblemSvg, nodeName, SHIPS } from './identity';
 import { riskWarning } from './crew-memory';
 import { offersText } from './encounters';
 import { dueAt } from './owed';
-import { enemyAt } from './profiles';
+import { enemyAt, PROFILES } from './profiles';
 import { ROUGH } from './story-deck';
 import { atApproach, REFIT, REFITS } from './shipwright';
-import { escapeHtml as esc, hullText } from './text';
+import { escapeHtml as esc, hullText, upper } from './text';
 /** Battle and boss nodes show the enemy ship's emblem (shape, not colour) beside the name. */
 function nodeIcon(n: ChartNode) {
   const id = enemyAt(n);
@@ -33,11 +33,13 @@ export function passageForecast(p: JumpPreview): string {
   if (!p.fatal) return `${sail}: −${p.damage} hull, then you slip clear → ${after}`;
   return `${sail} → ${after} · −${p.damage} hull · FATAL: ${p.contacts >= FOG.fatalContacts ? 'second contact' : 'ship sinks'}`;
 }
-/** What a stop pays, before Sail: the wreckage on the way and what it costs, a promise that comes true there, and the story's two offers. */
+/** What a stop pays, before Sail: the wreckage on the way and what it costs, a promise that comes true there, and the story's two offers or a raider's gold and habit. */
 export function stopOffers(run: RunState, id: string): { arrival: string[]; offers: string } {
   const n = nodeAt(run.chart, id)!, p = previewJump(run, id);
   const arrival = p.ok && !p.fatal ? [...p.salvage ? [`◈ Wreck in rough water: +${p.salvage} gold${p.rough ? `, −${hullText(p.rough, ROUGH)} hull` : ''}`] : [], ...dueAt(run, n.depth, p.damage + p.rough).map(d => `${d.later.by}: ${d.effect}`)] : [];
   if (n.encounterId) return { arrival, offers: `Offers: ${offersText(n.encounterId).join(' <i>or</i> ')}` };
+  const enemy = enemyAt(n), habit = enemy && PROFILES[enemy].habit;
+  if (n.kind === 'battle') return { arrival, offers: `${habit ? `⚠ ${upper(habit)} · ` : ''}+${REWARDS.battle} gold if you sink her` };
   if (n.kind !== 'boss' || !atApproach(run)) return { arrival, offers: '' };
   return { arrival, offers: run.refit ? `✓ The last shipwright ${REFITS[run.refit].done}.` : '' };
 }

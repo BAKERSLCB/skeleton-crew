@@ -17,7 +17,7 @@ import { dealOf, type Owed } from './owed';
 import { FOG } from './run';
 import { REFITS } from './shipwright';
 import { SPOILS } from './spoils';
-import { hullText } from './text';
+import { hullText, upper } from './text';
 
 /** `fog`: a first contact emptied the hull. `caught`: the second contact. */
 export type Ending = 'victory' | 'sunk' | 'choice' | 'fog' | 'caught';
@@ -26,6 +26,8 @@ export interface BattleFacts {
   nodeId: string; won: boolean; seconds: number;
   /** Both ships sank. */
   together?: true;
+  /** Hull the salvage rig's boarders had out of Cargo hold (#27), in a battle that was lost: no save ever holds one. */
+  stripped?: number;
   /** The Wayward's hull going in, if known, and at the end. */
   before?: number; after: number;
   /** On their feet when it ended, of everyone aboard. */
@@ -54,7 +56,7 @@ export function noteBattle(run: RunState, c: Combat, ledger?: BattleLedger) {
   const crew = c.player.crew, up = crew.filter(p => p.health > 0), names = (ids: Iterable<string>) => [...ids].flatMap(id => crew.find(p => p.id === id)?.name ?? []);
   const down = crew.filter(p => p.health <= 0), weakest = [...up].sort((a, b) => a.health - b.health)[0];
   run.tale.battles.push({
-    nodeId: run.currentNode, won: c.result === 'win', seconds: Math.round(c.elapsed), ...(c.result === 'lose' && c.enemy.hull <= 0 ? { together: true } : {}),
+    nodeId: run.currentNode, won: c.result === 'win', seconds: Math.round(c.elapsed), ...(c.result === 'lose' && c.enemy.hull <= 0 ? { together: true } : {}), ...(c.result === 'lose' && c.strip?.taken ? { stripped: c.strip.taken } : {}),
     ...(ledger ? { before: ledger.startHull } : {}), after: c.player.hull, standing: up.length, crew: crew.length,
     boarded: names(ledger?.boarded ?? []), held: [...ledger?.held ?? []].flatMap(([id, room]) => names([id]).map(name => ({ name, room }))),
     downed: down.map(p => p.name), carried: down.filter(p => c.result === 'win' && ledger?.away.has(p.id)).map(p => p.name), weakest: weakest && weakest.health < HURT ? { name: weakest.name, health: Math.ceil(weakest.health) } : null,
@@ -74,7 +76,6 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 const list = (names: string[]) => names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} others` : names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0] ?? '';
 /** A place or ship inside a sentence. */
 const called = (n: ChartNode) => nodeName(n).replace(/^The /, 'the ');
-const upper = (text: string) => text[0].toUpperCase() + text.slice(1);
 
 /** The passages sailed, in order. */
 const sailed = (run: RunState) => { const route = [...run.clearedNodeIds, ...run.clearedNodeIds.includes(run.currentNode) ? [] : [run.currentNode]]; return route.slice(1).flatMap((to, i) => run.chart.edges.find(e => e.from === route[i] && e.to === to) ?? []); };
@@ -101,7 +102,7 @@ function whyOf(run: RunState, ending: Ending, last: BattleFacts | undefined, who
   if (ending === 'victory' || ending === 'sunk') {
     if (!last) return '';
     const enemy = called(nodeAt(run.chart, last.nodeId)!);
-    if (ending === 'sunk') return `${last.before === undefined ? 'She' : `She went in with ${hullText(last.before, run.player.maxHull)} of ${run.player.maxHull} hull and`} held out for ${clock(last.seconds)}.${last.together ? ` ${upper(enemy)} went down with her.` : ''}`;
+    if (ending === 'sunk') return `${last.before === undefined ? 'She' : `She went in with ${hullText(last.before, run.player.maxHull)} of ${run.player.maxHull} hull and`} held out for ${clock(last.seconds)}.${last.stripped ? ` Boarders had stripped ${hullText(last.stripped, run.player.maxHull)} hull from her Cargo hold.` : ''}${last.together ? ` ${upper(enemy)} went down with her.` : ''}`;
     const { carried } = last, stood = last.standing ? `${last.standing} of ${last.crew} ${last.standing > 1 ? 'were' : 'was'}` : 'Nobody was';
     return `${last.boarded.length ? 'Guns and boarders' : 'The guns alone'} sank ${enemy} in ${clock(last.seconds)}.${last.standing < last.crew ? ` ${stood} still standing${carried.length ? `; ${list(carried)} ${carried.length > 1 ? 'were' : 'was'} carried home` : ''}.` : ''}`;
   }

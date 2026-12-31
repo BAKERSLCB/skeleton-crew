@@ -3,13 +3,14 @@
  * same facts drive the command strip, the canvas markers and the teaching tip.
  */
 import { incomingBroadside, ROOM_NAMES, type Combat, type Pirate } from './combat';
-import { BOARDING, occupants, stationary } from './boarding';
+import { BOARDING, engaged, occupants, stationary } from './boarding';
 import { incomingShots } from './gunnery';
 import { isJammed } from './chainshot';
 import { smotherer } from './fire-shot';
 import { cuttingLine, harpoonLines, HARPOON } from './harpoon';
 import { arrivalSeconds, roomDistance, STEP_SECONDS } from './movement';
 import { kindAt, planOf, spaceName } from './plans';
+import { cutOff, STRIP, stripper } from './strip';
 
 export type ThreatKind = 'hook' | 'crossing' | 'boarder' | 'capturing' | 'captured' | 'aimed';
 export interface Threat {
@@ -35,6 +36,8 @@ export interface Threat {
   count?: number; crossing?: number;
   /** Fleet hulls: a `hook` that is not in the air yet. The party is on its way to the enemy rail. */
   mustering?: true;
+  /** The salvage rig's boarders, on their way to Cargo hold or in it (#27). Once it is theirs: `working` while planks are going, when `seconds` is until the next load; `fought` while our crew keep them from it; `cut-off` while one of ours is in hers; `leaving` on their way home. */
+  strip?: 'coming' | 'working' | 'fought' | 'cut-off' | 'leaving';
   /** Fleet hulls: a defender keeps them at the rail. */
   stopped?: boolean;
 }
@@ -142,6 +145,12 @@ export function playerThreats(c: Combat): Threat[] {
     });
   }
   if (c.player.hullClass) for (const t of threats) t.place = placeOf(c, t.room);
+  // What the salvage rig's people are in Cargo hold for, from the hook on.
+  if (c.strip) for (const t of threats) if (t.room === STRIP.room && t.kind !== 'aimed') {
+    const inside = occupants(c, 'player', STRIP.room).filter(p => p.faction === 'enemy' && p.health > 0);
+    t.strip = t.kind !== 'captured' ? 'coming' : stripper(c) ? 'working' : inside.some(p => engaged(c, p)) ? 'fought' : cutOff(c) ? 'cut-off' : 'leaving';
+    if (t.strip === 'working') t.seconds = STRIP.seconds - c.strip.progress;
+  }
   return threats.sort((a, b) => SEVERITY[a.kind] - SEVERITY[b.kind] || a.room - b.room);
 }
 const onPlayerShip = (p: Pirate) => p.health > 0 && p.shipId === 'player' && p.transit?.phase !== 'crossing';
@@ -158,6 +167,7 @@ const countdown = (t: Threat) => `${Math.max(1, Math.ceil(t.seconds - 1e-6))}s`;
 export function threatText(t: Threat): string {
   const room = roomOf(t), many = (t.count ?? 1) > 1, rest = (t.count ?? 1) - (t.crossing ?? 1);
   if (many || t.stopped || t.mustering) return partyText(t, room, rest);
+  if (t.strip) return stripText(t, room);
   switch (t.kind) {
     case 'hook':
       if (t.harpoon) return `⚠ An enemy harpoon holds us at your ${room}. ${t.harpoon.cut === null ? 'Cut the line from the helm, or break its mount' : `Cutting the line: ${Math.max(1, Math.ceil(t.harpoon.cut - 1e-6))}s`}.`;
@@ -170,6 +180,17 @@ export function threatText(t: Threat): string {
       if (t.held) return `${t.fire ? 'Fire shot' : 'Broadside'} at your ${room} on hold: ${t.gun === undefined ? 'enemy Cannons are' : 'that gun is'} ${t.held === 'unpowered' && t.gun !== undefined ? 'not being worked' : t.held}.`;
       if (t.fire) return `⚠ Fire shot at your ${room} in ${countdown(t)}. ${t.bracer ? `${t.bracer} will smother it.` : t.fighter ? `${t.fighter} must beat ${t.foe} there before smothering it.` : t.foe ? `${t.runner ? `${t.runner} is on the way, but` : 'Send crew there, but they'} must beat ${t.foe} before smothering it.` : t.late ? `${t.runner} will be too late to smother it, but can put the fire out.` : t.runner ? `${t.runner} is on the way to smother it.` : 'Your ward will not stop it. Send crew there to smother it.'}`;
       return `⚠ Broadside at your ${room} in ${countdown(t)}. ${t.bracer ? `${t.bracer} is bracing: half the fire and breach risk.` : t.runner ? `${t.runner} is on the way to brace.` : 'Send crew there to brace, or power Sails to dodge.'}`;
+  }
+}
+/** The salvage rig's boarders in our Cargo hold: what they are after, what the next load costs and what stops it (#27). */
+function stripText(t: Threat, room: string): string {
+  const who = t.attacker, cost = `−${STRIP.hull} hull`;
+  switch (t.kind) {
+    case 'hook': case 'crossing': return `⚠ ${t.kind === 'hook' ? 'Enemy hook on' : `${who} crossing to`} your ${room} · lands in ${t.seconds.toFixed(1)}s to strip it. Send crew to ${room}.`;
+    case 'capturing': return `⚠ ${who} takes your ${room} in ${t.seconds.toFixed(1)}s, then strips it: ${cost} every ${STRIP.seconds}s. Send crew there.`;
+    case 'captured': return t.strip === 'working' ? `⚠ ${who} is stripping your ${room}: ${cost} in ${countdown(t)}. Send crew there to stop it.`
+      : t.strip === 'cut-off' ? `⚠ ${who} cannot strip your ${room} while your crew are in hers. Send someone to defeat ${who}.` : t.strip === 'leaving' ? `⚠ ${who} is leaving your ${room}.` : `⚠ Your crew have stopped the stripping in ${room}. Keep them there until ${who} is beaten.`;
+    default: return t.passing ? `⚠ ${who} is passing through your ${room}.` : `⚠ ${who} is fighting to strip your ${room}. Keep crew there to stop it.`;
   }
 }
 /** Fleet battles: several raiders in one warning, or one who is still mustering or held at the rail (#76). */
@@ -194,14 +215,14 @@ export function threatBadge(t: Threat): string {
     case 'crossing': return `⚠ BOARDER ${t.seconds.toFixed(0)}s`;
     case 'boarder': return '⚠ BOARDER';
     case 'capturing': return `⚠ CAPTURING ${t.seconds.toFixed(1)}s`;
-    case 'captured': { const system = t.place ? t.place.system : ROOM_SYSTEM[t.room]; return system ? `CAPTURED · ${system.toUpperCase()} OFF` : 'CAPTURED'; }
+    case 'captured': if (t.strip) return { working: `⚠ STRIPPING ${countdown(t)}`, 'cut-off': 'CUT OFF', fought: 'STRIPPING HELD', leaving: 'LEAVING', coming: '⚠ BOARDER' }[t.strip]; { const system = t.place ? t.place.system : ROOM_SYSTEM[t.room]; return system ? `CAPTURED · ${system.toUpperCase()} OFF` : 'CAPTURED'; }
     case 'aimed': return t.fire ? t.held ? 'FIRE HELD' : `${t.bracer ? 'GUARDED' : 'FIRE'} ${countdown(t)}` : t.held ? 'AIM HELD' : `${t.bracer ? 'BRACED' : 'AIMED'} ${countdown(t)}`;
   }
 }
 
 /** The boarding half of a tab shared with a broadside: "BOARDER · AIMED 3s". What a capture stops is on the command line. */
 export function sharedBadge(t: Threat): string {
-  return t.kind === 'captured' ? 'CAPTURED' : t.kind === 'capturing' ? `CAPTURING ${countdown(t)}` : threatBadge(t).replace('⚠ ', '');
+  return t.kind === 'captured' && !t.strip ? 'CAPTURED' : t.kind === 'capturing' ? `CAPTURING ${countdown(t)}` : threatBadge(t).replace('⚠ ', '');
 }
 
 /** The first hostile hook that is visibly attached or crossing; a cancelled queue never counts. */
@@ -217,7 +238,8 @@ export function hookTipText(c: Combat, t: Threat): { title: string; body: string
   const room = roomOf(t), defender = suggestedDefender(c, t.room);
   return {
     title: `Boarders! A hook is on your ${room}.`,
-    body: `A lone boarder captures a room in ${BOARDING.capture}s and its system stops (${effectOf(t)}). Crew in the room fight back.`,
+    body: t.strip ? `Once a lone boarder has captured it, in ${BOARDING.capture}s, you lose ${STRIP.hull} hull every ${STRIP.seconds}s. Crew in the room fight back.`
+      : `A lone boarder captures a room in ${BOARDING.capture}s and its system stops (${effectOf(t)}). Crew in the room fight back.`,
     example: defender ? (defender.room === t.room && !defender.travel ? `${defender.name} is already in ${room}: keep them there.` : `Try: select ${defender.name}, then tap your ${room}.`) : `Select a pirate, then tap your ${room}.`,
   };
 }

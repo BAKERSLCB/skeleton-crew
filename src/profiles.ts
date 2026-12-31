@@ -15,11 +15,13 @@ export interface EnemyProfile {
   fireShot: boolean;
   /** Her boarders make for our Cargo hold and strip it, not for Cannons. The rule is in `strip.ts`. */
   strips: boolean;
+  /** Her habit in a few words, for the chart before Sail and the pause that opens the battle. */
+  habit?: string;
 }
 export const PROFILES: Readonly<Record<EnemyId, EnemyProfile>> = {
   /** The Black Fin was 130 hull until #16: her fights took nearly four minutes and asked for nothing. */
   'black-fin': { hull: 80, defenders: 2, sails: 0, reload: 19, damage: 8, fireShot: true, strips: false },
-  salvage: { hull: 80, defenders: 2, sails: 0, reload: 19, damage: 8, fireShot: true, strips: true },
+  salvage: { hull: 80, defenders: 2, sails: 0, reload: 19, damage: 8, fireShot: true, strips: true, habit: 'her boarders strip your Cargo hold' },
   'pale-sovereign': { hull: 170, defenders: 3, sails: 1, reload: 16.5, damage: 10, fireShot: false, strips: false },
 };
 /** Who waits at a stop. It follows from the place alone, so a reload meets the same ship and saved charts need nothing new. */
