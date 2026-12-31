@@ -1,14 +1,15 @@
 import type { RunState, CommandResult } from './contracts';
-import { CHARMS, WEAPONS, type CharmId } from './equipment';
+import { CHARMS, WEAPONS, type CharmId, type WeaponId } from './equipment';
+import { weaponPicker } from './arsenal';
 import { crewCapacity } from './roster';
 import { isPortStock, quotePurchase } from './port';
 import { charmNote, spoilOf } from './spoils';
 import { hullText } from './text';
 import './port.css';
 
-export function mountPort(root: HTMLElement, read: () => RunState, commands: { buy(itemId: string): CommandResult; leave(): void }) {
+export function mountPort(root: HTMLElement, read: () => RunState, commands: { buy(itemId: string): CommandResult; load?(weapon: WeaponId): CommandResult; leave(): void }) {
   const panel = document.createElement('section'); panel.className = 'port-r2'; panel.setAttribute('aria-label', 'Lantern Cay shop');
-  panel.innerHTML = `<div class="port-heading"><h1>Lantern Cay</h1><p>Fog stays still in port.</p></div><div class="port-balances"></div><div class="port-panes"><nav class="port-catalog" aria-label="Shop catalog"></nav><section class="port-details" aria-label="Selected item"><h2></h2><p class="port-description"></p><p class="port-effect"></p><p class="port-reason" id="port-buy-reason"></p><button type="button" class="port-buy" aria-describedby="port-buy-reason">Buy</button></section></div><footer><p class="port-message" role="status" aria-live="polite"></p><button type="button" class="port-leave">Leave port →</button></footer>`;
+  panel.innerHTML = `<div class="port-heading"><h1>Lantern Cay</h1><p>Fog stays still in port.</p></div><div class="port-balances"></div><div class="port-panes"><nav class="port-catalog" aria-label="Shop catalog"></nav><section class="port-details" aria-label="Selected item"><h2></h2><p class="port-description"></p><p class="port-effect"></p><p class="port-reason" id="port-buy-reason"></p><button type="button" class="port-buy" aria-describedby="port-buy-reason">Buy</button><span class="port-load" role="group" aria-label="Load for the next fight"></span></section></div><footer><p class="port-message" role="status" aria-live="polite"></p><button type="button" class="port-leave">Leave port →</button></footer>`;
   root.append(panel);
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => panel.querySelector<T>(selector)!;
   const catalog = find('.port-catalog'), buy = find<HTMLButtonElement>('.port-buy');
@@ -18,7 +19,9 @@ export function mountPort(root: HTMLElement, read: () => RunState, commands: { b
     if (disposed) return;
     const run = read(), stock = run.activeVisit?.stock, spoil = spoilOf(run);
     const active = run.activeVisit?.id === initialVisitId && run.screen === 'port' && !run.terminalOutcome;
-    find('.port-balances').textContent = `${run.gold} gold · Hull ${hullText(run.player.hull, run.player.maxHull)}/${run.player.maxHull} · Crew ${run.player.crew.length}/${crewCapacity(run.player)} · ${WEAPONS[run.equipment.weapon].name} · Charms ${run.equipment.charms.length}/2: ${run.equipment.charms.map(id => CHARMS[id as CharmId]?.name || id).join(', ') || 'none'}${spoil ? ` · ${spoil.name}` : ''}`;
+    // Two charms need no names: the list marks both as owned, and on a low phone a second line here hides what is for sale.
+    const { charms } = run.equipment;
+    find('.port-balances').textContent = `${run.gold} gold · Hull ${hullText(run.player.hull, run.player.maxHull)}/${run.player.maxHull} · Crew ${run.player.crew.length}/${crewCapacity(run.player)} · ${WEAPONS[run.equipment.weapon].name} · Charms ${charms.length}/2${charms.length < 2 ? `: ${charms.map(id => CHARMS[id as CharmId]?.name || id).join(', ') || 'none'}` : ''}${spoil ? ` · ${spoil.name}` : ''}`;
     if (!isPortStock(stock) || !active) { buy.disabled = true; find('.port-reason').textContent = 'Port visit unavailable'; return; }
     // Preserve item buttons, focus and scroll across purchases and rerenders.
     for (const item of stock.items) {
@@ -36,6 +39,10 @@ export function mountPort(root: HTMLElement, read: () => RunState, commands: { b
     find('.port-effect').textContent = charmNote(run, item.id) || (quote.ok ? quote.effect : '');
     find('.port-reason').textContent = quote.ok ? `Price: ${quote.price} gold. Balance after purchase: ${run.gold - quote.price}.` : quote.reason;
     buy.textContent = `Buy · ${item.price} gold`; buy.disabled = !quote.ok;
+    // After Buy, never in its place: the second half of a double tap must not switch what was just bought.
+    const picker = selected === 'chainshot' && commands.load ? weaponPicker(run.equipment) : '', load = find('.port-load');
+    if (load.dataset.shown !== picker) { load.innerHTML = picker; load.dataset.shown = picker; }
+    find('.port-details').classList.toggle('owned', !!picker);
   }
   const click = (event: Event) => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button');
@@ -46,6 +53,10 @@ export function mountPort(root: HTMLElement, read: () => RunState, commands: { b
       const result = commands.buy(selected);
       find('.port-message').textContent = result.ok ? `Purchased ${find('h2').textContent}. Balances updated.` : result.reason;
       render();
+    } else if (button.dataset.load) {
+      const id = button.dataset.load as WeaponId, result = commands.load!(id);
+      find('.port-message').textContent = result.ok ? `${WEAPONS[id].name} loaded for the next fight.` : result.reason;
+      render(); find(`[data-load="${id}"]`).focus({ preventScroll: true });
     } else if (button.classList.contains('port-leave')) { leaving = true; commands.leave(); }
   };
   panel.addEventListener('click', click); render();

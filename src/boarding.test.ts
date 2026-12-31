@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocate, createCombat, impact, makeShip, step, type Combat, type Pirate } from './combat';
+import { allocate, createCombat, ENEMY_HULL, impact, makeShip, step, type Combat, type Pirate } from './combat';
 import { allCrew, cancelBoard, finalizeBoarding, moveCrewById, occupants, queueBoard, queueRetreat, stepBoarding } from './boarding';
 const advance = (c: Combat, seconds: number) => { for (let i = 0; i < Math.round(seconds * 10); i++) step(c, .1); };
 function fixture() {
@@ -126,7 +126,7 @@ describe('melee, physical hazards and crew work', () => {
 describe('capture and system restoration', () => {
   it.each([0,1,2,3,4,5])('requires three uninterrupted seconds in room %s and releases immediately', room => {
     const c = fixture(), p = invader(c, room); advance(c, 2.9); expect(c.boarding.capture.enemy[room].captured).toBe(false);
-    advance(c, .1); expect(c.boarding.capture.enemy[room].captured).toBe(true); expect(c.enemy.hull).toBe(130); expect(c.result).toBeNull();
+    advance(c, .1); expect(c.boarding.capture.enemy[room].captured).toBe(true); expect(c.enemy.hull).toBe(ENEMY_HULL.raider); expect(c.result).toBeNull();
     moveCrewById(c, p.id, 'enemy', room === 0 ? 1 : 0); advance(c, .1); expect(c.boarding.capture.enemy[room].captured).toBe(true);
     advance(c, 4); expect(c.boarding.capture.enemy[room].captured).toBe(false);
   });

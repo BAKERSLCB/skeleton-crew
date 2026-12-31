@@ -628,11 +628,11 @@ describe('anything the captain might do', () => {
 });
 
 describe('the voyage', () => {
-  /** FNV-1a over everything four voyage battles do. The number was taken before parties existed. */
-  it('plays exactly as it did before', () => {
+  /** FNV-1a over everything two voyage battles do. The Pale Sovereign's number was taken before parties existed, the Black Fin's again for #16. */
+  it.each([['the Black Fin', false, '8e2ab3c7'], ['the Pale Sovereign', true, '10777ac2']] as const)('plays exactly as recorded against %s', (_, ghost, recorded) => {
     let h = 0x811c9dc5;
     const add = (s: string) => { for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193) >>> 0; };
-    for (const [seed, ghost, deck] of [[3, false, false], [9, true, false], [21, false, true], [40, true, true]] as const) {
+    for (const [seed, deck] of ghost ? [[9, false], [40, true]] as const : [[3, false], [21, true]] as const) {
       const ship = makeShip(); if (deck) ship.expanded = true;
       const c = createCombat(ship, ghost, seeded(seed)); c.paused = false;
       for (let i = 0; i < 1500 && !c.result; i++) {
@@ -646,6 +646,6 @@ describe('the voyage', () => {
       }
       add(JSON.stringify(cuesSince(c, 0)));
     }
-    expect(h.toString(16)).toBe('38e40859');
+    expect(h.toString(16)).toBe(recorded);
   });
 });
