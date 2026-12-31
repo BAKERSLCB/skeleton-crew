@@ -44,6 +44,17 @@ One Wayward run unfolded like this.
 | 27 s | The captain recalled both. A third pirate joined the defence and Wraith covered the rail. |
 | 36.1 s | Nell reached Wayward with 64 health displayed. Both hulls were at 180. All ten enemies were conscious, including two aboard Wayward. Vesper was on her way back. |
 
+## What if we beat all ten?
+
+We sent **all 14 pirates from Crownfall**. In this experiment the Black Fin orders all ten to guard Cargo to the last pirate, even when only her helmsman and gunner are left. We played the same fight twice. Fox took the chest at 43.3 seconds in both runs.
+
+| When Crownfall recalled the party | Who got the chest home | Our crew still up | Enemy crew still up |
+| --- | --- | ---: | ---: |
+| One second after pickup | Fox at 55.2 s | 7 | 7 |
+| Two seconds after the last defender fell | Moss at 82.6 s | 3 | 0 |
+
+In the long fight Fox went down at 48 seconds. Ivy took the chest, then dropped it too. Moss picked it up at 58.9 seconds. The last defender fell at **69.7 seconds**. The fight was over and the mission was still live. Moss had to make it back across the rope. Calling early saved 27.4 seconds and left four more of our crew standing.
+
 Defeating every enemy pirate alone does not win a fleet battle. In a single fight the captain still has to sink the ship. A dedicated raid rewards the extraction, so the captain can order the return while the enemy still has people, guns and a ship.
 
 ## What the replays changed
@@ -87,7 +98,7 @@ CAPTURES=work/raid node scripts/fleet-browser.mjs http://127.0.0.1:4972/fleet.ht
 ```
 
 - [The report](../scripts/raid-report.ts) measures landing, pickup, staffing, ship damage and delivery. Voyage captains close during the attempt and return to the usual response after delivery or 75 seconds. Each settled voyage is read back.
-- [The comparison](../src/fleet/raid-defence.test.ts) changes only enemy job assignment for the Cargo, rail and pursuit experiments. It also sends the pair after the helm under both the all-hands and playable defences.
+- [The comparison](../src/fleet/raid-defence.test.ts) changes only enemy job assignment for the Cargo, rail and pursuit experiments. It also sends the pair after the helm under both defences and plays the full galleon fight with both recall orders.
 - [The phone test](../scripts/fleet-raid.mjs) uses touch coordinates on the painted ship. It checks the edge of Cargo 1 with labels hidden, an empty selection, pauses, two reloads, replay, a blocked solo pirate, three independent saves and a crowded galleon. On the short screen the captain recalls Nell while steering. Later, with Aim open, the captain recalls Vesper, picks a new target and finishes the rescue. Nell gets home at 37.2–37.4 s across these runs. The runs use headless Chromium and WebKit with phone viewports. Physical devices remain a separate check under [#65](https://github.com/BAKERSLCB/skeleton-crew/issues/65).
 
 The helm trial exposed a missing cue. Kit’s fight at the wheel hid both the pickup and the return order. Sea now offers Come home even while Helm, Aim or Board is active. Zoomed in, a gold chest marks Sea. The marker left every header button in place and every enemy room clear in Chromium and WebKit across 15 sizes from 480×300 to 1280×720. Next, watch how quickly a player notices it under pressure.

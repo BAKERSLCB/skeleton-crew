@@ -11,21 +11,27 @@ import { planOf } from '../plans';
 import { advance, STEP } from './cruise-battle';
 import { applyOrder } from './orders';
 
-function attack(defence: 'split' | 'cargo' | 'rail' | 'chase', target: 'chest' | 'helm' = 'chest') {
-  const c = createHeist('brigantine'), plan = planOf(c.enemy);
+type Defence = 'cargo' | 'rail' | 'chase';
+function sendEveryone(defence: Defence) {
   const usual = duty.enemyJobs;
-  const changed = defence !== 'split' && vi.spyOn(duty, 'enemyJobs').mockImplementation((state, weights) => {
+  return vi.spyOn(duty, 'enemyJobs').mockImplementation((state, weights) => {
     const jobs = usual(state, weights);
     // Chasing starts only when the chest moves. Until then the normal guard and counterattack apply.
     const chase = state.raid?.chest.state === 'carried' ? carrier(state)?.room : undefined;
     const room = defence === 'chase' ? chase : defence === 'rail' ? planOf(state.enemy).rail : chestRoom(state);
-    if (room !== undefined && [...jobs.values()].some(j => j.kind === 'repel')) {
-      for (const p of occupants(state, 'enemy')) if (p.faction === 'enemy' && conscious(p)) {
+    // Keep even the final helmsman and gunner fighting as long as there is a living invader.
+    const aboard = occupants(state, 'enemy').filter(conscious);
+    if (room !== undefined && ([...jobs.values()].some(j => j.kind === 'repel') || aboard.some(p => p.faction === 'player'))) {
+      for (const p of aboard) if (p.faction === 'enemy') {
         jobs.set(p, { kind: 'repel', room });
       }
     }
     return jobs;
   });
+}
+function attack(defence: 'split' | Defence, target: 'chest' | 'helm' = 'chest') {
+  const c = createHeist('brigantine'), plan = planOf(c.enemy);
+  const changed = defence !== 'split' && sendEveryone(defence);
   const ids = ['nell', 'vesper'], party = c.player.crew.filter(p => ids.includes(p.id));
   let most = 0, abandoned = 0;
   try {
@@ -46,6 +52,38 @@ function attack(defence: 'split' | 'cargo' | 'rail' | 'chase', target: 'chest' |
   } finally { if (changed) changed.mockRestore(); }
 }
 
+/** Same ships and same fight until Fox takes the chest. Change only when the captain calls everyone home. */
+function allAboard(waitForWipe: boolean) {
+  const c = createHeist('galleon'), changed = sendEveryone('cargo');
+  const hands = () => c.player.crew.filter(conscious), guards = () => c.enemy.crew.filter(conscious);
+  let taken = 0, wiped = 0, drops = 0;
+  try {
+    const out = applyOrder(c, hands().map(p => p.id), { kind: 'board', space: chestRoom(c) });
+    expect(out.filter(p => p.ok)).toHaveLength(14);
+    for (let tick = 1; tick <= 100 / STEP && !c.result; tick++) {
+      const before = c.raid!.chest.state;
+      advance(c);
+      const chest = c.raid!.chest;
+      if (before === 'carried' && chest.state === 'hold') drops++;
+      if (!taken && chest.state === 'carried') taken = tick;
+      if (!wiped && !guards().length) {
+        wiped = tick;
+        expect(c.result).toBeNull();
+        expect(chest.state).toBe('carried');
+        expect(carrier(c)?.shipId).toBe('enemy');
+      }
+      const recall = waitForWipe ? wiped && wiped + 2 / STEP : taken && taken + 1 / STEP;
+      if (tick !== recall) continue;
+      const ashore = hands().filter(p => p.shipId === 'enemy' && !p.transit);
+      const orders = applyOrder(c, ashore.map(p => p.id), { kind: 'retreat' });
+      expect(orders.some(r => r.ok && r.id === carrier(c)?.id)).toBe(true);
+    }
+    return { result: c.result, chest: c.raid!.chest.state, name: carrier(c)?.name, drops,
+      wiped: Number((wiped * STEP).toFixed(1)), home: Number(c.elapsed.toFixed(1)),
+      hands: hands().length, guards: guards().length };
+  } finally { changed.mockRestore(); }
+}
+
 describe('the cost of an all-hands defence', () => {
   it('can stop a small party by leaving the wheel and every gun empty', () => {
     const rush = attack('cargo');
@@ -63,5 +101,10 @@ describe('the cost of an all-hands defence', () => {
   it('gives away the helm if the captain guesses the wrong target', () => {
     expect(attack('cargo', 'helm')).toMatchObject({ helmTaken: true, thieves: 2, chest: 'hold', result: null });
     expect(attack('split', 'helm')).toMatchObject({ helmTaken: false, thieves: 0, chest: 'hold', result: null });
+  });
+
+  it('can lose all ten defenders to a galleon and still require a living thief to get home', () => {
+    expect(allAboard(false)).toEqual({ result: 'win', chest: 'home', name: 'Fox', drops: 0, wiped: 0, home: 55.2, hands: 7, guards: 7 });
+    expect(allAboard(true)).toEqual({ result: 'win', chest: 'home', name: 'Moss', drops: 2, wiped: 69.7, home: 82.6, hands: 3, guards: 0 });
   });
 });
