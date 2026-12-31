@@ -31,7 +31,8 @@ export interface View {
   c: Combat; vessels: [Vessel, Vessel]; poses: Pose[]; now: number;
   moving: ReadonlySet<ShipId>;
   picked: ReadonlySet<string>; trails: { points: { x: number; y: number }[]; ship: ShipId; color: string }[];
-  aiming: boolean; aimed: ReadonlySet<number>; boarding: boolean; labels: boolean; quiet: boolean; threats: Threat[]; shows: Shows;
+  aiming: boolean; aimed: ReadonlySet<number>; boarding: boolean; landings: ReadonlySet<number>;
+  labels: boolean; quiet: boolean; threats: Threat[]; shows: Shows;
   /** Real seconds since the battle ended. The loser goes down behind the waves. */
   ending: number;
 }
@@ -190,28 +191,40 @@ export class Sea {
     c.font = `650 ${font}px system-ui`; c.textBaseline = 'middle';
     for (const b of ship.rooms) {
       const { left, top, width, height } = bounds(cam, side, b);
-      if (width < 42 || height < 35) continue;
+      if (width < 44 || height < 44) continue;
       const r = v.c[id].rooms[b.id], taken = v.c.boarding.capture[id][b.id].captured;
       const threat = side === 0 ? v.threats.find(t => t.room === b.id && live(t)) : undefined;
       const target = side === 1 && v.aimed.has(b.id), choosing = side === 1 && (v.aiming || v.boarding);
+      const landing = side === 1 && v.landings.has(b.id);
       const goal = goals.has(b.id);
-      if (target || choosing || threat || goal) {
-        c.strokeStyle = threat ? '#ff7a60' : goal ? '#79e4cf' : target ? '#ffb84d' : '#ffdc9599'; c.lineWidth = target || threat || goal ? 2.5 : 1;
+      if (target || choosing || threat || goal || landing) {
+        const active = threat || goal || landing && !v.aiming || target && !v.boarding;
+        c.strokeStyle = threat ? '#ff7a60' : goal || landing && !v.aiming ? '#79e4cf' :
+          target && !v.boarding ? '#ffb84d' : v.boarding ? '#79e4cfbb' : '#ffd78cbb';
+        c.lineWidth = active ? 2.5 : 1.25;
         if (threat && !v.quiet && !v.c.paused) c.globalAlpha = .75 + .25 * Math.sin(v.now * 5.5);
-        c.strokeRect(left + 1, top + 1, width - 2, height - 2); c.globalAlpha = 1;
+        c.strokeRect(left + 1.5, top + 1.5, width - 3, height - 3); c.globalAlpha = 1;
+        if (choosing) {
+          c.fillStyle = v.boarding ? '#06333644' : '#351c0344';
+          c.fillRect(left + 3, top + 3, width - 6, height - 6);
+        }
+        if (target) marker(c, left + width - 16, top + height - 15, 'gun');
+        if (landing) marker(c, left + 16, top + height - 15, 'flag');
       }
       const marks = [r.fire > .01 && 'Fire', r.breach > .01 ? 'Leak' : r.water > .15 && 'Flooded', taken && (side ? 'Yours' : 'Taken')].filter(Boolean) as string[];
-      if (!v.labels && !move && !choosing && !target && !threat && !marks.length && r.health > 99) continue;
+      if (!v.labels && !move && !choosing && !target && !landing && !threat && !marks.length && r.health > 99) continue;
       const name = (move ? '→ ' : '') + spaceName(v.c[id], b.id), text = marks.length ? `${name} · ${marks[0]}` : name, short = move ? name : marks[0] ?? name;
-      const label = c.measureText(text).width + 19 <= width ? text : short, wide = c.measureText(label).width + 12;
-      if (width < wide + 7) continue;
+      const label = c.measureText(text).width + 19 <= width ? text : choosing ? name : short;
+      const wide = Math.min(width - 8, c.measureText(label).width + 12);
+      if (wide < 42 && c.measureText(label).width > wide) continue;
       const onLeft = !!side !== (station(b)[0] > W / 2);
       const x = onLeft ? left + 4 : left + width - wide - 4, hot = marks.length > 0 || !!threat, high = font + 7;
       if (move) this.moveLabels.push({ x: x - 3, y: top, width: wide + 6, height: Math.min(height, high + 9) });
-      c.fillStyle = hot ? '#5a1c1cf2' : goal ? '#79e4cf' : target ? '#ffb84d' : '#061628ee';
+      const green = goal || landing && !v.aiming, amber = target && !v.boarding;
+      c.fillStyle = hot ? '#5a1c1cf2' : green ? '#79e4cf' : amber ? '#ffb84d' : '#061628ee';
       c.beginPath(); c.roundRect(x, top + 4, wide, high, 4); c.fill();
-      c.fillStyle = hot ? '#ffd9c8' : target || goal ? '#061628' : move ? '#79e4cf' : '#fff1ce';
-      c.fillText(label, x + 6, top + 4.5 + high / 2);
+      c.fillStyle = hot ? '#ffd9c8' : amber || green ? '#061628' : move || choosing && v.boarding ? '#79e4cf' : '#fff1ce';
+      c.fillText(label, x + 6, top + 4.5 + high / 2, wide - 12);
       const bar = (share: number, color: string, line: number) => {
         c.fillStyle = '#061628ee'; c.fillRect(x, top + high + 6 + line * 6, wide, 5);
         c.fillStyle = color; c.fillRect(x + 1, top + high + 7 + line * 6, (wide - 2) * Math.max(0, Math.min(1, share)), 3);
@@ -229,15 +242,35 @@ export class Sea {
     c.save();
     for (const side of sides) for (const b of v.vessels[side].rooms) {
       const id = SHIP[side], r = v.c[id].rooms[b.id], threat = side === 0 && v.threats.some(t => t.room === b.id && live(t));
-      const color = threat ? '#ff5f45' : r.fire > .01 ? '#ff9b3d' : r.breach > .01 || r.water > .4 ? '#6fd9ee' : side === 1 && v.aimed.has(b.id) ? '#ffd27a' : '';
-      if (!color) continue;
+      const color = threat ? '#ff5f45' : r.fire > .01 ? '#ff9b3d' : r.breach > .01 || r.water > .4 ? '#6fd9ee' : '';
       const p = cam.screen(side, { x: (b.col + .5) * W, y: (b.row - .5) * H });
+      if (side === 1 && v.aimed.has(b.id)) marker(c, p.x + (color || v.landings.has(b.id) ? 9 : 0), p.y, 'gun', .68);
+      if (side === 1 && v.landings.has(b.id)) marker(c, p.x - (color || v.aimed.has(b.id) ? 9 : 0), p.y, 'flag', .68);
+      if (!color) continue;
       c.beginPath(); c.arc(p.x, p.y, threat ? 7 : 5, 0, 2 * Math.PI); c.lineWidth = 2.5;
       c.strokeStyle = black; c.stroke(); c.lineWidth = 1.5; c.strokeStyle = color; c.stroke();
       if (threat) { c.fillStyle = color; c.beginPath(); c.arc(p.x, p.y, 3, 0, 2 * Math.PI); c.fill(); }
     }
     c.restore();
   }
+}
+
+/** A flag and a sight remain distinct with sound, motion, colour or room labels turned off. */
+function marker(c: Brush, x: number, y: number, kind: 'gun' | 'flag', scale = 1) {
+  c.save(); c.translate(x, y); c.scale(scale, scale);
+  c.fillStyle = black; c.beginPath(); c.arc(0, 0, 13, 0, Math.PI * 2); c.fill();
+  c.lineWidth = 2; c.lineCap = 'round';
+  if (kind === 'gun') {
+    c.strokeStyle = '#ffbd58'; c.fillStyle = '#ffbd58';
+    c.beginPath(); c.arc(0, 0, 7.5, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(0, 0, 2, 0, Math.PI * 2); c.fill();
+    for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(5, 0); c.lineTo(11, 0); c.stroke(); c.rotate(Math.PI / 2); }
+  } else {
+    c.strokeStyle = '#79e4cf'; c.fillStyle = '#79e4cf';
+    c.beginPath(); c.moveTo(-5, 8); c.lineTo(-5, -8); c.stroke();
+    c.beginPath(); c.moveTo(-5, -8); c.lineTo(8, -3); c.lineTo(-5, 2); c.fill();
+  }
+  c.restore();
 }
 
 /** Chevrons on the water at her bow: which way a ship is being sailed, and one to three for how hard. None while she holds range or drifts. */

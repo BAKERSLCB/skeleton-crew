@@ -35,6 +35,54 @@
 #guns { overflow-x:auto; justify-content:flex-start }
 #guns button { flex:1 0 auto; padding-inline:8px }
 #guns #cancel { color:var(--red) }
+/* In Aim the whole enemy ship has room to fit, so devote the strip to the guns. */
+footer.gunnery #crew,footer.gunnery #decks { display:none }
+footer.gunnery #guns { grid-column:1/-1; scroll-padding-left:72px; scrollbar-width:thin }
+footer.gunnery #cancel { position:sticky; left:0; z-index:1; background:var(--ink); box-shadow:2px 0 var(--edge) }
+#guns button[aria-pressed=true],.battery button[aria-pressed=true] { background:#4e3416; color:var(--gold); box-shadow:inset 0 0 0 1px #c08041 }
+#guns button[aria-pressed=true] small { color:var(--paper) }
+footer.gunnery #guns [data-iron] { flex-direction:row }
+.battery { display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); gap:6px }
+.battery button { background:var(--panel); padding:10px; text-align:left; justify-content:start }
+.battery small:first-child { margin:3px 0 }
+.battery small:last-child,.battery .ready { color:var(--gold) }
+#order {
+  --order:var(--mint); position:absolute; top:5px; left:50%; transform:translateX(-50%);
+  display:flex; gap:9px; align-items:center; white-space:nowrap; font-size:13px;
+  padding:4px 11px 4px 4px; border-radius:8px; border:1px solid var(--order);
+  background:#061628f7; max-width:calc(100% - 16px); pointer-events:none;
+}
+#order b { display:flex; align-items:center; gap:5px; color:var(--ink); background:var(--order); border-radius:4px; padding:3px 8px }
+#order svg { width:17px; height:17px }
+#order span { color:var(--soft); overflow:hidden; text-overflow:ellipsis; padding-left:8px; border-left:1px solid var(--edge) }
+.aim #order { --order:var(--gold) }
+#field.sea #order,#field:not(.framed) #alerts:not(:empty) ~ #order { top:auto; bottom:6px; max-width:calc(100% - 116px) }
+#field.sea #order:not([hidden]) ~ #notice,#field:not(.framed) #alerts:not(:empty) ~ #order:not([hidden]) ~ #notice { top:auto; bottom:48px; max-width:calc(100% - 116px) }
+/* The status strip sits above the rail. Leave the floor and the room under the thumb clear. */
+#field.framed { display:flex; justify-content:center; align-items:flex-start; gap:5px; padding:0 5px }
+#field.framed :is(#order,#alerts,#uneasy,#notice) { position:relative; inset:auto; transform:none; min-width:0 }
+#field.framed #order { margin-top:5px }
+#field.framed #notice { margin-top:5px; padding:6px 10px; font-size:12px; max-width:100% }
+#field.framed #alerts { gap:3px; flex-shrink:2 }
+#field.framed #alerts:empty { display:none }
+#field.framed #alerts button,#field.framed #uneasy { font-size:11px; padding:0 5px; min-width:44px; max-width:154px }
+#field.framed #alerts > :nth-child(3) { position:static }
+#field.framed #alerts small { font-size:11px; overflow:hidden; text-overflow:ellipsis }
+#field.framed #order:has(~ #notice:not([hidden])) { flex-shrink:0; max-width:65% }
+#field.framed #alerts:not(:empty) ~ #order:not([hidden]) ~ #notice { position:absolute; top:auto; bottom:4px; max-width:calc(100% - 120px) }
+#targets .preview { background:#79e4cf44; box-shadow:inset 0 0 0 3px var(--mint) }
+.aim #targets .preview { background:#ffbd5844; box-shadow:inset 0 0 0 3px var(--gold) }
+@container (max-width:700px) {
+  #order { font-size:12px; gap:6px; padding:2px 7px 2px 2px }
+  #order b { padding:2px 5px }
+  #guns [data-gun] small { font-size:11px }
+}
+@container (max-width:526px) {
+  footer.aiming.gunnery #guns { grid-column:1/-1 }
+  #field.framed #order { margin-top:0 }
+  #order { top:0; padding-block:1px; font-size:11px }
+  #order svg { width:14px; height:14px }
+}
 #guns #sails { color:var(--mint) } #guns #sails,#guns [data-gun=all] { white-space:normal; width:min-content; min-width:52px; line-height:1.15 }
 #foes,#openings { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:7px } #choices ~ h3 { font:700 14px system-ui; margin:12px 0 0 }
 #guns .ready { color:var(--gold) } #guns [data-iron] svg { width:20px; height:20px } #guns [data-iron] small { min-width:70px }

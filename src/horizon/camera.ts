@@ -2,7 +2,7 @@ import { H, W, type Bay, type Vessel } from '../explore/ships';
 
 export type Side = 0 | 1;
 export interface Point { x: number; y: number }
-interface Frame extends Point { scale: number }
+interface Frame extends Point { scale: number; rooms?: Side }
 
 const rim = 235, deckPadding = 48;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -16,7 +16,7 @@ export class Camera {
   h = 1;
   private frame: Frame = { x: 0, y: 0, scale: 1 };
   private motion?: { from: Frame; to: Frame; start: number; across: boolean };
-  constructor(public ships: [Vessel, Vessel], private gap: number) {}
+  constructor(public ships: [Vessel, Vessel], private gap: number, private minRoom = 58) {}
 
   private get bow() { return span(this.ships[0]) + 2 * rim; }
   private get width() { return this.bow + this.gap + 2 * rim + span(this.ships[1]); }
@@ -24,6 +24,7 @@ export class Camera {
   private get target() { return this.motion?.to ?? this.frame; }
   get scale() { return this.frame.scale; }
   get moving() { return !!this.motion; }
+  get framed() { return this.target.rooms !== undefined; }
   get whole() { return this.target.scale <= this.fit + .00001; }
   private sideAt(f: Frame): Side { return f.x <= this.bow + this.gap / 2 ? 0 : 1; }
   get side(): Side { return this.whole ? 0 : this.sideAt(this.target); }
@@ -42,7 +43,7 @@ export class Camera {
   private get close() { return Math.min(this.w / 510, this.h / 262); }
   get max() { return this.close * 1.55; }
   get canOrder() {
-    return !this.moving && !this.whole && this.scale >= Math.max(58 / H, this.fit * 1.18);
+    return !this.moving && !this.whole && this.scale >= Math.max(this.minRoom / H, this.fit * 1.18);
   }
 
   private home(): Frame {
@@ -52,7 +53,7 @@ export class Camera {
     const scale = clamp(f.scale, this.fit, this.max);
     if (scale <= this.fit + .00001) return this.home();
     const end = Math.min(rim, this.w / (2 * scale));
-    return { scale, x: clamp(f.x, end, this.width - end),
+    return { ...f, scale, x: clamp(f.x, end, this.width - end),
       y: clamp(f.y, this.top + Math.min(160, this.h / (2 * scale)), 0) };
   }
   resize(w: number, h: number) {
@@ -63,6 +64,7 @@ export class Camera {
     const side = this.side;
     this.w = w;
     this.h = h;
+    if (f.rooms !== undefined) return this.showRooms(f.rooms);
     const scale = deck ? this.deck(side) : close ? this.close : max ? this.max : f.scale;
     this.go(sea ? this.home() : { ...f, scale }, false);
   }
@@ -121,6 +123,18 @@ export class Camera {
   }
 
   sea(ease = true) { this.go(this.home(), ease); }
+  /**
+   * All targeting choices on one screen. Leave room above the rails for the order,
+   * and either side for zoom. The smallest screen keeps a 44px row even if a
+   * margin has to give. Snap before accepting taps rather than sliding the target.
+   */
+  showRooms(side: Side) {
+    const ship = this.ships[side], rows = ship.decks + 1;
+    const scale = Math.max((this.minRoom + .1) / H, Math.min((this.h - 50) / (rows * H), (this.w - 108) / span(ship)));
+    const headroom = Math.min(44, Math.max(0, this.h - rows * H * scale - 2));
+    const centre = this.world(side, { x: span(ship) / 2, y: (rows / 2 - 1) * H - headroom / (2 * scale) });
+    this.go({ ...centre, scale, rooms: side }, false);
+  }
   // Keep both rails in view even when the two decks sit at different heights.
   crossing(ease = true) {
     const [a, b] = this.ships.map(v => -v.decks * H - 133);

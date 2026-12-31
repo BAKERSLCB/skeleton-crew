@@ -24,6 +24,18 @@ export async function touchOrders(browser, engine, url) {
   };
   const touch = async (...args) => { await page.touchscreen.tap(...await point(...args)); await settled(); };
   const crew = async id => (await state()).player.crew.find(p => p.id === id);
+  const targets = async verb => {
+    assert.equal(await page.locator(`[data-side="1"][aria-label^="${verb}"]:visible`).count(), 20, 'A deck was left out');
+    const covered = await page.evaluate(() => {
+      const order = document.querySelector('#order').getBoundingClientRect();
+      return [...document.querySelectorAll('[data-side="1"]')].filter(b => {
+        const r = b.getBoundingClientRect();
+        return r.width < 44 || r.height < 44 || r.top < order.bottom - .5 ||
+          document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).id !== 'sea';
+      }).map(b => b.dataset.bay);
+    });
+    assert.deepEqual(covered, [], 'A room was too small or obstructed');
+  };
   const start = async (ship = 'brigantine', plan = 'board') => {
     const addr = new URL(url);
     addr.search = new URLSearchParams({ ship, plan, rival: 'frigate' });
@@ -65,6 +77,61 @@ export async function touchOrders(browser, engine, url) {
     await tap('#clear');
     assert.equal((await crew('rook')).destination, 4, 'Deselecting cancelled a walk');
     await tap('#posts'); await tap('#wide');
+    // The very next touch after Aim can be on any of four decks, even with motion enabled.
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await tap('#aim'); await targets('Target'); await snap('aim');
+    await touch(1, 15, .06, .9);
+    const guns = await state();
+    assert.equal(guns.target, 15);
+    assert(guns.player.guns.every(g => g.aim === null));
+    assert.match(await text('#notice'), /All guns → Brig/);
+    await tap('#aim');
+    const room = await page.locator(bay(1, 14)).boundingBox();
+    await page.touchscreen.tap(6, room.y + 10); await settled();
+    assert.match(await text('#notice'), /Missed/);
+    assert.deepEqual(await state(), guns);
+    await tap('#cancel'); assert.deepEqual(await state(), guns);
+    await tap('#aim');
+    for (const [width, height] of [[667, 320], [568, 320], [480, 300]]) {
+      await page.setViewportSize({ width, height }); await settled(); await settled(); await targets('Target');
+    }
+    await tap('#pick-gun'); await snap('guns');
+    await tap('.battery [data-gun]');
+    assert.match(await text('#order'), /Deck gun.*Now on Brig/);
+    await page.waitForTimeout(420); // the deck is where the gun menu was
+    await touch(1, 16, .96, .53);
+    const split = await state();
+    assert.deepEqual(split.player.guns.map(g => g.aim), [16, null]);
+    assert.equal(split.target, 15);
+    await page.waitForSelector('#notice', { state: 'hidden' });
+    assert.equal(await page.locator('[aria-label*="gun target"]:visible').count(), 2);
+    await snap('split');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.setViewportSize({ width: 844, height: 390 }); await settled();
+    await tap('#home'); await tap('[data-deck="0"]');
+    await touch(0, 3, .35, .54); assert.equal(await text('#chosen'), 'Nell');
+    await tap('#board'); await targets('Board');
+    await snap('board');
+    await tap('[data-deck="2"]'); await tap('#board');
+    assert.deepEqual(await state(), split, 'Cancelling sent a party');
+    await tap('#board'); await targets('Board');
+    await touch(1, 7, .5, .54);
+    assert.equal((await crew('nell')).transit.destinationRoom, 7);
+    assert.match(await text('#order'), /Queued.*Nell → Cannons 1.*Cross at 60 m/);
+    assert.equal(await text('#board'), 'Call off');
+    await page.waitForSelector('#notice', { state: 'hidden' });
+    assert.match(await text('#order'), /Nell → Cannons 1/);
+    assert.match(await page.getAttribute(bay(1, 7), 'aria-label'), /boarding destination/);
+    await snap('queued');
+    await tap('#board'); assert.equal((await crew('nell')).transit, null);
+    assert(!await page.isVisible('#order'), 'Called-off order still showing');
+    await tap('#home'); await tap('[data-deck="0"]');
+    await touch(0, 0, .35, .54);
+    assert.equal(await text('#chosen'), 'Kit');
+    await tap('#board'); await touch(1, 7, .5, .5);
+    assert.match(await text('#notice'), /helm · Tap again/);
+    assert.equal((await crew('kit')).transit, null);
+    await tap('#board'); assert.equal((await crew('kit')).transit, null);
     assert.deepEqual(errors, []);
   } catch (e) {
     await snap('failure');

@@ -46,7 +46,7 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const drag = async (from, to, steps = 12) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps }); await page.waitForTimeout(430); await page.mouse.up(); await settled(); };
   const check = async () => {
     const issues = await page.evaluate(() => [...document.querySelectorAll('main button:not([data-bay])')].filter(b => {
-      if (!b.getClientRects().length || b.closest('#guns')) return false;
+      if (!b.getClientRects().length) return false;
       // On a phone innerWidth grows with whatever sticks out, so ask for the screen itself.
       const r = b.getBoundingClientRect();
       return r.width < 43.98 || r.height < 43.98 || r.left < -.1 || r.right > visualViewport.width + .1 || (b.closest('#helm') && b.scrollWidth > b.clientWidth) || r.top < -.1 || r.bottom > innerHeight + .1
@@ -139,7 +139,8 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await touch(bay(1, other));
   assert.equal((await state()).target, other); assert(!await page.isVisible('#guns'));
   if (await page.evaluate(() => JSON.parse(localStorage.getItem('skeleton-crew.fleet-battle')).player.guns.length) > 1) {
-    await tap('#aim'); await tap('#guns [data-gun]:not([data-gun="all"])'); await touch(bay(1, aimed));
+    await tap('#aim'); if (await page.isVisible('#pick-gun')) await tap('#pick-gun');
+    await tap('[data-gun]:not([data-gun="all"]):visible'); await touch(bay(1, aimed));
     const s = await state();
     assert.equal(s.player.guns[0].aim, aimed); assert.equal(s.target, other);
     assert(s.player.guns.slice(1).every(g => g.aim === null), 'More than one gun moved');
@@ -303,7 +304,8 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
   // Her sails: from the bar on her deck, then by the canvas itself from Sea. Both are the same rigging bay, under the usual rules for canvas (#74).
   await tap('#aim'); await tap('#sails'); const canvas = (await state()).target;
   assert.match(await text('#notice'), /Her sails: whole, \d masts/); assert.equal(canvas, rigging); assert(!await page.isVisible('#intent'), 'The card lies over her rooms'); await page.waitForTimeout(400);
-  await tap('#aim'); await page.locator('#guns [data-gun]').last().tap(); await settled(); await tap('#sails'); const one = await state(); assert.equal(one.player.guns.at(-1).aim, canvas, 'One gun was not laid on her sails'); assert.equal(one.target, canvas);
+  await tap('#aim'); if (await page.isVisible('#pick-gun')) await tap('#pick-gun');
+  await page.locator('[data-gun]:visible').last().tap(); await settled(); await tap('#sails'); const one = await state(); assert.equal(one.player.guns.at(-1).aim, canvas, 'One gun was not laid on her sails'); assert.equal(one.target, canvas);
   await tap('#wide'); await page.waitForTimeout(500); await tap('#aim'); await tap('#wide'); await page.waitForTimeout(500);
   const sea = await page.locator('#sea').boundingBox(); await page.touchscreen.tap(sea.x + sea.width * .82, sea.y + sea.height * .42); await settled();
   assert.equal((await state()).target, rigging, 'A tap on her canvas did not aim at it'); assert.equal(await pressed('#wide'), 'true');
@@ -404,7 +406,7 @@ for (const name of engines) {
   const browser = await playwright[name].launch();
   try {
     await touchOrders(browser, name, url);
-    console.log(name, 'passed direct selection, switching, a crowded room and occupied destinations');
+  console.log(name, 'passed direct selection, switching, a crowded room, occupied destinations, split fire and queued boarding');
     await Promise.all(ships.map(ship => play(browser, name, ship)));
     console.log(name, 'passed on all four ships: every space, orders, aiming, power, boarding, harpoons, cutting lines, rotation, reload and seven screen sizes');
     await Promise.all(openings.map((opening, i) => tactics(browser, name, opening, phones[i])));
