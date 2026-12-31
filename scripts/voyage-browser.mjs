@@ -482,6 +482,25 @@ async function victory(v, url) {
   await v.press('#new-voyage'); await v.seen(); await v.press('#crew-back'); assert.equal(await v.save(), null, 'backing out sailed a voyage');
   await v.seen(); await v.press('#new-voyage'); await v.muster('old', 7);
 }
+/** Seed 22: what the salvage rig is after stands on the chart, in her opening and in every warning. Her boarders strip an empty Cargo hold until Nell fights them there. */
+async function salvage(v, url) {
+  const habit = /[Hh]er boarders strip your Cargo hold/, after = async seconds => { await v.resume(); assert.equal(await v.page.evaluate(s => window.voyageAdvance(s), seconds), 'running'); await v.pause(); };
+  await v.open(url); await v.newVoyage(22);
+  await v.sail('sea-1-0'); await v.answer(0, 25);
+  await v.sail('sea-2-0', /^The Black Fin · battle.*\+35 gold if you sink her$/); await v.opening(); await v.press('#coach-ok'); await v.says('#hint-primary', /^Sink the Black Fin: cannons/); await v.resume(); await v.keep('drowned-hands');
+  await v.sail('sea-3-0'); await v.docked(); await v.leavePort();
+  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle.*Her boarders strip your Cargo hold · \+35 gold if you sink her$/);
+  await v.opening(); await v.says('#hint-primary', habit); await v.allReachable(); await v.snap('rig-opening');
+  await v.press('#help'); await v.says('.help-grid > div:nth-child(4)', /salvage rig’s boarders make for Cargo hold and strip it: 4 hull every 8s/, true); await v.press('#close', { scrolls: true });
+  await after(3); await v.says('#hint-primary', /^⚠ Enemy hook on your Cargo hold · lands in \d\.\ds to strip it\. Send crew to Cargo hold\.$/); await v.allReachable(); await v.snap('rig-hook');
+  // The same ship and the same opening after a reload in the middle.
+  const before = await v.save(); await v.reload(); await v.opening(); assert.deepEqual(await v.save(), before); await v.says('.enemy-status .status-label', /^ ?BLACK FIN( · SALVAGE RIG)?$/);
+  await after(12); await v.says('#hint-primary', /^⚠ Brine is stripping your Cargo hold: −4 hull in \ds\. Send crew there to stop it\.$/); await v.allReachable(); await v.snap('rig-stripping');
+  await v.press('[data-crew="nell"]'); await v.press(v.room('player', 4)); await after(4);
+  await v.says('#hint-primary', /^⚠ Your crew have stopped the stripping in Cargo hold\. Keep them there until Brine is beaten\.$/); await v.allReachable(); await v.snap('rig-stopped');
+  await v.resume(); await v.win(35);
+  const { journal } = await v.save(); assert.match(journal.at(-1), /^Sank The Black Fin salvage rig\. Plundered 35 gold\./);
+}
 /** Seed 22 with the Red Watch, for a captain who won before there was a logbook: the boarding tip, a raid, a recruit, reloads and a second victory. */
 async function secondCrew(v, url) {
   const names = async () => (await v.save()).ship.crew.map(p => p.name), stranger = /Rook|Nell|Vesper/;
@@ -883,6 +902,8 @@ const scenarios = [
   { name: 'victory', size: DESKTOP, seeds: [22, 7], run: victory },
   { name: 'second-crew', size: REGULAR, seeds: [22, 9], run: secondCrew },
   { name: 'second-crew', size: COMPACT, seeds: [22, 9], run: secondCrew },
+  { name: 'salvage', size: COMPACT, seeds: [22], run: salvage },
+  { name: 'salvage', size: REGULAR, seeds: [22], run: salvage },
   { name: 'chainshot', size: COMPACT, seeds: [22], run: chainshot },
   { name: 'chainshot', size: REGULAR, seeds: [22], run: chainshot },
   { name: 'fog-defeat', size: COMPACT, seeds: [2, 8], run: fogDefeat },
