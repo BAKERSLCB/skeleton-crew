@@ -56,6 +56,7 @@ export class VfxState {
         case 'down': popup(`✖ ${cue.who ?? 'Pirate'} DOWN`, cue.faction === 'player' ? 'danger' : 'good'); break;
         case 'captured': popup('⚑ CAPTURED', cue.ship === 'player' ? 'danger' : 'good'); burst('capture'); break;
         case 'recaptured': popup('⚑ RETAKEN', cue.ship === 'player' ? 'good' : 'info'); break;
+        case 'bell': popup(!cue.who ? 'BELL DROPPED' : cue.ship === 'player' ? '✓ BELL HOME' : `${cue.who} HAS THE BELL`, cue.who ? 'good' : 'danger'); break;
         default: break;
       }
     }

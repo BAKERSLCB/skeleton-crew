@@ -5,6 +5,7 @@ import type { CrewMemory, MutinyState } from './crew-memory';
 import type { Owed } from './owed';
 import type { RefitId } from './shipwright';
 import type { Spoils } from './spoils';
+import type { Bell } from './bell';
 import type { Ending, Tale } from './recap';
 
 // C owns concrete equipment identifiers/definitions. These structural slots allow
@@ -30,6 +31,8 @@ export interface RunState {
   owed?: Owed[]; refit?: RefitId;
   /** The choice after the first battle won (#24). Absent on a voyage saved before there was one. */
   spoils?: Spoils;
+  /** The salvage rig's bell, once somebody has brought it home and she was sunk (#28). */
+  bell?: Bell;
   /** What happened, for the end of the voyage, and how it ended (#33). */
   tale: Tale; ending?: Ending;
 }

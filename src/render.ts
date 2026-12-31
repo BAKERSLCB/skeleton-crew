@@ -1,4 +1,4 @@
-import { drawEmblem, drawHealSymbol, HEAL_INK, JOB_SYMBOL, SHIPS, type MarkShape, type ShipIdentity, type ShipIdentityId } from './identity';
+import { drawBellSymbol, drawEmblem, drawHealSymbol, HEAL_INK, JOB_SYMBOL, SHIPS, type MarkShape, type ShipIdentity, type ShipIdentityId } from './identity';
 import { CLASH_TEXT, popupMotion, progress, shakeOffset, type Burst, type Popup, type VfxState } from './vfx';
 
 import { BOARDING, allCrew, occupants, type ShipId } from './boarding';
@@ -10,6 +10,7 @@ import { roomIndex, crewColor, drawCrew, type CrewArt } from './render-crew';
 import { isJammed, jamText } from './chainshot';
 import { loadsFire } from './fire-shot';
 import { enemyOf } from './profiles';
+import { BELL, bellTag } from './bell';
 import { playerThreats, sharedBadge, threatBadge, type Threat } from './threats';
 
 export { colors } from './render-crew';
@@ -351,11 +352,15 @@ function roomStatus(ctx: Context, c: Combat, b: Box, selected: Pirate | undefine
   ctx.fillStyle = '#10232a'; ctx.fillRect(b.x + 3, floor - 4, barWidth + 2, 3);
   ctx.fillStyle = r.health < 40 ? '#ec9c68' : '#82ad96';
   ctx.fillRect(b.x + 4, floor - 3, barWidth * r.health / 100, 1.5);
+  const tag = b.enemy && b.index === BELL.room ? bellTag(c) : null;
+  // Her bell hangs under the name of the hold it is in. Whoever carries it wears it (`render-crew.ts`).
+  if (tag || (!b.enemy && b.index === BELL.room && c.prize?.home)) drawBellSymbol(ctx, b.x + 10, b.y + 20, 12);
+  if (tag) { ctx.font = 'bold 9px ui-monospace, monospace'; lettering(ctx, tag, b.x + 19, b.y + 23, '#f0c777', b.w - 34); }
   if (capture.progress > 0 || capture.captured) {
     const color = '#ffcc76';
     ctx.fillStyle = color; ctx.fillRect(b.x + 4, floor - 7, barWidth * clamp(capture.progress / BOARDING.capture), 2);
     // Our own rooms say this on the tab outside, clear of the pirates.
-    if (!tabbed) {
+    if (!tabbed && !tag) {
       ctx.font = 'bold 9px ui-monospace, monospace';
       lettering(ctx, capture.captured ? '⚑ CAPTURED' : '⚑ Capturing…', b.x + 5, b.y + 23, color, b.w - 10);
     }

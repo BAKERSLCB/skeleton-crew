@@ -1,8 +1,9 @@
-import { drawEnemyBadge, drawHealSymbol, drawJobSymbol, drawMark, pirateMark, type MarkShape } from './identity';
+import { drawBellSymbol, drawEnemyBadge, drawHealSymbol, drawJobSymbol, drawMark, pirateMark, type MarkShape } from './identity';
 import { allCrew, BOARDING, engaged, type ShipId } from './boarding';
 import { drawPirateArt } from './battle-art';
 import { clamp, healingRate, stationPriority, stationWorker, type Combat, type Pirate } from './combat';
 import { jobOf } from './enemy-crew';
+import { bearer } from './bell';
 import { STEP_SECONDS, tripOf, walking, type Trip } from './movement';
 import { column, deck, HELM, isDeck, RAIL, RIGGING } from './locations';
 import type { Box } from './render';
@@ -145,6 +146,7 @@ function drawActor(ctx: CanvasRenderingContext2D, c: Combat, actor: Actor, selec
     else if (mark) drawMark(ctx, pirateMark(p.name, mark), badgeX, feetY - 5, badgeSize, color);
     else { ctx.fillStyle = color; ctx.fillRect(badgeX - 1, feetY - 4, 3, 3); }
     if (healingRate(c, p) > 0) drawHealSymbol(ctx, badgeX, feetY - 11 - badgeSize / 2, badgeSize);
+    if (p === bearer(c)) drawBellSymbol(ctx, badgeX, feetY - 11 - badgeSize / 2, badgeSize);
     ctx.restore();
   });
   if (action === 'repair' && beat > .55) {

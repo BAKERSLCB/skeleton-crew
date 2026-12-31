@@ -23,15 +23,16 @@ import { assignMarks, type MarkShape } from './identity';
 export type MemoryKind =
   | 'burned' | 'downed' | 'beaten' | 'harsh' | 'unpaid' | 'low-morale' | 'quelled' | 'slighted'
   | 'healed' | 'rescued' | 'victory' | 'raid' | 'heartened' | 'paid' | 'rested' | 'rallied' | 'side-by-side'
+  | 'bell'
   | 'held' | 'freed' | 'saw-held' | 'saw-freed' | 'old-shipmates'
   | 'stood-together' | 'heard' | 'turned-back' | 'came-to-blows' | 'lost-wheel' | 'lost-boat';
-export const MEMORY_KINDS: readonly MemoryKind[] = ['burned', 'downed', 'beaten', 'harsh', 'unpaid', 'low-morale', 'quelled', 'slighted', 'healed', 'rescued', 'victory', 'raid', 'heartened', 'paid', 'rested', 'rallied', 'side-by-side'];
+export const MEMORY_KINDS: readonly MemoryKind[] = ['burned', 'downed', 'beaten', 'harsh', 'unpaid', 'low-morale', 'quelled', 'slighted', 'healed', 'rescued', 'victory', 'raid', 'heartened', 'paid', 'rested', 'rallied', 'side-by-side', 'bell'];
 /** The voyage holds nobody and settles a mutiny on the chart, so its saves know nothing of these (#78, #79). */
 export const FLEET_MEMORY_KINDS: readonly MemoryKind[] = [...MEMORY_KINDS, 'held', 'freed', 'saw-held', 'saw-freed', 'old-shipmates', 'stood-together', 'heard', 'turned-back', 'came-to-blows', 'lost-wheel', 'lost-boat'];
 /** Loyalty change for each memory (0–100 scale). */
 export const LOYALTY_DELTA: Readonly<Record<MemoryKind, number>> = {
   burned: -8, downed: -10, beaten: -6, harsh: -5, unpaid: -6, 'low-morale': -4, quelled: -15, slighted: -6,
-  healed: 4, rescued: 6, victory: 5, raid: 4, heartened: 4, paid: 12, rested: 8, rallied: 10, 'side-by-side': 3,
+  healed: 4, rescued: 6, victory: 5, raid: 4, heartened: 4, paid: 12, rested: 8, rallied: 10, 'side-by-side': 3, bell: 0,
   held: -25, freed: 0, 'saw-held': -5, 'saw-freed': 3, 'old-shipmates': 0,
   'stood-together': 0, heard: 6, 'turned-back': -10, 'came-to-blows': -4, 'lost-wheel': -6, 'lost-boat': -3,
 };
@@ -54,6 +55,7 @@ export const MEMORY_TEXT: Readonly<Record<MemoryKind, { icon: string; text: stri
   rested: { icon: '☾', text: 'rested at anchor' },
   rallied: { icon: '✦', text: 'rallied to the captain' },
   'side-by-side': { icon: '∞', text: 'fought side by side' },
+  bell: { icon: '♪', text: 'carried the salvage rig’s bell home' },
   held: { icon: '⛓', text: 'was held aboard' },
   freed: { icon: '◯', text: 'was set free' },
   'saw-held': { icon: '⛓', text: 'saw somebody held aboard' },
