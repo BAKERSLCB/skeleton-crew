@@ -1,6 +1,6 @@
 # Fleet voyage: what the numbers say
 
-A first measurement for [#81](https://github.com/ch-leon/skeleton-crew/issues/81), made on `main` at b6b53f9 with the Black Fin's plan (#80). **No rule was changed.** Scripted captains gave the orders. No person or phone was involved.
+A first measurement for [#81](https://github.com/BAKERSLCB/skeleton-crew/issues/81), made on `main` at b6b53f9 with the Black Fin's plan (#80). **No rule was changed.** Scripted captains gave the orders. No person or phone was involved.
 
 ```sh
 npx vite-node scripts/fleet-balance.ts battles 1-8
