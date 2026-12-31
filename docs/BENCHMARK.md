@@ -12,6 +12,7 @@ npm run benchmark -- --no-targets                  # leaves out the TARGETING CO
 npm run benchmark -- --no-sickbay                  # leaves out the SICK BAY COMPARISON
 npm run benchmark -- --crews                       # only the CREW COMPARISON; --kept nothing or cutlasses for half of it
 npm run benchmark -- --salvage                     # only the SALVAGE RIG COMPARISON: the depth-4 fight, before and after
+npm run benchmark -- --enemies                     # only the ENEMY COMPARISON: all four enemies, and each answer to the Salt Witch's great ward
 npm run benchmark -- --curse                       # only the CURSE COMPARISON: voyages with each answer to the Sovereign's curse, and without it
 npm run benchmark -- --no-pacing                   # leaves out the PACING COMPARISON
 npm run benchmark -- --weapons                     # adds the WEAPON COMPARISON
@@ -690,6 +691,46 @@ Whole voyages, seeds 1–100, no purchases. 37 of them meet the rig on the bench
 | Two raiders, the gunner stays | 100 → 99 | 4.5 → 60.5 |
 
 Figures further up for the second fight, for the salvage rig or for whole voyages were taken before this and are history. That goes for *Whole voyages with their gains*, *Other routes* and the crew tables too. The crews were run again without spoils: the best orders are still two raiders at 3 / 3 for both, now 13.1 hull for the Old Watch and 13.6 for the Red.
+
+## The Salt Witch, and all four enemies side by side (#30)
+
+`npm run benchmark -- --enemies`, seeds 1–100. Single fights with a fresh ship and the Old Watch, no purchases. Rules: `src/great-ward.ts`. **Sensible** answers boarders, fires and each enemy's own habit from home. **Ignored** answers the boarders but leaves the habit alone. Raiders go where the habit comes from: her Cargo hold on the rig, her Ward-witch on the Salt Witch, her Cannons on the other two. Every fight was won.
+
+| Hull lost · seconds | Sensible | Her habit ignored | One raider | Two raiders |
+| --- | ---: | ---: | ---: | ---: |
+| Black Fin | 14.3 · 145 | 16.5 · 145 | 5.0 · 145 | 1.7 · 141 |
+| Salvage rig | 11.4 · 141 | **52.0** · 141 | 8.7 · 141 | 16.8 · 140 |
+| Salt Witch | 11.8 · 158 | 22.8 · **235** | 5.7 · 157 | 5.5 · 131 |
+| Pale Sovereign | 46.5 · 300 | 73.0 · 303 | 7.8 · 286 | 16.5 · 272 |
+
+The Salt Witch alone, everyone at home. All rows but the last also answer the boarders.
+
+| Her great ward | Won | Seconds | Hull lost | Worst | Rose | Stopped before it rose |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Guns swung to her Ward-witch in time, and back | 100 | **157.6** | 11.8 | 15.7 | 0 | 4 |
+| Guns left on her Ward-witch all fight | 100 | 196.0 | 17.8 | 24.4 | 0 | 5 |
+| Ignored | 100 | 234.5 | 21.1 | 29.4 | 3 | 0 |
+| Cannons without power while it stands | 100 | 303.2 | 29.5 | 41.2 | 4 | 0 |
+| No orders at all | 100 | 234.5 | 27.0 | 41.6 | 3 | 0 |
+
+- **She costs time where the rig costs hull.** Ignoring her makes the fight half as long again, and the extra broadsides take about ten hull.
+- **Swinging the guns and back is worth the two orders.** Leaving them on her Ward-witch stops every great ward too, but the iron there makes the fight 38 s longer.
+- **Holding fire is the slowest answer**, because a quarter of a shot is still more than none. It wins as well, but no text in the game recommends it.
+- Every one of these fights ends, without a raid, in about five minutes or less.
+- The seeds hardly change her fight: the same orders end it within a second of each other. A hundred wins is one plan that works, not a hundred different fights.
+
+Whole voyages, seeds 1–100, no purchases. The benchmark's route has a battle at depth 4 on 37 of them; on 21 it is now the Salt Witch and on 16 still the rig. Voyages that do not meet her were compared for two of the orders and are the same digit for digit.
+
+| Orders | Voyages won before → now | Hull lost in the second fight |
+| --- | ---: | ---: |
+| Original stations | 96 → 98 | 83.0 → 50.3 |
+| Rook + Nell at Cannons | 89 → 94 | 83.1 → 52.3 |
+| Rook + Nell at Cannons + power 3 / 3 | 100 → 100 | 48.1 → 20.8 |
+| Rook at Cannons + defend visible threats | 100 → 100 | 12.2 → 18.4 |
+| Original stations + brace the marked room | 100 → 100 | 39.2 → 28.5 |
+| Original stations + only what the tips say | 95 → 98 | 81.2 → 49.8 |
+
+None of these captains answers the great ward. Voyages further up this page were taken before her.
 
 ## The Pale Sovereign's curse (#29)
 
