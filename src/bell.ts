@@ -3,7 +3,7 @@
  *
  * Whoever of ours has that hold when it is captured picks it up: one pirate, so two raiders still make one bell. It is
  * won once that pirate has come home over the rail while she floats, and she is then sunk. If they go down first, on her
- * ship or on the line, it falls back into her hold and has to be captured afresh. `home` is written down here, during
+ * ship or on the line, it falls back into her hold and takes the whole count again. `home` is written down here, during
  * the fight, so the rescue after a win brings home the crew and never a bell. Nothing here draws a random number.
  */
 import type { Combat, Pirate } from './combat';
@@ -31,7 +31,7 @@ export function stepPrize(c: Combat) {
     z.home = true; z.at = c.elapsed; emitCue(c, { kind: 'bell', ship: 'player', room: p.room, who: p.name });
     c.events.push(`${p.name} brought her bell home.`);
   } else if (p && !conscious(p)) {
-    z.carrier = null; z.fell = p.name; z.at = c.elapsed; hold.progress = 0; hold.captured = false;
+    z.carrier = null; z.fell = p.name; z.at = c.elapsed; hold.progress = 0; // Only the count: a hold a second raider keeps is still ours.
     emitCue(c, { kind: 'bell', ship: 'enemy', room: BELL.room }); c.events.push(`${p.name} fell: the bell is back in her Cargo hold.`);
   } else if (!p && hold.progress + 1e-8 >= BOARDING.capture) {
     // The fittest of them has the best chance of getting it home.

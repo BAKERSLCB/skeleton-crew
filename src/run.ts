@@ -118,7 +118,7 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     if (bell) { run.bell = { ...bell, from: node.id }; remember(run, bell.by, 'bell'); }
     const reward = node.kind === 'boss' ? REWARDS.boss : REWARDS.battle;
     run.gold += reward; run.player.crew.forEach(p => { p.health = 100; p.morale = clamp(p.morale + REWARDS.morale, 0, 100); });
-    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${bell ? ` ${bell.name} had brought her bell home.` : lost ? ` ${lost.name} was not home yet with her bell, and it sank with her.` : ''}${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
+    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${bell ? ` ${bell.name} had brought her bell home.` : lost ? ` ${lost.name} was not home yet with her bell, and the bell sank with the rig.` : ''}${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
   } else if (run.screen !== 'port' || node.kind !== 'port') return false;
   run.pendingTransition = false;
   recordLowMorale(run);

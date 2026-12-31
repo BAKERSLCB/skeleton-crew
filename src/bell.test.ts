@@ -60,13 +60,15 @@ describe('who gets her bell (#28)', () => {
 });
 
 describe('a carrier who falls', () => {
-  it('drops it back into her hold, and it has to be captured afresh', () => {
+  it('drops it back into her hold, and it takes three whole seconds again', () => {
     const c = still(); put(c, 'nell'); put(c, 'vesper').health = 90; play(c, 4); expect(bearer(c)!.id).toBe('nell');
     expect(moveCrewById(c, 'nell', 'enemy', 3).ok).toBe(true); play(c, 3); expect(mate(c, 'nell').room).toBe(3);
     mate(c, 'nell').health = 0; step(c, .1); expect(c.prize).toMatchObject({ carrier: null, home: false, fell: 'Nell' });
     expect(bellLine(c)).toEqual({ leads: true, text: 'Nell fell, and the bell is back in her Cargo hold. It can be taken again.' });
-    // Vesper stood in a captured hold all along. That is not enough: three seconds more.
+    // Vesper stood in a captured hold all along, and it is hers still. That is not enough: three seconds more.
+    expect(c.boarding.capture.enemy[HOLD]).toEqual({ progress: 0, captured: true });
     play(c, BOARDING.capture - .3); expect(bearer(c)).toBeUndefined(); play(c, .4); expect(bearer(c)!.id).toBe('vesper');
+    expect(cuesSince(c, 0).filter(q => q.room === HOLD && /captured$/.test(q.kind)).map(q => q.kind)).toEqual(['captured']);
     home(c, 'vesper'); sink(c); expect(bellWon(c)!.by).toBe('vesper');
   });
   it('is the same rule on the line: nobody lands, and the bell is in her hold again', () => {
@@ -86,7 +88,7 @@ describe('what counts as won', () => {
       if (leave) { queueRetreat(c, 'nell'); play(c, 5, () => mate(c, 'nell').transit?.phase === 'crossing'); play(c, 2.5); }
       expect(mate(c, 'nell').shipId).toBe('enemy'); sink(c); expect(c.result).toBe('win'); expect(mate(c, 'nell').shipId).toBe('player');
       const gold = run.gold; expect(settle(run, c)).toBe(true); expect(run.gold).toBe(gold + 35); expect(run.bell).toBeUndefined();
-      expect(run.journal.at(-1)).toContain('Nell was not home yet with her bell, and it sank with her.'); expect(recordOf(run, 'nell')!.memories.some(m => m.kind === 'bell')).toBe(false);
+      expect(run.journal.at(-1)).toContain('Nell was not home yet with her bell, and the bell sank with the rig.'); expect(recordOf(run, 'nell')!.memories.some(m => m.kind === 'bell')).toBe(false);
       expect(recapOf({ ...run, terminalOutcome: 'win', ending: 'victory' })!.gains.join()).not.toContain('bell');
     }
   });
@@ -134,6 +136,18 @@ describe('a real fight', () => {
       for (const d of [c, bare]) { queueBoard(d, 'nell', HOLD); play(d, 9.5); queueRetreat(d, 'nell'); play(d, 60); }
       expect(c.prize!.home).toBe(true); expect(state(c)).toBe(state(bare));
     }
+  });
+  it('is the same fight with a carrier who falls while a second raider keeps the hold', () => {
+    const state = (c: Combat) => { const { prize: _, events: __, boarding, ...rest } = c; return JSON.stringify({ ...rest, capture: boarding.capture.enemy.map(x => x.captured), rng: c.rng.state!() }); };
+    const raid = (d: Combat) => {
+      const till = (until: () => boolean) => { play(d, 60, until); expect(until()).toBe(true); };
+      queueBoard(d, 'nell', HOLD); till(() => d.boarding.capture.enemy[HOLD].captured); expect(moveCrewById(d, 'nell', 'enemy', 1).ok).toBe(true);
+      till(() => queueBoard(d, 'vesper', HOLD).ok); till(() => mate(d, 'nell').health <= 0); play(d, 1);
+      return d;
+    };
+    const c = raid(rig(1)), bare = rig(1); delete bare.prize; raid(bare);
+    expect(c.prize).toMatchObject({ carrier: null, fell: 'Nell' }); expect(mate(c, 'vesper')).toMatchObject({ shipId: 'enemy', room: HOLD }); expect(state(c)).toBe(state(bare));
+    expect(cuesSince(c, 0).filter(q => q.kind === 'recaptured' && q.ship === 'enemy' && q.room === HOLD && q.at > c.prize!.at - .05)).toEqual([]);
   });
   it('has no bell against the other two', () => { for (const enemy of ['black-fin', 'pale-sovereign'] as const) { const c = createCombat(makeShip(), enemy, seeded(5)); expect(c).not.toHaveProperty('prize'); hush(c); put(c, 'nell'); play(c, 4); expect([bellLine(c), bellTag(c), bellInfo(c, 'enemy')]).toEqual([null, null, '']); } });
 });
