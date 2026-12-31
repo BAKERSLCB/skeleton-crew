@@ -879,20 +879,22 @@ async function curseBoarded(v, url) {
 }
 /** A recovered bell breaks it with one button, once. A double tap there, or on All hands beside it, gives no second order. */
 async function curseBell(v, url) {
-  const bell = { bell: { by: 'nell', name: 'Nell', from: 'sea-4-0' } }, room = await toCurse(v, url, bell); await v.press('#coach-ok');
+  const room = await toCurse(v, url, { bell: { by: 'nell', name: 'Nell', from: 'sea-4-0' } }), before = await v.save();
+  // Rung while the tip is still open, it answers the tip as well: that does not come back with a curse already broken.
+  v.note('ring in the tip'); await v.press('#ring-bell'); assert.equal((await v.save()).tutorial.curse, true);
+  for (let i = 0; i < 2; i++) { await v.press('[data-crew="vesper"]'); assert(!await v.$('#coach').isVisible(), 'the tip outlived the curse'); }
+  // The same fight again, with the tip unanswered and the bell unspent.
+  await v.page.evaluate(([key, save]) => localStorage.setItem(key, JSON.stringify(save)), [SAVE_KEY, before]); await v.reload(); assert.equal(await v.toHalf(), room); await v.press('#coach-ok');
   await v.says('#hint-primary', /, or ring the bell\.$/); await v.allReachable(); await v.snap('curse-bell'); const place = await v.middle('#ring-bell');
   const away = async () => { await v.press('[data-crew="vesper"]'); await v.press(v.room('player', 5)); await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(3)), 'running'); await v.pause(); await v.reachable('#all-hands'); assert.deepEqual(await v.middle('#ring-bell'), place, 'Ring bell moved'); };
   const posts = () => v.$('.crew-location').allTextContents();
   await away(); await v.allReachable(); await v.snap('curse-bell-and-all-hands');
   v.note('all hands, twice'); let at = await v.twice('#all-hands', .5); assert.equal(await v.under(at), ''); await v.says('#hint-primary', 'All hands: Vesper to their post on Resume.'); assert.deepEqual(await v.middle('#ring-bell'), place, 'Ring bell moved'); await v.snap('curse-bell-after-all-hands');
-  await away(); const before = await posts(), muster = await v.middle('#all-hands');
+  await away(); const stood = await posts(), muster = await v.middle('#all-hands');
   v.note('ring, twice'); at = await v.twice('#ring-bell', .5); assert.equal(await v.under(at), ''); await v.says('#hint-primary', `The bell Nell recovered breaks the curse on your ${ROOMS[room]}. It is spent.`);
-  assert(!await v.$('#ring-bell').isVisible()); assert.deepEqual([await posts(), await v.middle('#all-hands')], [before, muster], 'the second tap gave an order'); await v.snap('curse-bell-rung');
+  assert(!await v.$('#ring-bell').isVisible()); assert.deepEqual([await posts(), await v.middle('#all-hands')], [stood, muster], 'the second tap gave an order'); await v.snap('curse-bell-rung');
   await v.press('#all-hands'); await v.resume(); assert.equal(await v.play(), 'over');
   await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign/); await v.held(/The bell Nell recovered broke her curse on our .* and saved 20 hull\./);
-  // Rung while the tip is still open, it answers the tip as well: that does not come back with a curse already broken.
-  await toCurse(v, url, bell); await v.press('#ring-bell'); assert.equal((await v.save()).tutorial.curse, true);
-  for (let i = 0; i < 2; i++) { await v.press('[data-crew="vesper"]'); assert(!await v.$('#coach').isVisible(), 'the tip outlived the curse'); }
 }
 /** Seeds 7 and 2, a crew near revolt and an idol about to wake: the fullest panels a chart can show, and nothing is cut off. */
 async function promised(v, url) {
@@ -982,7 +984,7 @@ const scenarios = [
   { name: 'curse-boarded', size: COMPACT, seeds: [22], run: curseBoarded },
   { name: 'curse-boarded', size: REGULAR, seeds: [22], run: curseBoarded },
   // Needs a save that can hold a bell, which comes with the salvage rig's bell (#28).
-  ...(existsSync(resolve(root, 'src/bell.ts')) ? [COMPACT, REGULAR].map(size => ({ name: 'curse-bell', size, seeds: [22, 22], run: curseBell })) : []),
+  ...(existsSync(resolve(root, 'src/bell.ts')) ? [COMPACT, REGULAR].map(size => ({ name: 'curse-bell', size, seeds: [22], run: curseBell })) : []),
   { name: 'chainshot', size: COMPACT, seeds: [22], run: chainshot },
   { name: 'chainshot', size: REGULAR, seeds: [22], run: chainshot },
   { name: 'fog-defeat', size: COMPACT, seeds: [2, 8], run: fogDefeat },
