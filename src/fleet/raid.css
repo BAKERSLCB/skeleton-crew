@@ -1,0 +1,74 @@
+/* Sailing orders and the raid party share the same brass chest as the hold. */
+#tools.modes { display:grid; grid-auto-flow:column; grid-auto-columns:auto; gap:6px }
+#tools.modes button { padding-inline:7px }
+#tools.modes [aria-pressed=true] { background:#103536; box-shadow:inset 0 0 0 1px #247673 }
+#tools.modes #offer-raid[aria-pressed=true] { background:#392813; box-shadow:inset 0 0 0 1px #a76b29; color:var(--gold) }
+#offer-raid .treasure { width:25px; height:22px }
+.bounty,#brief strong { color:var(--gold) }
+#brief {
+  display:flex; align-items:center; gap:12px; background:linear-gradient(100deg,#412717,#261e20); border:1px solid #78502c;
+  padding:8px 12px; margin-bottom:10px; color:var(--paper); font-size:14px; line-height:1.4; border-radius:8px;
+}
+#brief .treasure { width:48px; height:40px; flex:none }
+#brief strong { font:900 18px/1 Georgia,serif; margin-right:7px }
+#muster { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:7px }
+#muster button { position:relative; padding:7px 20px 7px 5px; text-align:left; justify-content:start; min-width:0 }
+#muster button[aria-pressed=true] { background:#103536 }
+#muster button::after { content:''; position:absolute; width:14px; height:14px; top:6px; right:6px; border:1px solid #58737f; border-radius:50% }
+#muster button[aria-pressed=true]::after { content:'✓'; background:var(--mint); border-color:var(--mint); color:var(--ink); font-size:12px; font-weight:900; text-align:center }
+#muster canvas { width:45px; height:45px }
+#muster button > span { min-width:0; flex:1 }
+#muster small { white-space:normal; color:var(--soft) }
+#send { position:sticky; bottom:-14px; display:flex; justify-content:space-between; align-items:center; gap:10px; padding-block:10px; background:var(--ink); color:var(--soft); font-size:13px }
+#raid-board { min-width:150px }
+#order.prize { --order:var(--gold) }
+#order.prize b { background:#392813; color:var(--gold); padding-block:1px }
+#order.prize .treasure { width:22px; height:20px }
+#order.prize #party { color:var(--gold) }
+#order.prize #party:is([data-action=muster],[data-action=recall]) {
+  color:var(--ink); background:linear-gradient(to left,var(--gold) var(--button),transparent var(--button)); font-weight:800;
+}
+#order:has(#party[data-action=muster]:not([hidden])) { --button:80px; padding-right:calc(var(--button) + 9px) }
+#order:has(#party[data-action=recall]:not([hidden])) { --button:98px; padding-right:calc(var(--button) + 9px) }
+#order.prize.hurt :is(span,strong) { color:var(--red) }
+#result.heist { background:linear-gradient(#061628fa,#061628cc 36%,transparent 75%) }
+#result.heist h2 { display:flex; align-items:center; gap:12px; color:var(--gold) }
+#result.heist h2 .treasure { width:52px; height:44px }
+#result.heist #ashore { margin:0; font-size:14px; text-shadow:0 2px 3px #061628 }
+@media (max-width:650px), (max-height:370px) {
+  #tools.modes button { padding-inline:4px; font-size:13px; line-height:1.12 }
+  #brief { font-size:13px; padding:6px 9px; gap:9px; margin-bottom:7px }
+  #brief .treasure { width:38px; height:33px }
+  #muster { grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:5px }
+  #muster button { padding:5px 15px 5px 3px; gap:3px; font-size:13px }
+  #muster canvas { width:36px; height:36px }
+  #muster small { font-size:11px }
+  #send { font-size:12px; padding-block:7px }
+  #raid-board { min-width:125px }
+  #result.heist { padding-top:8px; gap:6px }
+  #result.heist h2 .treasure { width:40px; height:34px }
+  #result.heist #ashore { font-size:13px }
+}
+@media (max-height:370px) {
+  dialog:has(#brief) header { margin-bottom:6px }
+  dialog:has(#brief) #choices button { padding-block:5px; gap:2px }
+  dialog:has(#brief) #choices svg { width:58px; height:32px }
+  dialog:has(#brief) #choices small { line-height:1.25 }
+  #field.framed #order.prize .treasure { width:18px; height:15px }
+}
+@media (max-height:330px) {
+  dialog:has(#brief) { padding-bottom:8px }
+  dialog:has(#brief) header { margin-bottom:4px }
+  dialog:has(#brief) #tools { margin-bottom:6px }
+  dialog:has(#brief) #choices button { padding-block:3px; gap:1px; font-size:13px }
+  dialog:has(#brief) #choices svg { width:50px; height:26px }
+  dialog:has(#brief) #choices strong { font-size:15px }
+  dialog:has(#brief) #choices small { font-size:11px }
+  #muster { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  #muster button { padding-inline:2px 5px }
+  #muster button::after { width:12px; height:12px; top:3px; right:3px; font-size:10px }
+  #muster button[aria-pressed=true]::after { font-size:10px }
+  #muster canvas { width:31px; height:31px }
+  #muster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  #send { bottom:-8px; padding-block:6px 3px }
+}

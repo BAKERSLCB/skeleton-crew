@@ -9,6 +9,7 @@ import { popupMotion, progress, VfxState, type Popup } from '../vfx';
 import type { Pose } from './people';
 import type { View } from './scene';
 import { person } from './figures';
+import { drawChest } from './raid-art';
 
 type Brush = CanvasRenderingContext2D;
 const ink = '#0b1423', gold = '#ffbb45', paper = '#fff4c9';
@@ -176,6 +177,8 @@ function lines(c: Brush, cam: Camera, v: View) {
       c.save(); c.translate(q.x, q.y + 36 * z); c.scale(size, size);
       person(c, { ...pose, x: 0, y: 0, facing: ahead ? 1 : -1 }, v.now, v, 1);
       c.restore();
+      const chest = v.c.raid?.chest;
+      if (chest?.state === 'carried' && chest.by === pose.id) drawChest(c, q.x, q.y - 126 * size - 8, 22);
     }
   }
 }

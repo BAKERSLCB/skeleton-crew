@@ -1,4 +1,5 @@
 import './style.css';
+import './raid.css';
 import { createAudio } from '../audio';
 import { BATTLE_KEY, restoreBattle, snapshotBattle } from '../battle-save';
 import { BERTHS, createCruise, type Cruise } from './cruise';
@@ -13,7 +14,8 @@ import { CueReader } from '../cues';
 import { operator } from '../duty';
 import { fleetIcon, levelIcon } from '../explore/icons';
 import { H, LADDER_X as hatch, W, level, type Vessel } from '../explore/ships';
-import { createFleetCombat, makeFleetShip, OPENING_GAP, rivalHull } from '../fleet-battle';
+import { CARGO, carrier, heist, RAID_KEY } from '../cargo-raid';
+import { createHeist, createFleetCombat, makeFleetShip, OPENING_GAP, rivalHull } from '../fleet-battle';
 import { aimGun, gunTarget } from '../gunnery';
 import { Camera, type Point, type Side } from '../horizon/camera';
 import { fleet } from '../horizon/fleet';
@@ -38,6 +40,8 @@ import { applyOrder, previewOrder, type Order } from './orders';
 import { labelOf, toggle as pickMany } from './roster';
 import { crewAt } from './touch';
 import { abroad, landing, mission, rangeText, reach, type OrderLine } from './mission';
+import { chestIcon } from './raid-art';
+import { ashoreRaiders, candidates, chestHere, chestWaiting, holdName, musterMarkup, raidReport, raidResult, suggestParty, type Report } from './raid-view';
 import { gunWatch, stationWatch } from './watch';
 import { shipmates } from './journal';
 import { between, Cast, type Pose } from './people';
@@ -110,7 +114,7 @@ function begin(next: Combat, note: string) {
   turns = c.rival!.turns;
   picked = []; faced = ''; following = several = false; mode = 'inspect'; gun = null; deckSide = undefined; last = 0;
   const ship = vessels[0];
-  document.title = ship.name + ' vs Black Fin · Skeleton Crew';
+  document.title = ship.name + (heist(c) ? ' · The Heist' : ' vs Black Fin') + ' · Skeleton Crew';
   if (port.open) port.hide();
   put(el('name'), ship.name);
   el('fleet').innerHTML = fleetIcon(fleet.findIndex(v => v.id === ship.id) + 1) + '<span>' + ship.type + '</span>' + art.drop;
@@ -128,8 +132,13 @@ function begin(next: Combat, note: string) {
 }
 /** Who the next single fight is against, and how she opens (#80). Left empty, it is the usual pairing and her own choice. */
 let foe: HullId | null = null, opening: Opening | null = null;
-/** One fight on its own, or six in a row with a harbour before each. Each has its own save, and `MODE_KEY` says which was last played. */
-let cruise: Cruise | null = null, touring = false, offered: 'cruise' | 'fight' = 'cruise';
+/** Each mode has its own save. Switching between them is never a restart. */
+type Game = 'cruise' | 'fight' | 'raid';
+let cruise: Cruise | null = null, touring = false;
+let offered: Game = document.body.dataset.mission === 'raid' ? 'raid' : 'cruise';
+const playing = (): Game => touring ? 'cruise' : c && heist(c) ? 'raid' : 'fight';
+const raid = new Keep(RAID_KEY);
+const slot = (game: Game) => game === 'cruise' ? leg : game === 'raid' ? raid : fight;
 const MODE_KEY = 'skeleton-crew.fleet-mode', fight = new Keep(BATTLE_KEY), tour = new Keep(CRUISE_KEY), leg = new Keep(CRUISE_BATTLE_KEY);
 const port = new Port({
   modal, close: () => dialog.close(),
@@ -152,17 +161,20 @@ function tell(text: string, ok: boolean) { put(el('port-said'), text); el('port-
 let said = 0, told = false, untouched = false, heardOut = 0;
 const store = {
   save() {
-    if (!c || port.open || untouched && !c.elapsed || (touring ? leg : fight).write(snapshotBattle(c)) || told) return;
+    if (!c || port.open || untouched && !c.elapsed || slot(playing()).write(snapshotBattle(c)) || told) return;
     told = true; info('This battle has moved on in another tab. This tab no longer saves.', 6000);
   },
-  /** Remembers which of the two to open next time. */
-  mode(tours: boolean) { touring = tours; try { localStorage.setItem(MODE_KEY, tours ? 'cruise' : 'fight'); } catch { /* As in Keep. */ } },
+  mode(game: Game) { touring = game === 'cruise'; try { localStorage.setItem(MODE_KEY, game); } catch { /* As in Keep. */ } },
 };
 /** Fighting it again takes the ship and the opening from the battle itself: the menu may have been set for another since. */
-const again = () => start(c.player.hullClass!, { enemy: c.enemy.hullClass, opening: c.rival?.opening });
-function start(hull: HullId, against: { enemy?: HullId; opening?: Opening } = { enemy: foe ?? undefined, opening: opening ?? undefined }) { store.mode(false); fight.claim(); begin(createFleetCombat(makeFleetShip(hull), { chain: true, ...against, gap: OPENING_GAP }), 'Paused · Look around, give orders, then press play'); store.save(); }
+function startRaid(hull: HullId) {
+  store.mode('raid'); raid.claim();
+  begin(createHeist(hull), 'Paused · Pick a crew, then press play'); store.save();
+}
+const again = () => heist(c) ? startRaid(c.player.hullClass!) : start(c.player.hullClass!, { enemy: c.enemy.hullClass, opening: c.rival?.opening });
+function start(hull: HullId, against: { enemy?: HullId; opening?: Opening } = { enemy: foe ?? undefined, opening: opening ?? undefined }) { store.mode('fight'); fight.claim(); begin(createFleetCombat(makeFleetShip(hull), { chain: true, ...against, gap: OPENING_GAP }), 'Paused · Look around, give orders, then press play'); store.save(); }
 function voyage(hull: HullId) {
-  store.mode(true); tour.claim(); leg.claim(); leg.write(null);
+  store.mode('cruise'); tour.claim(); leg.claim(); leg.write(null);
   cruise = createCruise(crypto.getRandomValues(new Uint32Array(1))[0], hull);
   tour.write(snapshotCruise(cruise)); harbour();
 }
@@ -176,7 +188,7 @@ function harbour() {
 function reload(): boolean {
   const saved = restoreCruise(tour.read());
   if (saved.status !== 'ok') return false;
-  cruise = saved.cruise; store.mode(true);
+  cruise = saved.cruise; store.mode('cruise');
   if (cruise.phase !== 'sea') { harbour(); return true; }
   const next = resumeBattle(cruise, leg.read())!;
   begin(next, next.elapsed ? 'Your battle is where you left it · Press play' : 'Paused · Look around, give orders, then press play');
@@ -325,7 +337,14 @@ function choose(side: Side, space: number) {
   if (mode === 'aim' && side === 1) return aimAt(space);
   const chosen = able();
   if (mode === 'board' && side === 1) {
-    if (command({ kind: 'board', space }, `will board · ${name}`)) mode = 'inspect';
+    if (command({ kind: 'board', space }, `will board · ${name}`)) {
+      mode = 'inspect';
+      if (chestHere(c, space)) {
+        camera.sea(!quiet);
+        if (c.paused) info((message || 'Party ready') + ' · Press play', 4200);
+        else if (!message) info('Party bound for ' + name);
+      }
+    }
     return;
   }
   if (chosen.length && mode === 'inspect' && (side === 0 || chosen.some(p => sideOf(p) === 1))) { command({ kind: 'move', space, ship: SHIP[side] }, `→ ${name}`); return; }
@@ -407,39 +426,47 @@ function modal(title: string, body: string) {
   if (was) refocus(dialog, was);
 }
 /** Whether this is the very game on the screen, with no other tab ahead of it. */
-const shown = (tours: boolean) => !!c && touring === tours && (tours ? tour.current && (port.open || !c.result && leg.current) : !(untouched && !c.elapsed) && !c.result && fight.current);
-/** The voyage or fight that is still going, on the screen or in its save. */
-function going(tours: boolean): { hull: HullId; leg: number } | null {
-  if (tours) {
+const shown = (game: Game) => !!c && playing() === game && (touring ? tour.current && (port.open || !c.result && leg.current) : !(untouched && !c.elapsed) && !c.result && slot(game).current);
+/** Only take over a stand-alone battle from its own slot. */
+function savedFight(game: 'raid' | 'fight', raw: string | null) {
+  const saved = restoreBattle(raw);
+  if (saved.status !== 'ok' || saved.combat.result || saved.combat.battleId || heist(saved.combat) !== (game === 'raid')) return null;
+  return saved.combat;
+}
+function going(game: Game): { hull: HullId; leg: number } | null {
+  if (game === 'cruise') {
     // A voyage on this page counts even where nothing can be saved.
     const kept = touring && cruise && tour.current ? cruise : (saved => saved.status === 'ok' ? saved.cruise : null)(restoreCruise(tour.peek()));
     return kept && kept.phase !== 'over' ? kept : null;
   }
-  const kept = shown(false) ? c : (saved => saved.status === 'ok' ? saved.combat : null)(restoreBattle(fight.peek()));
+  const kept = shown(game) ? c : savedFight(game, slot(game).peek());
   return kept && !kept.result ? { hull: kept.player.hullClass!, leg: 0 } : null;
 }
 /** Carries on. What is on the screen already only needs the menu out of the way. */
 function resume() {
   dialog.close();
-  if (shown(offered === 'cruise')) return;
-  if (offered !== 'cruise') resumeFight(); else if (touring && cruise && cruise.phase !== 'sea' && tour.current) harbour(); else reload();
+  if (shown(offered)) return;
+  if (offered !== 'cruise') resumeFight(offered); else if (touring && cruise && cruise.phase !== 'sea' && tour.current) harbour(); else reload();
 }
-const setOut = (hull: HullId) => { if (offered === 'cruise') voyage(hull); else start(hull); };
+const setOut = (hull: HullId) => { if (offered === 'cruise') voyage(hull); else if (offered === 'raid') startRaid(hull); else start(hull); };
 /** One tap never ends a voyage or a fight that is still going. */
 function askNew(hull: HullId) {
-  const now = going(offered === 'cruise'), name = (id: HullId) => fleet.find(v => v.id === id)!.name;
+  const now = going(offered), name = (id: HullId) => fleet.find(v => v.id === id)!.name;
   if (!now) { dialog.close(); return setOut(hull); }
   if (offered === 'cruise') modal('Start a new voyage?', `<p>Your voyage aboard ${name(now.hull)} is at fight ${now.leg} of 6. A new one aboard ${name(hull)} ends it, with her crew and gold.</p><div id="tools"><button class="primary" id="stay">Keep this voyage</button><button data-ship="${hull}" data-sure="yes">New voyage</button></div>`);
+  else if (offered === 'raid') modal('Start a new raid?', `<p>Your raid aboard ${name(now.hull)} is still going. A new raid replaces it.</p><div id="tools"><button class="primary" id="stay">Keep this raid</button><button data-ship="${hull}" data-sure="yes">New raid</button></div>`);
   else modal(`Start a new fight aboard ${name(hull)}?`, `<p>Your battle aboard ${name(now.hull)} is still going. A new fight ends it.</p><div id="tools"><button class="primary" id="stay">Keep fighting</button><button data-ship="${hull}" data-sure="yes">New fight</button></div>`);
 }
 /** `keep`: a choice inside it was made, so it stays where the finger is. */
 function shipsMenu(keep = false) {
   const at = dialog.scrollTop;
-  const now = going(offered === 'cruise')?.hull, ship = fleet.find(v => v.id === now);
-  const tab = (id: 'cruise' | 'fight', text: string) => `<button id="offer-${id}" aria-pressed="${offered === id}">${text}</button>`;
-  modal('Choose your ship', `<div id="tools">${tab('cruise', 'Voyage · six fights')}${tab('fight', 'Single fight')}${ship ? `<button id="resume" class="primary">Continue aboard ${ship.name}</button>` : ''}</div>` +
-    '<div id="choices">' + fleet.map((v, i) => `<button data-ship="${v.id}" aria-pressed="${v.id === now}">${fleetIcon(i + 1)}<strong>${v.type}</strong>${v.name}<small>${v.decks + 1} decks · ${offered === 'cruise' ? `room for ${BERTHS[v.id as HullId]}` : `${v.crew} crew`}<br>${v.cols} across</small></button>`).join('') +
-    `</div><p>${offered === 'cruise' ? 'Start with four hands and hire more in each harbour. Damage, gold and crew carry on to the next fight.' : 'One fight with a full crew.'}</p>${offered === 'fight' ? rivalMenu() : ''}${ship ? `<button id="anew" data-hull="${ship.id}">New ${offered === 'cruise' ? 'voyage' : 'fight'} aboard ${ship.name}</button>` : ''}`);
+  const now = going(offered)?.hull, ship = fleet.find(v => v.id === now);
+  const tab = (id: Game, text: string) => `<button id="offer-${id}" aria-pressed="${offered === id}">${text}</button>`;
+  const brief = offered === 'raid' ? `<div id="brief">${chestIcon}<span><strong>The Heist</strong> Steal the Black Fin’s pay chest from Cargo. Bring it home before either ship sinks.</span></div>` : '';
+  const description = offered === 'cruise' ? 'Start with four hands and hire more in each harbour. Damage, gold and crew carry on to the next fight.' : 'One fight with a full crew.';
+  modal('Choose your ship', `<div id="tools" class="modes">${tab('cruise', 'Voyage · six fights')}${tab('fight', 'Single fight')}${tab('raid', chestIcon + 'Cargo raid')}${ship ? `<button id="resume" class="primary">Continue aboard ${ship.name}</button>` : ''}</div>` +
+    brief + '<div id="choices">' + fleet.map((v, i) => `<button data-ship="${v.id}" aria-pressed="${v.id === now}">${fleetIcon(i + 1)}<strong>${v.type}</strong>${v.name}<small>${v.decks + 1} decks · ${offered === 'cruise' ? `room for ${BERTHS[v.id as HullId]}` : `${v.crew} crew`}<br>${v.cols} across</small></button>`).join('') +
+    `</div>${brief ? '' : `<p>${description}</p>`}${offered === 'fight' ? rivalMenu() : ''}${ship ? `<button id="anew" data-hull="${ship.id}">New ${offered === 'cruise' ? 'voyage' : offered} aboard ${ship.name}</button>` : ''}`);
   if (keep) dialog.scrollTop = at;
 }
 /** What a single fight can be set up with. In a voyage the seed decides both. */
@@ -457,6 +484,31 @@ function roster(keep = false) {
   dialog.scrollTop = at;
   const again = focus && document.getElementById(focus);
   if (again) { again.focus(); if (again instanceof HTMLInputElement) again.setSelectionRange(again.value.length, again.value.length); }
+}
+/** Choosing pirates here changes no orders until the captain actually touches a room. */
+function muster() {
+  const people = candidates(c), chosen = suggestParty(c, people, picked);
+  modal('Choose the raiding party', musterMarkup(c, people, chosen));
+  dialog.querySelectorAll('canvas').forEach((node, i) => portrait(node.getContext('2d')!, lookOf(people[i], c.player.crew.indexOf(people[i]))));
+  if (people.length) checkParty();
+}
+function checkParty() {
+  const ids = [...dialog.querySelectorAll<HTMLElement>('[data-raider][aria-pressed="true"]')].map(b => b.dataset.raider!);
+  button('raid-board').disabled = !ids.length;
+  put(button('raid-board'), ids.length ? `Board with ${ids.length} ›` : 'Pick crew');
+  return ids;
+}
+function partyAction(action?: string) {
+  if (action === 'muster') return muster();
+  if (action === 'recall') {
+    const group = ashoreRaiders(c);
+    if (c.raid?.chest.state !== 'carried' || !group.some(p => p.id === carrier(c)?.id)) return;
+    select(group.map(p => p.id), false);
+    command({ kind: 'retreat' }, 'heading home');
+    if (c.paused) store.save();
+    return;
+  }
+  select(c.player.crew.filter(abroad).map(p => p.id), false); info();
 }
 /** What people who stand up to the captain want, and what can be said to it (#79). The clock waits while it is open. */
 function demands() { const d = demandsMarkup(c); if (d) modal(d.title, d.body); else dialog.close(); }
@@ -493,6 +545,7 @@ function postMenu() {
 }
 function guide() {
   modal('Captain’s guide',
+    (c.raid ? `<p><strong>${heist(c) ? 'The Heist' : 'Optional raid'}.</strong> In Sea, pick a party and tap the chest in ${holdName(c)}. Each guard ties up one pirate. An extra hand can grab the chest in ${CARGO.seconds}s. Tap Come home after someone has it. If the carrier falls the chest goes back to the hold. ${heist(c) ? 'Get it home while both ships float to win.' : `Bring it back before either ship sinks, then win for ${CARGO.gold} more gold.`}</p>` : '') +
     '<p><strong>Look around.</strong> Tap a ship or a deck. Drag to pan, pinch to zoom. Sea shows both ships. Looking never gives an order.</p>' +
     '<p><strong>Crew.</strong> Tap a pirate to select or switch. If they overlap, pick a name. Tap a room name or open floor to send them. They handle fires first, then leaks, repairs and the station. Guns only load while someone works them.</p>' +
     '<p><strong>Aim.</strong> Tap a marked room to point every gun at it. To split fire, choose a gun first. Gold sights show your targets. Cancel keeps the last orders.</p>' +
@@ -501,7 +554,7 @@ function guide() {
     '<p><strong>The Black Fin.</strong> In Sea, the card over her says what she is trying to do. Tap it for ways to stop her. Aim at her helm to leave nobody steering, or at her guns and rail to spoil the attack.</p>' +
     '<p><strong>Harpoon.</strong> Load it with one pirate, then fire it from Aim. It holds the ships together and winds them closer. The other ship can cut the line from her helm, and so can you.</p>' +
     '<p><strong>Sails and oars.</strong> Shoot the rigging and a ship slows and dodges less. Torn canvas can be patched but not made whole before harbour. Two pirates on the oars keep a ship moving without sails, and get tired.</p>' +
-    `<div id="settings"><button id="labels"></button><button id="motion"></button><button id="mute"></button>${touring && cruise?.phase !== 'sea' ? '' : '<button id="reset">Restart fight</button>'}</div>`);
+    `<div id="settings"><button id="labels"></button><button id="motion"></button><button id="mute"></button>${touring && cruise?.phase !== 'sea' ? '' : `<button id="reset">Restart ${heist(c) ? 'raid' : 'fight'}</button>`}</div>`);
   settings();
 }
 function settings() {
@@ -517,7 +570,9 @@ function updateTargets(aimed: Set<number>, landings: Set<number>) {
     const verb = side && mode === 'aim' ? 'Target ' : side && mode === 'board' ? 'Board ' : mode === 'inspect' && chosen.some(p => sideOf(p) === side) ? `Send ${names(chosen.filter(p => sideOf(p) === side))} to ` : 'Inspect ';
     const mark = side && aimed.has(b.id) ? ', gun target' : '';
     const flag = side && landings.has(b.id) ? ', boarding destination' : '';
-    const label = verb + spaceName(c[SHIP[side]], b.id) + ', ' + vessels[side].name + ', section ' + (b.col + 1) + mark + flag;
+    const chest = side && chestHere(c, b.id);
+    node.toggleAttribute('data-chest', !!chest);
+    const label = verb + spaceName(c[SHIP[side]], b.id) + ', ' + vessels[side].name + ', section ' + (b.col + 1) + mark + flag + (chest ? ', pay chest' : '');
     if (node.getAttribute('aria-label') !== label) node.setAttribute('aria-label', label);
     node.style.cssText = `left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px`;
   }
@@ -562,7 +617,7 @@ function alerts(threats: Threat[], order: OrderLine | null) {
     b.setAttribute('aria-label', title + seconds + ' · ' + detail);
   });
   // Announce a new instruction or phase once. Reading out every metre or second drowns out danger.
-  const phase = order && `${order.verb}, ${order.subject}, ${order.detail.replace(/^\d+ m · /, '').replace(/ · \d+s$/, '')}`;
+  const phase = order && `${order.verb}, ${order.subject}, ${order.detail.replace(/^\d+ m · /, '').replace(/ · \d+s$/, '')}`.replace(/\d+ HP/g, hp => parseInt(hp) < 40 ? 'low health' : 'healthy');
   const say = [unrest, ...shown.map(t => `${alertTitle(t)}, ${spaceName(c.player, t.room)}`), phase].filter(Boolean).join('. ');
   if (say !== spoken || news) { spoken = say; put(el('spoken'), [news, say].filter(Boolean).join('. ')); news = ''; }
 }
@@ -578,7 +633,7 @@ function intent(over: boolean) {
   // Never over an answer the captain is still reading or a question they have been asked. Advice on her old plan is out of date.
   if (message && message !== advised) news = rivalNews(c); else info(rivalNews(c), 3600);
 }
-function orderLine(chosen: Pirate[]): OrderLine | null {
+function orderLine(chosen: Pirate[]): Report | null {
   const room = camera.canOrder && camera.side === 1;
   if (mode === 'aim') {
     const one = c.player.guns!.find(g => g.space === gun);
@@ -588,25 +643,40 @@ function orderLine(chosen: Pirate[]): OrderLine | null {
       detail: room ? 'Tap an enemy room' + now : camera.whole ? 'Tap her ship to zoom or her sails to aim' : 'Tap Black Fin to aim',
     };
   }
+  if (mode === 'board' && room && chestWaiting(c)) return {
+    verb: 'Board', subject: names(chosen), prize: true, detail: 'Tap chest · ' + holdName(c),
+  };
   if (mode === 'board') return {
     verb: 'Board', subject: names(chosen),
     detail: !room ? 'Tap Black Fin to choose a room' : !inBoardingRange(c) ? 'Tap a room · ' + rangeText(c) :
       boardingProblem(c, 'player') ?? 'Tap a room · In range',
   };
   if (mode === 'helm') return null;
-  return mission(c, chosen.some(abroad) ? chosen : c.player.crew, camera.whole);
+  return raidReport(c, mission(c, chosen.some(abroad) ? chosen : c.player.crew, camera.whole), camera.whole);
 }
-function showOrder(line: OrderLine | null) {
+function showOrder(line: Report | null) {
   const bar = el('order'), field = el('field');
   field.classList.toggle('framed', camera.framed);
   field.classList.toggle('aim', mode === 'aim');
   const party = button('party');
-  party.hidden = !line || !camera.whole || mode !== 'inspect' || mates().some(abroad);
-  if (!party.hidden) party.setAttribute('aria-label', 'Select boarding party · ' + line!.subject);
+  const action = line?.action;
+  party.hidden = !line || !camera.whole || mode !== 'inspect' || !action && (mates().some(abroad) || !c.player.crew.some(abroad));
+  bar.classList.toggle('prize', !!line?.prize);
+  bar.classList.toggle('hurt', !!line?.prize && c.raid?.chest.state === 'carried' && (carrier(c)?.health ?? 100) < 40);
+  if (!party.hidden) {
+    party.dataset.action = action ?? 'pick';
+    const recall = action === 'recall', setup = action === 'muster';
+    put(party, recall ? 'Come home ›' : setup ? 'Pick crew ›' : 'Pick ›');
+    const label = recall ? 'Come home with the chest · Recall all landed pirates' : setup ? 'Pick crew for the cargo raid' : 'Select boarding party';
+    party.setAttribute('aria-label', label + ' · ' + line!.subject);
+  }
   bar.hidden = !line;
   if (!line) return;
   const badge = bar.querySelector('b')!;
-  if (badge.textContent !== line.verb) badge.innerHTML = (mode === 'aim' ? art.locate : art.board) + line.verb;
+  if (badge.textContent !== line.verb || !!line.prize !== badge.classList.contains('loot')) {
+    badge.innerHTML = (line.prize ? chestIcon : mode === 'aim' ? art.locate : art.board) + safe(line.verb);
+    badge.classList.toggle('loot', !!line.prize);
+  }
   put(bar.querySelector('strong')!, line.subject);
   put(bar.querySelector('span')!, line.detail);
 }
@@ -697,10 +767,16 @@ function controls(threats: Threat[], aimed: Set<number>, landings: Set<number>) 
     if (line === 'cut') put(el('cut').querySelector('span')!, cutLabel(helm));
   }
   el('result').hidden = !over; el('onward').hidden = !touring; put(el('onward'), cruise?.phase === 'over' ? 'Captain’s log' : 'Into harbour'); el('again').hidden = el('swap').hidden = touring;
-  if (over) put(el('result').querySelector('h2')!, c.result === 'win' ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost');
   if (over) {
+    const success = c.result === 'win', result = heist(c) ? raidResult(c) : null, title = el('result').querySelector('h2')!;
+    el('result').classList.toggle('heist', !!result);
+    put(button('again'), result ? 'Raid again' : 'Play again');
+    if (result && success) {
+      if (title.textContent !== result.title) title.innerHTML = chestIcon + safe(result.title);
+    } else put(title, result?.title ?? (success ? 'The Black Fin falls' : c.result === 'escaped' ? escapeText(c) : 'Ship lost'));
+    const bonus = success && c.raid?.kind === 'bonus' && c.raid.chest.state === 'home' ? `${labelOf(c, carrier(c)!)} got the chest home · +${CARGO.gold} gold` : '';
     const fate = [ashore(c), aftermath(c)].filter(Boolean).join('\n');
-    const line = fate || (touring && cruise && c.result === 'win' ? shipmates(cruise) : '');
+    const line = result?.line ?? [bonus, fate || (touring && cruise && success ? shipmates(cruise) : '')].filter(Boolean).join('\n');
     put(el('ashore'), line); el('ashore').hidden = !line;
   }
   for (const b of document.querySelectorAll<HTMLButtonElement>('#pause,#crew,#decks button,#actions button')) b.disabled = over;
@@ -725,9 +801,10 @@ function slipped(press: MouseEvent, wait = 600, near = 24, again = false): boole
 }
 // Compare the start of the second press with the previous click. Its release may
 // come much later, over a room behind Crew or a new decision back in harbour.
-let contact: PointerEvent | null = null, repeatsMenuTap = false;
+let contact: PointerEvent | null = null, repeatsMenuTap = false, partyAtPress: string | undefined;
 document.addEventListener('pointerdown', e => {
   contact = e;
+  partyAtPress = (e.target as HTMLElement).closest('button')?.dataset.action;
   repeatsMenuTap = e.target === canvas && slipped(e, tapped.crew ? 600 : 400);
   if (repeatsMenuTap) tapped.at = e.timeStamp;
 }, true);
@@ -737,6 +814,8 @@ document.addEventListener('click', e => {
   if (b && e.detail) {
     const press = contact ?? e;
     contact = null;
+    // A guard can fall between press and release. Picking a party must never turn into recalling it.
+    if (b.id === 'party' && press !== e && b.dataset.action !== partyAtPress) return;
     // A tap on the deck can open the nearby list before its click arrives.
     if (press.target === canvas) return;
     // Pause lies beside Done on a small phone and is wanted in a hurry, so only a true double tap misses it.
@@ -744,7 +823,7 @@ document.addEventListener('click', e => {
       tapped.at = e.timeStamp;
       return;
     }
-    const crew = !!(b.dataset.mate || b.dataset.near || b.id === 'use');
+    const crew = !!(b.dataset.mate || b.dataset.near || b.id === 'use' || b.id === 'raid-board');
     tapped = { x: e.clientX, y: e.clientY, at: e.timeStamp, on: screenName(), crew };
   }
   if (b && e.detail === 0 && !dialog.contains(b)) pressed = b;
@@ -756,7 +835,8 @@ document.addEventListener('click', e => {
   if (port.press(b)) return;
   if (b.dataset.foe !== undefined) { foe = (b.dataset.foe || null) as HullId | null; shipsMenu(true); }
   else if (b.dataset.opening !== undefined) { opening = (b.dataset.opening || null) as Opening | null; shipsMenu(true); }
-  else if (ship) { if (b.dataset.sure) { dialog.close(); setOut(ship as HullId); } else if (ship === going(offered === 'cruise')?.hull) resume(); else askNew(ship as HullId); }
+  else if (ship) { if (b.dataset.sure) { dialog.close(); setOut(ship as HullId); } else if (ship === going(offered)?.hull) resume(); else askNew(ship as HullId); }
+  else if (b.dataset.raider) { toggle(b, b.getAttribute('aria-pressed') !== 'true'); checkParty(); }
   else if (b.dataset.near) { dialog.close(); select([b.dataset.near], false); }
   else if (mate) {
     if (several) { picked = pickMany(picked, mate); roster(true); }
@@ -772,14 +852,15 @@ document.addEventListener('click', e => {
   else if (side !== undefined && bay !== undefined) choose(Number(side) as Side, Number(bay));
   else switch (b.id) {
     // The clock stops here, so what was played so far is kept before anything can take its place.
-    case 'fleet': case 'swap': store.save(); offered = touring ? 'cruise' : 'fight'; shipsMenu(); break;
+    case 'fleet': case 'swap': store.save(); offered = playing(); shipsMenu(); break;
     case 'port-menu': case 'port-new': offered = 'cruise'; shipsMenu(); break;
-    case 'offer-cruise': case 'offer-fight': offered = b.id === 'offer-cruise' ? 'cruise' : 'fight'; shipsMenu(); break;
+    case 'offer-raid': case 'offer-cruise': case 'offer-fight': offered = b.id === 'offer-cruise' ? 'cruise' : b.id === 'offer-raid' ? 'raid' : 'fight'; shipsMenu(); break;
     case 'resume': resume(); break;
     case 'anew': askNew(b.dataset.hull as HullId); break;
     case 'onward': if (tour.current || !reload()) harbour(); break;
     case 'crew': search = everyone(); roster(); break;
-    case 'party': select(c.player.crew.filter(abroad).map(p => p.id), false); info(); break;
+    case 'party': partyAction(b.dataset.action); break;
+    case 'raid-board': select(checkParty(), false); dialog.close(); mode = 'board'; showTargets(); break;
     case 'several': several = !several; roster(true); break;
     case 'shown': picked = pickMany(picked, found(c, search).filter(p => p.state !== 'down').map(p => p.id)); roster(true); break;
     case 'none': picked = []; roster(true); break;
@@ -836,7 +917,7 @@ document.addEventListener('click', e => {
     case 'labels': labels = !labels; settings(); break;
     case 'motion': quiet = !quiet; settings(); break;
     case 'mute': audio.toggleMuted(); settings(); break;
-    case 'reset': modal('Restart this fight?', `<p>${touring ? 'This fight goes back to its opening. The rest of the voyage stays as it is.' : 'Orders and damage will reset.'}</p><button class="primary" id="confirm">Restart fight</button>`); break;
+    case 'reset': modal(heist(c) ? 'Restart this raid?' : 'Restart this fight?', `<p>${touring ? 'This fight goes back to its opening. The rest of the voyage stays as it is.' : 'Orders and damage will reset.'}</p><button class="primary" id="confirm">Restart ${heist(c) ? 'raid' : 'fight'}</button>`); break;
     case 'confirm': dialog.close(); if (!touring) again(); else if (!tour.current) { if (reload() && !port.open) info(MOVED, 6000); } else if (cruise?.phase === 'sea') openLeg(); break;
     case 'again': again(); break;
   }
@@ -888,6 +969,7 @@ function frame(now: number) {
   const running = !c.paused && !c.result, ending = c.result ? (now - ended) / 1000 : 0;
   if (c.result && !quiet && ending < SINKING + .2) dirty = true;
   if (running) {
+    const wasChest = c.raid?.chest.state;
     lag += dt;
     while (lag >= TICK && !c.result) { lag -= TICK; before = cast.poses; wasGap = c.helm!.gap; step(c, TICK); cast.update(c, TICK); shows.update(c); }
     // Somebody held says it before they stop, and when they do.
@@ -895,6 +977,10 @@ function frame(now: number) {
     heardOut = lines.length;
     if (fresh.length) info(fresh.join('\n'), 5200);
     for (const cue of cues) { if (cue.kind === 'revolt' && c.revolt?.stage === 'over') continue; const sfx = soundFor(cue); if (sfx) audio.play(sfx, `${battle}:${cue.seq}`); }
+    if (c.raid && c.raid.chest.state !== wasChest) {
+      if (c.raid.chest.state === 'carried' || c.raid.chest.state === 'home') audio.play('coins');
+      else if (wasChest === 'carried') info('Carrier down · Chest back in ' + holdName(c), 4300);
+    }
     if (c.result) { ended = now; finished(); select([]); goto(); if (document.activeElement !== document.body) pressed = button(touring ? 'onward' : 'again'); }
   } else if (dirty) before = cast.update(c, 0);
   audio.setLoop('fire', running && c.player.rooms.some(r => r.fire > .1));
@@ -933,25 +1019,37 @@ motion.addEventListener('change', () => { quiet = motion.matches; dirty = true; 
 
 el('port-log').innerHTML = icons.book; el('port-gold').insertAdjacentHTML('afterbegin', icons.coin); el('port-crew').children[0].innerHTML = art.crew;
 
-function resumeFight(): boolean {
-  const saved = restoreBattle(fight.read());
-  if (saved.status !== 'ok') return false;
-  // Starting it again keeps the same rival.
-  const { player, enemy } = saved.combat; foe = enemy.hullClass === rivalHull(player.hullClass!) ? null : enemy.hullClass!;
-  store.mode(false); begin(saved.combat, 'Your battle is where you left it · Press play'); fight.opened(snapshotBattle(c));
+function resumeFight(game: 'raid' | 'fight'): boolean {
+  const keep = slot(game), saved = savedFight(game, keep.read());
+  if (!saved) return false;
+  if (game === 'fight') {
+    const { player, enemy } = saved;
+    foe = enemy.hullClass === rivalHull(player.hullClass!) ? null : enemy.hullClass!;
+  }
+  store.mode(game); begin(saved, game === 'raid' ? 'Raid resumed · Press play' : 'Your battle is where you left it · Press play'); keep.opened(snapshotBattle(c));
   return true;
 }
 const url = new URL(location.href), requested = fleet.find(v => v.id === url.searchParams.get('ship'));
 // The address is only a way in. Left there, a bookmark would replace a battle in progress.
 const rival = url.searchParams.get('rival'), plan = url.searchParams.get('plan'), wanted = () => { if (rival === 'brigantine' || rival === 'frigate') foe = rival; if (plan === 'guns' || plan === 'board') opening = plan; };
-for (const key of ['ship', 'rival', 'plan']) url.searchParams.delete(key);
-history.replaceState(null, '', url);
+const wantsRaid = url.searchParams.get('mission') === 'raid';
+for (const key of ['ship', 'rival', 'plan', 'mission']) url.searchParams.delete(key);
+if (url.href !== location.href) history.replaceState(null, '', url);
 let lastMode: string | null = null;
 try { lastMode = localStorage.getItem(MODE_KEY); } catch { /* Play without. */ }
-if (requested) {
-  offered = 'fight';
-  const back = resumeFight(); wanted();
-  if (!back || requested.id !== vessels![0].id) askNew(requested.id as HullId);
-} else if (!(lastMode === 'cruise' && reload()) && !resumeFight()) { begin(createFleetCombat(makeFleetShip('brigantine')), ''); untouched = true; wanted(); shipsMenu(); }
+function startup() {
+  if (requested) {
+    offered = wantsRaid ? 'raid' : 'fight';
+    const back = resumeFight(offered); wanted();
+    if (!back || requested.id !== vessels[0].id) askNew(requested.id as HullId);
+    return;
+  }
+  if (wantsRaid || lastMode === 'raid') {
+    if (resumeFight('raid')) return;
+    offered = 'raid';
+  } else if (lastMode === 'cruise' && reload() || resumeFight('fight')) return;
+  begin(createFleetCombat(makeFleetShip('brigantine')), ''); untouched = true; wanted(); shipsMenu();
+}
+startup();
 new ResizeObserver(resize).observe(el('field'));
 requestAnimationFrame(frame);

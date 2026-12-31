@@ -14,6 +14,8 @@ import { advance, resumeBattle, settle, SPOILS, toBattle } from './cruise-battle
 import { restoreCruise, snapshotCruise } from './cruise-save';
 import { harbourView } from './cruise-view';
 import { applyOrder, previewOrder } from './orders';
+import { mission } from './mission';
+import { candidates, chestHere, raidReport, raidResult, suggestParty } from './raid-view';
 
 const two = ['nell', 'vesper'];
 function enter(p: Pirate, room: number) {
@@ -87,17 +89,19 @@ describe('one pay chest, one carrier (#122)', () => {
     expect(c.raid!.chest.state).toBe('hold');
   });
 
-  it('keeps two responders on the frigate and protects the helm and a gun even when attackers split up', () => {
+  it('reinforces a landing it can see, keeps the wheel and a gun, and sends another hand after a thief', () => {
     const c = hold(), plan = planOf(c.enemy);
-    enter(c.player.crew[3], 9); enter(c.player.crew[4], 14);
+    enter(c.player.crew[3], 9);
+    expect([...enemyJobs(c).values()].filter(j => j.kind === 'repel')).toHaveLength(2);
+    enter(c.player.crew[4], 14);
     const jobs = enemyJobs(c), responders = [...jobs.values()].filter(j => j.kind === 'repel');
-    expect(responders).toHaveLength(2);
+    expect(responders).toHaveLength(3);
     expect(responders.map(j => j.room)).toContain(plan.haven);
     expect([...jobs.values()].some(j => j.kind === 'post' && j.room === plan.helm)).toBe(true);
     expect([...jobs.values()].some(j => j.kind === 'post' && plan.stations.cannons.includes(j.room))).toBe(true);
     c.raid!.chest = { state: 'carried', by: 'nell' };
     const rooms = [...enemyJobs(c).values()].filter(j => j.kind === 'repel').map(j => j.room);
-    expect(rooms.sort()).toEqual([plan.rail, plan.haven].sort());
+    expect(rooms.sort()).toEqual([plan.rail, plan.haven, plan.haven, plan.rail].sort());
   });
 
   it.each(['sloop', 'brigantine', 'frigate', 'galleon'] as HullId[])('steals with two pirates on the %s against live opposition', hull => {
@@ -154,6 +158,34 @@ describe('one pay chest, one carrier (#122)', () => {
     expect(c.result).toBeNull();
   });
 
+  it.each(['player', 'enemy'] as const)('checks the %s hull after the very tick that lands the chest', side => {
+    const c = createHeist('brigantine');
+    board(c); until(c, q => q.raid!.chest.state === 'carried'); recall(c);
+    until(c, q => carrier(q)?.transit?.phase === 'crossing' && carrier(q)!.transit!.remaining < .101);
+    // Flood damage comes after movement. Starting this tick with a wreck would skip landing altogether.
+    c[side].hull = .001; c[side].rooms[0].water = 1;
+    advance(c);
+    expect(c[side].hull).toBe(0);
+    expect(carrier(c)?.shipId).toBe('player');
+    expect(carrier(c)?.health).toBeGreaterThan(0);
+    expect(c.raid!.chest.state).toBe('carried');
+    expect(c.result).toBe('lose');
+    expect(raidResult(c).title).toBe(side === 'player' ? 'Ship lost' : 'Raid failed');
+  });
+
+  it('recalling the party while they work brings them back empty-handed', () => {
+    const c = createHeist('brigantine'); board(c);
+    until(c, q => q.raid!.chest.state === 'opening');
+    recall(c);
+    expect(c.raid!.chest.state).toBe('hold');
+    until(c, q => q.player.crew.every(p => p.shipId === 'player' && !p.transit));
+    expect(c.result).toBeNull();
+    expect(c.raid!.chest.state).toBe('hold');
+    expect(raidReport(c, null, true)?.detail).toContain('Hook ready');
+    until(c, q => !q.boarding.hooks.player.cooldown);
+    expect(raidReport(c, null, true)?.action).toBe('muster');
+  });
+
   it('has no crew wipe victory. A wreck, separation or losing the last thief first fails the mission', () => {
     const c = hold();
     c.enemy.crew.forEach(p => p.health = 0);
@@ -192,6 +224,47 @@ describe('one pay chest, one carrier (#122)', () => {
   });
 });
 
+describe('who should go, and who can come home', () => {
+  it.each(['sloop', 'brigantine', 'frigate', 'galleon'] as HullId[])('leaves the helm and battery staffed on a fresh %s', hull => {
+    const c = createHeist(hull), before = snapshotBattle(c), available = candidates(c);
+    expect(suggestParty(c, available, [])).toEqual(two);
+    expect(suggestParty(c, available, ['rook'])).toEqual(['rook']);
+    expect(snapshotBattle(c)).toBe(before);
+    expect(c.enemy.rooms.filter((_, i) => chestHere(c, i))).toHaveLength(1);
+    expect(raidReport(c, null, true)?.action).toBe('muster');
+    expect(raidReport(c, null, false)).toBeNull();
+  });
+
+  it('distinguishes a tied fight, a cooling hook and an incoming escort', () => {
+    const c = createHeist('brigantine'); board(c, ['nell']);
+    const view = () => raidReport(c, mission(c, c.player.crew, true), true);
+    until(c, q => atChest(q).party.length === 1);
+    expect(view()?.subject).toContain('Blocked');
+    expect(view()?.detail).toContain('Hook ready');
+    expect(view()?.action).toBeUndefined();
+    until(c, q => !q.boarding.hooks.player.cooldown);
+    expect(view()?.action).toBe('muster');
+    expect(candidates(c).map(p => p.id)).not.toContain('nell');
+    board(c, ['vesper']);
+    expect(view()?.detail).toBe('Help on the way');
+    expect(view()?.action).toBeUndefined();
+  });
+
+  it('follows the living carrier, including after the selection changes', () => {
+    const c = createHeist('brigantine'); board(c);
+    until(c, q => q.raid!.chest.state === 'carried');
+    expect(raidReport(c, null, true)).toMatchObject({ subject: 'Nell has the chest', action: 'recall' });
+    expect(chestHere(c, chestRoom(c))).toBe(false);
+    recall(c);
+    until(c, q => carrier(q)?.transit?.phase === 'crossing');
+    expect(raidReport(c, null, true)?.subject).toContain('Nell');
+    expect(raidReport(c, null, true)?.detail).toContain('Crossing');
+    until(c, q => !!q.result);
+    expect(raidResult(c).line).toContain('10 of 10');
+    expect(raidResult(c).title).toBe('Chest secured');
+  });
+});
+
 function next(v: Cruise) {
   expect(setSail(v).ok).toBe(true);
   return toBattle(v)!;
@@ -205,6 +278,31 @@ function arrive(v: Cruise, leg: number) {
 }
 
 describe('optional pay chest in a fleet voyage', () => {
+  it('resumes a pre-raid save on leg three without resetting its battle', () => {
+    const v = createCruise(12, 'brigantine', 0);
+    arrive(v, 3);
+    const c = next(v);
+    delete c.raid;
+    for (let i = 0; i < 10; i++) advance(c);
+    const restored = resumeBattle(v, snapshotBattle(c))!;
+    expect(restored.raid).toBeUndefined();
+    expect(restored.elapsed).toBe(c.elapsed);
+  });
+
+  it('does not pay for a delivered chest after an escape', () => {
+    const v = createCruise(12, 'brigantine', 0);
+    arrive(v, 3);
+    const before = v.gold, c = next(v);
+    c.raid!.chest = { state: 'home', by: 'nell' };
+    c.elapsed = 50; setHelm(c, 'disengage'); c.helm!.gap = ESCAPE_GAP;
+    advance(c);
+    expect(c.result).toBe('escaped');
+    expect(settle(v, c).ok).toBe(true);
+    expect(v.gold).toBe(before);
+    expect(v.settled['3:chest']).toBeUndefined();
+    expect(restoreCruise(snapshotCruise(v)).status).toBe('ok');
+  });
+
   it.each([3, 5])('pays once on leg %i and preserves the normal result and next harbour', leg => {
     const v = createCruise(12, 'brigantine', 0);
     arrive(v, leg);

@@ -4,6 +4,7 @@
  * Nothing here feeds back into the battle.
  */
 import { BOARDING, engaged, type ShipId } from '../boarding';
+import { chestRoom } from '../cargo-raid';
 import { stationWorker, type Combat, type Pirate } from '../combat';
 import { taskOf, type Task } from '../duty';
 import { station } from '../explore/crew';
@@ -25,6 +26,9 @@ export interface Pose {
 export interface Spot { space: number; x: number }
 
 const LANES = [158, 236, 312, 388, 118, 274, 350, 196, 420];
+// Face the guard across the chest. Leave room for both cutlasses to swing
+// and for a second raider to stand behind the first.
+const RAIDERS = [303, 400, ...LANES], GUARDS = [115, ...LANES];
 const SLIDE = 420;
 /** Boarders come over the bow and land just inside it. */
 const LANDING = 370;
@@ -57,7 +61,11 @@ export class Places {
         const holder = worker ?? here.find(p => old(p)?.x === tool && p.health > 0 && !leaving.includes(p)) ?? here.find(p => p.faction === ship && p.health > 0 && !leaving.includes(p));
         const second = this.second(c, ship, space), mate = second?.who && second.who !== holder ? second.who : null;
         const taken = new Set<number>(holder ? [tool] : []); if (mate) taken.add(second!.x);
-        const free = () => LANES.find(x => [...taken].every(t => Math.abs(t - x) > 44)) ?? LANES.find(x => !taken.has(x)) ?? 158;
+        const prize = ship === 'enemy' && c.raid && space === chestRoom(c);
+        const free = (p: Pirate) => {
+          const lanes = !prize ? LANES : p.faction === 'player' ? RAIDERS : GUARDS;
+          return lanes.find(x => [...taken].every(t => Math.abs(t - x) > 44)) ?? lanes.find(x => !taken.has(x)) ?? 158;
+        };
         for (const p of here) if (p !== holder && p !== mate) { const spot = old(p); if (spot && !taken.has(spot.x)) taken.add(spot.x); }
         const kept = new Set<number>(taken.size && holder ? [tool] : []); if (mate) kept.add(second!.x);
         for (const p of here) {
@@ -65,7 +73,7 @@ export class Places {
           let x = tool;
           if (leaving.includes(p)) x = LANDING - 52 * (leaving.indexOf(p) % 6);
           else if (p === mate) x = second!.x;
-          else if (p !== holder) { x = spot && !kept.has(spot.x) ? spot.x : free(); taken.add(x); kept.add(x); }
+          else if (p !== holder) { x = spot && !kept.has(spot.x) ? spot.x : free(p); taken.add(x); kept.add(x); }
           this.spots.set(key, { space, x });
           if (p.travel > 0) continue;
           const at = this.stood.get(p.id);
@@ -156,7 +164,14 @@ export class Cast {
       last = { room, x, next, nextX: ends ? this.places.goal(ship, p) : hatch };
       this.strides.set(p.id, last);
     }
-    const done = backtrack ? step / STEP_SECONDS : 1 - step / STEP_SECONDS;
+    let done = backtrack ? step / STEP_SECONDS : 1 - step / STEP_SECONDS;
+    // A group recalled in one tap walks the very same path at the very same time.
+    // Ease them past each other within a step. They still hit each ladder and
+    // arrive in each room on the simulation's exact tick.
+    const prize = c.raid?.chest;
+    if (prize?.state === 'carried' && p.faction === 'player' && t?.retreat && !backtrack) {
+      done += (prize.by === p.id ? .6 : -.6) * done * (1 - done);
+    }
     const point = along(at(room, last.x), at(next, last.nextX), plan.spaces[room].col * W + hatch, done);
     const facing = (point.heading * (backtrack ? -1 : 1) || 1) as -1 | 1;
     return { ...base, room, x: point.x, y: point.y, facing, action: point.climbing ? 'climb' : 'walk' };
