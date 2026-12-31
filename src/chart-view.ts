@@ -39,7 +39,7 @@ export function stopOffers(run: RunState, id: string): { arrival: string[]; offe
   const arrival = p.ok && !p.fatal ? [...p.salvage ? [`◈ Wreck in rough water: +${p.salvage} gold${p.rough ? `, −${hullText(p.rough, ROUGH)} hull` : ''}`] : [], ...dueAt(run, n.depth, p.damage + p.rough).map(d => `${d.later.by}: ${d.effect}`)] : [];
   if (n.encounterId) return { arrival, offers: `Offers: ${offersText(n.encounterId).join(' <i>or</i> ')}` };
   const enemy = enemyAt(n), habit = enemy && PROFILES[enemy].habit;
-  if (n.kind === 'battle') return { arrival, offers: `${habit ? `⚠ ${upper(habit)} · ` : ''}+${REWARDS.battle} gold if you sink her` };
+  if (n.kind === 'battle') return { arrival, offers: p.ok && p.fatal ? '' : `${habit ? `⚠ ${upper(habit)} · ` : ''}+${REWARDS.battle} gold if you sink her` };
   if (n.kind !== 'boss' || !atApproach(run)) return { arrival, offers: '' };
   return { arrival, offers: run.refit ? `✓ The last shipwright ${REFITS[run.refit].done}.` : '' };
 }

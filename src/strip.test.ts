@@ -89,6 +89,8 @@ describe('one ship from chart to journal', () => {
     const run = atRig(), node = nodeAt(run.chart, run.currentNode)!, name = 'The Black Fin salvage rig'; expect(nodeName(node)).toBe(name);
     expect(stopOffers(run, node.id).offers).toBe('⚠ Her boarders strip your Cargo hold · +35 gold if you sink her');
     const fin = run.chart.nodes.find(n => n.depth === 2)!; expect(stopOffers(run, fin.id).offers).toBe('+35 gold if you sink her');
+    const lost = createRun(22), first = passages(lost.chart, lost.currentNode)[0].to; commitJump(lost, first); completeVisit(lost, lost.activeVisit!.id, { kind: 'encounter', choice: 1 });
+    lost.fogFront = 5; lost.fogContacts = 1; expect(stopOffers(lost, passages(lost.chart, first)[0].to).offers).toBe('');
     const c = openBattle(run, false); expect(enemyOf(c)).toBe('salvage');
     expect(commandPrompt(c, createCommandUI(shipInText(enemyOf(c)))).primary.text).toBe('Sink the Black Fin salvage rig: her boarders strip your Cargo hold. Cannons repeat at enemy Cannons. Aim with ✹ Cannons, then Resume ▶.');
     c.paused = false; play(c, 60, () => c.strip!.taken > 0); c.enemy.hull = 0; step(c, .1); const gold = run.gold;

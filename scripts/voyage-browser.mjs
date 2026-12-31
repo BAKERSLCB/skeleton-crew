@@ -560,8 +560,8 @@ async function chainshot(v, url) {
   await v.press('[data-load="roundshot"]', { scrolls: true }); await v.says('.port-balances', /Roundshot.*Black Fin cutlasses$/); await v.reload(); await v.purse(); await v.docked();
   await v.press('[data-item="chainshot"]', { scrolls: true }); await loaded('.port-load', 'Roundshot', 'chainshot');
   await v.leavePort();
-  await v.sail('sea-4-0', /battle/); await v.opening(); await v.aim(0); await v.resume();
-  // No tip in this fight: the one line has to name the fire shot as it is marked, though a hook lands on the manned guns just then (#16).
+  await v.sail('sea-4-0', /battle/); await v.opening(); await v.aim(0); await v.press('[data-crew="nell"]'); await v.press(v.room('player', 4)); await v.resume();
+  // No tip in this fight: the one line has to name the fire shot as it is marked, though a hook lands on the hold Nell keeps just then (#16, #27).
   const marked = v.$('.room-hit[data-enemy="false"][aria-label*="fire shot aimed here"]');
   for (let i = 0; i < 60 && !await marked.count(); i++) assert.equal(await v.page.evaluate(() => window.voyageAdvance(1)), 'running');
   await v.says('#hint-primary', /^⚠ Fire shot at your .* Send crew there to smother it\.$/); await v.snap('fire-second-fight');
@@ -587,7 +587,7 @@ async function fogDefeat(v, url) {
   await v.sail('sea-1-2', /Dead Man’s Table.*Wreck in rough water: \+15 gold, −10 hull.*Treacherous passage · Fog \+2 → front 0, separation 1Offers: −15 gold · two stops on: up to \+35 hull or \+28 gold · −16 hull$/, 15); await v.answer(0, -15);
   await v.says('.status-strip', /WAYWARD 170\/180/);
   await marked('sea-2-2', '⚠ −40 HULL ◈+15');
-  await v.sail('sea-2-2', /Treacherous.*−30 hull, then you slip clear → front 1, separation 1$/, 15); await v.opening(); await v.says('#player-hull', /^130\/180$/);
+  await v.sail('sea-2-2', /Treacherous.*−30 hull, then you slip clear → front 1, separation 1\+35 gold if you sink her$/, 15); await v.opening(); await v.says('#player-hull', /^130\/180$/);
   await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1);
   await v.resume(); await v.keep('cutlasses');
   await v.says('.status-strip', /Front 1 · Separation 1 · Next contact is fatal/);
