@@ -110,7 +110,7 @@ export function harbourView(cruise: Cruise): HarbourView | null {
     const shared = { ...base(o.id, canBuy(cruise, o.id)), cost: o.price };
     if (o.repair && 'hull' in o.repair) return { ...shared, action: 'repair', title: 'Timber for the hull', text: shared.settled ? 'Already nailed on.' : `Hull ${player.hull} to ${player.hull + o.repair.hull} of ${player.maxHull}.` };
     if (o.repair) return { ...shared, action: 'repair', title: `Mend ${spaceName(asFitted(cruise), o.repair.room)}`, text: shared.settled ? 'Already put right.' : `Condition ${o.repair.health} to 100.` };
-    return o.item === 'chain' ? { ...shared, action: 'buyFitting', title: 'Chain shot', text: 'Tears sails and rigging, and does less to the hull.' }
+    return o.item === 'chain' ? { ...shared, action: 'buyFitting', title: 'Chain shot', text: 'Tears sails, which slows her. Does less to the hull.' }
       : { ...shared, action: 'buyFitting', title: ITEM_NAMES[o.item!].name, text: ITEM_NAMES[o.item!].text };
   });
   const cove = (): OfferView[] => [{ ...base(coveId(leg), canRest(cruise)), action: 'rest', title: 'Rest here', cost: 0,

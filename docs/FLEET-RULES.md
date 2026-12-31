@@ -35,9 +35,9 @@ A space has a condition when the ship holds a room for it (`ship.rooms[id]`). Ev
 | A clean hit, against the same gun's round shot | Hull | Rigging bay | Other rooms |
 | --- | ---: | ---: | ---: |
 | Round shot | 1 | 1 | 1 |
-| Chain shot | ½ | 2 | ½ |
+| Chain shot | 0.6 | 3 | ½ |
 
-A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in two hits and carries it away in five. Chain takes 40: one and three. The ward takes its share first and stops chain more easily, because it is lighter.
+A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in two hits and carries it away in five. Chain takes 60: one and two. The ward takes its share first, the same number of points off either ball, so chain loses more to it. With one gun against a working ward, chain does about half of round shot's damage to her hull and about 2½ times to her canvas. Her crew sews 3 health a second in between. So chain is for keeping her from getting away, and round shot still sinks her ([measured](FLEET-BALANCE.md)).
 
 ## Sails and canvas
 
