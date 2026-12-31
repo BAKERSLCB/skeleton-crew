@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BELL, bearer, bellInfo, bellLine, bellTag, bellWon } from './bell';
+import { BELL_ORDERS, compareBell } from './benchmark-salvage';
 import { BOARDING, moveCrewById, queueBoard, queueRetreat } from './boarding';
 import { passages } from './chart';
 import { stopOffers } from './chart-view';
@@ -183,3 +184,11 @@ describe('what the captain is told', () => {
     expect(brine()!.strip).toBe('coming'); expect(commandPrompt(c, ui).primary).toEqual({ text: threatText(brine()!), tone: 'danger' });
   });
 });
+
+it('comes home for a captain who calls at once or ten seconds late, never for one who forgets', () => {
+  const [without, quick, two, late, never, gunner] = compareBell([1, 2, 3, 4]); expect(BELL_ORDERS).toHaveLength(6);
+  for (const r of [without, quick, two, late, never, gunner]) expect(r.wins, r.orders).toBe(4);
+  for (const r of [quick, two, late]) { expect(r.brought, r.orders).toBe(4); expect(r.down, r.orders).toBe(0); expect(r.hullLoss, r.orders).toBeLessThan(without.hullLoss + 5); }
+  for (const r of [without, never, gunner]) expect(r.brought, r.orders).toBe(0);
+  expect(never.down).toBe(1);
+}, 60_000);
