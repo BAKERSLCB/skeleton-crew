@@ -1,11 +1,18 @@
-import { ROOM_NAMES, type Combat } from './combat';
+import { postOf, ROOM_NAMES, type Combat } from './combat';
+import { postOffer } from './commands';
 import { allCrew, type CommandMode, type ShipId } from './boarding';
+import { jobOf, jobText } from './enemy-crew';
+import { healingText } from './readouts';
+import type { WeaponId } from './equipment';
 import './boarding.css';
-export interface BoardingViewState { combat: Combat; selectedId: string | null; mode: CommandMode }
-export interface BoardingCommands { selectCrew: (id: string) => void; setMode: (mode: CommandMode) => void; retreat: (id: string) => void; cancel: (id: string) => void }
+export interface BoardingViewState { combat: Combat; selectedId: string | null; mode: CommandMode; prompt?: { primary: { text: string }; secondary: string };
+  /** Buttons for the owned weapons, before the first shot only (#25). */
+  weapons?: string }
+export interface BoardingCommands { selectCrew: (id: string) => void; setMode: (mode: CommandMode) => void; retreat: (id: string) => void; cancel: (id: string) => void; makePost: (id: string) => void; load?: (weapon: WeaponId) => void }
 export function locationLabel(p: ReturnType<typeof allCrew>[number]): string {
   if (p.transit) return `${p.transit.phase === 'crossing' ? 'Transit' : p.shipId === p.faction ? 'Home' : 'Abroad'} · ${p.transit.retreat ? 'Retreat' : 'Board'}: ${p.transit.phase} → ${p.transit.destinationShip} ${ROOM_NAMES[p.transit.destinationRoom]}${p.transit.remaining ? ` (${p.transit.remaining.toFixed(1)}s)` : ''}`;
-  return `${p.shipId === p.faction ? 'Home' : 'Abroad'} · ${ROOM_NAMES[p.room]}${p.travel ? ` → ${ROOM_NAMES[p.destination]}` : ''}`;
+  const job = jobOf(p);
+  return `${p.shipId === p.faction ? 'Home' : 'Abroad'} · ${ROOM_NAMES[p.room]}${p.travel ? ` → ${ROOM_NAMES[p.destination]}` : ''}${job ? ` · ${jobText(job)}` : ''}`;
 }
 export function roomActionLabel(mode: CommandMode, ship: ShipId, room: number): string {
   return `${mode === 'board' ? 'Board' : mode === 'aim' ? 'Aim cannons at' : mode === 'move' ? 'Move crew to' : mode === 'retreat' ? 'Retreat via' : 'Inspect'} ${ship} ship ${ROOM_NAMES[room]}`;
@@ -17,15 +24,16 @@ export function mountBoarding(root: HTMLElement, read: () => BoardingViewState, 
   const roster = document.createElement('div'); roster.className = 'boarding-roster';
   const status = document.createElement('p'); status.setAttribute('role', 'status');
   const actions = document.createElement('div'); actions.className = 'boarding-actions';
-  const enemies = document.createElement('div'); enemies.className = 'boarding-roster';
-  const actionButtons = ['board', 'retreat', 'cancel'].map(action => {
+  const enemies = document.createElement('div'); enemies.className = 'boarding-roster enemy-roster'; enemies.setAttribute('aria-label', 'Enemy crew (information only)');
+  const actionButtons = ['board', 'retreat', 'cancel', 'post'].map(action => {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.action = action;
-    b.textContent = action === 'board' ? 'Board → choose enemy room' : action === 'retreat' ? 'Retreat to home Cargo' : 'Cancel pending order';
+    b.textContent = action === 'board' ? 'Board → choose enemy room' : action === 'retreat' ? 'Retreat to home Cargo' : action === 'cancel' ? 'Cancel pending order' : 'Make this their post';
     actions.append(b); return b;
   });
-  panel.append(roster, status, actions, enemies);
+  const guns = document.createElement('div'); guns.className = 'boarding-actions boarding-guns'; guns.setAttribute('role', 'group'); guns.setAttribute('aria-label', 'Load for this fight');
+  panel.append(roster, status, actions, guns, enemies);
   let disposed = false;
-  function renderRoster(container: HTMLElement, crew: Combat['player']['crew'], selectedId: string | null, finished: boolean, enemy: boolean) {
+  function renderRoster(c: Combat, container: HTMLElement, crew: Combat['player']['crew'], selectedId: string | null, finished: boolean, enemy: boolean) {
     for (const card of Array.from(container.querySelectorAll<HTMLButtonElement>('button'))) {
       if (!crew.some(p => p.id === card.dataset.crew)) card.remove();
     }
@@ -33,22 +41,32 @@ export function mountBoarding(root: HTMLElement, read: () => BoardingViewState, 
       let card = Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(b => b.dataset.crew === p.id);
       if (!card) { card = document.createElement('button'); card.type = 'button'; card.dataset.crew = p.id; }
       card.setAttribute('aria-pressed', String(p.id === selectedId));
-      const text = `${enemy ? '◆ Enemy ' : '● '}${p.name} · ${Math.ceil(p.health)} HP · ${locationLabel(p)}`;
+      // Expanded crew view: name, trait, vitals and the real location/order.
+      const healing = healingText(c, p);
+      const text = `${enemy ? '◆ Enemy ' : '● '}${p.name}${enemy ? '' : ` · ${p.trait}`} · ${Math.ceil(p.health)} HP${enemy ? '' : ` · ${Math.round(p.morale)} morale`} · ${p.health <= 0 ? 'Incapacitated' : locationLabel(p)}${healing ? ` · ${healing}` : ''}${enemy ? '' : ` · Post: ${ROOM_NAMES[postOf(p)]}`}`;
       if (card.textContent !== text) card.textContent = text;
-      card.disabled = finished;
+      card.disabled = finished || enemy;
+      if (enemy) card.setAttribute('aria-disabled', 'true');
       if (container.children[index] !== card) container.insertBefore(card, container.children[index] ?? null);
     });
   }
   function render() {
     if (disposed) return;
-    const { combat: c, selectedId, mode } = read();
-    renderRoster(roster, c.player.crew, selectedId, !!c.result, false);
-    renderRoster(enemies, c.enemy.crew, selectedId, !!c.result, true);
+    const { combat: c, selectedId, mode, prompt, weapons = '' } = read();
+    if (guns.dataset.shown !== weapons) { guns.innerHTML = weapons; guns.dataset.shown = weapons; guns.hidden = !weapons; }
+    renderRoster(c, roster, c.player.crew, selectedId, !!c.result, false);
+    renderRoster(c, enemies, c.enemy.crew, selectedId, !!c.result, true);
     const p = c.player.crew.find(p => p.id === selectedId);
     const cooldown = c.boarding.hooks.player.cooldown;
-    const text = `${mode} · ${cooldown > 0 ? `Hook cooling down (${Math.ceil(cooldown)}s)` : 'Hook ready'}${p?.health === 0 ? ' · Crew incapacitated' : ''}`;
+    const hook = cooldown > 0 ? `Hook cooling down (${Math.ceil(cooldown)}s)` : 'Hook ready';
+    const text = prompt ? `${prompt.primary.text}${prompt.secondary ? ` ${prompt.secondary}` : ''} · ${hook}` : `${mode} · ${hook}${p?.health === 0 ? ' · Crew incapacitated' : ''}`;
     if (status.textContent !== text) status.textContent = text;
     for (const b of actionButtons) {
+      if (b.dataset.action === 'post') {
+        const post = postOffer(c, p), label = `Make this their post${post === null ? '' : `: ${ROOM_NAMES[post]}`}`;
+        b.hidden = post === null; if (b.textContent !== label) b.textContent = label;
+        continue;
+      }
       b.hidden = !p || (b.dataset.action === 'board' ? p.shipId !== 'player' : b.dataset.action === 'retreat' ? p.shipId === 'player' : !p.transit);
       b.disabled = !p || !!c.result || p.health <= 0 || p.transit?.phase === 'crossing' || (b.dataset.action === 'board' && cooldown > 0);
     }
@@ -56,13 +74,19 @@ export function mountBoarding(root: HTMLElement, read: () => BoardingViewState, 
   const click = (event: Event) => {
     const b = (event.target as Element).closest<HTMLButtonElement>('button'); if (!b || b.disabled || !panel.contains(b)) return;
     const state = read(); if (state.combat.result) return;
-    if (b.dataset.crew) commands.selectCrew(b.dataset.crew);
+    const weapon = b.dataset.load as WeaponId | undefined;
+    if (weapon) commands.load?.(weapon);
+    else if (b.dataset.crew) commands.selectCrew(b.dataset.crew);
     else if (state.selectedId) {
       if (b.dataset.action === 'board') commands.setMode('board');
       else if (b.dataset.action === 'retreat') commands.retreat(state.selectedId);
       else if (b.dataset.action === 'cancel') commands.cancel(state.selectedId);
+      else if (b.dataset.action === 'post') commands.makePost(state.selectedId);
     }
     render();
+    // The post button leaves once used; keep keyboard focus inside the dialog.
+    if (weapon) guns.querySelector<HTMLElement>(`[data-load="${weapon}"]`)?.focus({ preventScroll: true });
+    if (b.hidden && panel.isConnected) roster.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
   };
   panel.addEventListener('click', click); render();
   return { render, dispose() { disposed = true; panel.removeEventListener('click', click); panel.remove(); } };

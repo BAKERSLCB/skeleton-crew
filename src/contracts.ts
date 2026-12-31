@@ -1,18 +1,37 @@
 import { moveCrew, type Combat, type Ship } from './combat';
 import type { Chart } from './chart';
+import { validLocation } from './plans';
+import type { CrewMemory, MutinyState } from './crew-memory';
+import type { Owed } from './owed';
+import type { RefitId } from './shipwright';
+import type { Spoils } from './spoils';
+import type { Ending, Tale } from './recap';
 
 // C owns concrete equipment identifiers/definitions. These structural slots allow
 // the handoff to compile before C exists; no shop/equipment logic lives here.
-export interface Equipment { weapon: 'roundshot' | 'chainshot'; charms: string[] }
+export interface Equipment { weapon: 'roundshot' | 'chainshot'; charms: string[];
+  /** Bought weapons that are not loaded (#25, arsenal.ts); absent while there are none. */
+  stowed?: ('roundshot' | 'chainshot')[] }
 export type CommandMode = 'inspect' | 'move' | 'aim' | 'board' | 'retreat';
 export type Screen = 'map' | 'encounter' | 'battle' | 'port' | 'end';
-export interface Visit { id: string; nodeId: string; stock?: unknown }
+/** `battleSeed` is fixed at arrival so a reloaded battle reproduces the same opening (#21). */
+export interface Visit { id: string; nodeId: string; stock?: unknown; battleSeed?: number }
+/** Teaching tips already acknowledged or skipped on this voyage (#14). `fire` (#16) is absent until its tip was shown, as in older saves. */
+export interface TutorialState { aim: boolean; hook: boolean; fire?: boolean }
 export interface RunState {
   seed: number; player: Ship; gold: number; equipment: Equipment; chart: Chart;
   currentNode: string; activeVisit: Visit | null; clearedNodeIds: string[];
   journal: string[]; terminalOutcome: 'win' | 'lose' | null; terminalReason: string;
   fogFront: number; fogContacts: number; screen: Screen; arrival: number;
-  pendingTransition: boolean;
+  pendingTransition: boolean; tutorial: TutorialState;
+  /** Per-pirate memories, loyalty and marks; and the voyage's mutiny state (Wave 2). */
+  memory: CrewMemory; mutiny: MutinyState;
+  /** Promises from stories, still to come true (#23), and the one job done at the final approach (#26). */
+  owed?: Owed[]; refit?: RefitId;
+  /** The choice after the first battle won (#24). Absent on a voyage saved before there was one. */
+  spoils?: Spoils;
+  /** What happened, for the end of the voyage, and how it ended (#33). */
+  tale: Tale; ending?: Ending;
 }
 export interface MountedView { dispose(): void }
 export type CommandResult = { ok: true } | { ok: false; reason: string };
@@ -25,10 +44,10 @@ export interface BoardingAdapter {
   mount(root: HTMLElement, read: () => { combat: Combat; selectedCrewId: string | null; mode: CommandMode }, commands: { selectCrew(id: string): void; board(): void; retreat(): void }): MountedView;
 }
 export interface PortAdapter {
-  createPortStock(seed: number, nodeId: string): unknown;
+  createPortStock(seed: number, nodeId: string, expanded?: boolean): unknown;
   quotePurchase(run: RunState, stock: unknown, itemId: string): unknown;
   purchase(run: RunState, stock: unknown, itemId: string): CommandResult;
-  mount(root: HTMLElement, read: () => RunState, commands: { buy(itemId: string): CommandResult; leave(): void }): MountedView;
+  mount(root: HTMLElement, read: () => RunState, commands: { buy(itemId: string): CommandResult; load?(weapon: Equipment['weapon']): CommandResult; leave(): void }): MountedView;
 }
 export interface FeatureAdapters {
   boarding?: BoardingAdapter;
@@ -45,7 +64,7 @@ export function ownedCrewId(ship: Ship, index: number): string {
   return (ship.crew[index] as Ship['crew'][number] & { id?: string }).id || `initial-${index}`;
 }
 export function routeRoomOrder(combat: Combat, mode: CommandMode, selectedCrewId: string | null, shipId: 'player' | 'enemy', room: number, features: FeatureAdapters): CommandResult {
-  if (combat.result || room < 0 || room >= 6 || !Number.isInteger(room)) return { ok: false, reason: 'Order unavailable' };
+  if (combat.result || !validLocation(combat[shipId], room) || (!combat[shipId].rooms[room] && mode !== 'move')) return { ok: false, reason: 'Order unavailable' };
   if (!combat.paused) { combat.paused = true; return { ok: false, reason: 'Paused. Give an order now.' }; }
   if (mode === 'aim' && shipId === 'enemy') { combat.target = room; return { ok: true }; }
   if (!selectedCrewId) return { ok: false, reason: 'Select a pirate first' };

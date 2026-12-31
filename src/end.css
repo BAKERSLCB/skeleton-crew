@@ -1,0 +1,36 @@
+/* The end of a voyage and past voyages (#33). The replay button stays in view while the story scrolls. */
+.end-screen{max-width:1040px;margin:0 auto;padding:28px max(24px,env(safe-area-inset-right)) 0 max(24px,env(safe-area-inset-left))}
+.end-screen .eyebrow{text-transform:uppercase;margin-bottom:12px}
+.end-screen .intro-copy{font-size:16px;color:#e5e6d2;margin:14px 0 0}
+.end-why{font-size:14px;line-height:1.5;color:#afc0b3;margin:8px 0 0}
+.end-screen .end-stats{margin:20px 0}
+.end-tale h2{font:600 11px var(--mono);letter-spacing:.5px;color:var(--brass);margin:0 0 6px}
+.end-tale>*+h2{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.end-highlight{font-size:17px;line-height:1.4;margin:0;color:var(--mint)}
+.end-gains{font-size:14px;line-height:1.5;margin:0}
+.end-tale .log{margin:0;font-size:13px}
+.end-route{display:flex;flex-wrap:wrap;gap:4px 0;list-style:none;margin:0;padding:0;font-size:14px;line-height:1.5}
+.end-route li:not(:last-child)::after{content:'→';color:var(--brass);padding:0 8px}
+.end-actions{position:sticky;bottom:0;margin:16px 0 0;padding:10px 0 max(10px,env(safe-area-inset-bottom));background:var(--ink);border-top:1px solid var(--line)}
+.past-voyages{list-style:none;margin:0;padding:0}
+.past-voyages>li{border-top:1px solid var(--line);padding:10px 0 12px}
+.past-voyages h3{font-size:17px;font-weight:normal;margin:0 0 4px;color:#efc0ad}
+.past-voyages [data-ending="victory"] h3{color:var(--mint)}
+.past-voyages h3 small{font:12px var(--mono);color:#afc0b3;margin-left:6px}
+.past-voyages p{font-size:14px;line-height:1.5;margin:0 0 4px;overflow-wrap:anywhere}
+.past-voyages .past-counts{font:12px/1.5 var(--mono);color:var(--brass)}
+.past-voyages .end-route{font-size:13px;margin-bottom:4px}
+.past .modal{padding-bottom:0}
+.past .dialog-actions{position:sticky;bottom:0;margin:0;padding:12px 0;background:#10272d;border-top:1px solid var(--line)}
+@media(min-width:640px){.end-body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px}}
+@media(max-height:470px) and (orientation:landscape){
+.end-screen{padding-top:12px}.end-screen h1{font-size:26px}.end-screen .eyebrow{margin-bottom:6px}.end-body{gap:24px}
+.end-screen .intro-copy{font-size:14px;margin-top:8px}.end-why{font-size:13px;margin-top:4px}
+.end-screen .end-stats{gap:24px;margin:12px 0}.end-stats b{font-size:22px;margin-bottom:2px}.end-highlight{font-size:15px}
+.end-actions{margin-top:8px;padding:6px 0 max(6px,env(safe-area-inset-bottom))}
+}
+/* Lower still, the title and the figures take one line each, so all of them stand above the buttons before any scrolling (#34). */
+@media(max-height:374px) and (orientation:landscape){.end-screen{padding-top:8px}.end-screen h1{font-size:24px}.end-screen h1 br{display:none}.end-screen .end-stats{gap:6px 18px;margin:8px 0;flex-wrap:wrap}.end-screen .end-stats span{white-space:nowrap}.end-stats b{display:inline;font-size:20px;margin:0}}
+.start-extras{display:flex;gap:10px}
+.start-actions .start-extras button{flex:1 1 auto;width:auto;white-space:nowrap}
+@media(max-width:700px){.start-actions .start-extras button{padding-inline:12px;font-size:11px}}

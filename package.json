@@ -3,6 +3,6 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "scripts": { "dev": "vite --host 0.0.0.0", "build": "tsc --noEmit && vite build", "preview": "vite preview --host 0.0.0.0", "test": "vitest run" },
-  "devDependencies": { "typescript": "~5.9.3", "vite": "^7.1.12", "vitest": "^3.2.4" }
+  "scripts": { "dev": "vite --host 0.0.0.0", "build": "tsc --noEmit && npm run build:ink && vite build", "build:ink": "vite build --mode ink", "preview": "vite preview --host 0.0.0.0", "test": "vitest run", "test:browser": "node scripts/voyage-browser.mjs", "benchmark": "vite-node scripts/benchmark.ts" },
+  "devDependencies": { "playwright": "1.63.0", "typescript": "~5.9.3", "vite": "^7.1.12", "vitest": "^3.2.4" }
 }

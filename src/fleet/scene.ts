@@ -1,0 +1,235 @@
+import { live } from './alerts';
+import type { ShipId } from '../boarding';
+import type { Combat } from '../combat';
+import { helmsman, orderOf, thrustOf } from '../helm';
+import { ocean } from '../decks/tide';
+import { black, paper } from '../decks/palette';
+import { drawBehind, drawFront } from '../explore/bay-live';
+import { drawBays } from '../explore/bays';
+import { drawFlags, drawHull, drawSwell } from '../explore/hull';
+import { lookKey, type Look } from '../explore/look';
+import { drawOars } from '../explore/oars';
+import { H, W, type Bay, type Kind, type Vessel } from '../explore/ships';
+import type { Camera, Side } from '../horizon/camera';
+import { bounds, sides } from '../horizon/scene';
+import type { Threat } from '../threats';
+import { effects, type Shows } from './effects';
+import { person } from './figures';
+import type { Pose } from './people';
+import { roomStates } from './room-state';
+import { shipLook } from './ship-look';
+import { oarReport } from '../oars';
+import { kindAt, spaceName } from '../plans';
+
+type Brush = CanvasRenderingContext2D;
+export const SHIP: Record<Side, ShipId> = { 0: 'player', 1: 'enemy' };
+const layer = () => document.createElement('canvas').getContext('2d')!;
+
+export interface View {
+  c: Combat; vessels: [Vessel, Vessel]; poses: Pose[]; now: number;
+  picked: ReadonlySet<string>; trails: { points: { x: number; y: number }[]; ship: ShipId; color: string }[];
+  aiming: boolean; aimed: ReadonlySet<number>; boarding: boolean; labels: boolean; quiet: boolean; threats: Threat[]; shows: Shows;
+  /** Real seconds since the battle ended. The loser goes down behind the waves. */
+  ending: number;
+}
+
+// One static texture per visible hull, at most 4 megapixels each.
+function bakeHull(c: Brush, ship: Vessel, look: Look) {
+  const w = ship.cols * W + 470, h = ship.rise + ship.decks * H + 120, s = Math.min(1.4, Math.sqrt(4_000_000 / (w * h)));
+  c.canvas.width = Math.ceil(w * s); c.canvas.height = Math.ceil(h * s);
+  c.scale(s, s); c.translate(235, ship.rise);
+  c.lineJoin = c.lineCap = 'round';
+  drawHull(c, ship, look);
+}
+const bakeBays = (c: Brush, ship: Vessel, look: Look) => drawBays(c, ship, { live: true, landmarks: true, look });
+
+/** Seconds for a beaten ship to go under. */
+export const SINKING = 5;
+/** How far under a ship is, 0 to 1. Only the beaten one goes down; with reduced motion she is gone at once. */
+export const sinking = (result: Combat['result'], side: Side, ending: number, quiet: boolean) =>
+  result !== (side ? 'win' : 'lose') ? 0 : quiet ? 1 : Math.min(1, ending / SINKING);
+/** Air and spray where the hull goes through the surface. */
+function foam(c: Brush, ship: Vessel, t: number) {
+  const { cols, decks } = ship;
+  for (let i = 0; i < cols * 5; i++) {
+    const x = (i * 97 % 100) / 100 * cols * W, k = (t * .9 + i * .37) % 1, r = 10 + 26 * k;
+    c.globalAlpha = (1 - k) * .9; c.beginPath(); c.arc(x, decks * H + 74 - 60 * k, r, 0, 2 * Math.PI);
+    c.fillStyle = i % 3 ? paper : '#8fd9d4'; c.fill(); c.lineWidth = 5; c.strokeStyle = black; c.stroke();
+  }
+  c.globalAlpha = 1;
+}
+
+export class Sea {
+  private sky = layer();
+  private hulls = [layer(), layer()];
+  private spare = layer();
+  /** The second half of a repaint is still to come, so draw again even in a pause. */
+  get unfinished() { return !!(this.next[0] || this.next[1]); }
+  private hull: (Vessel | undefined)[] = [];
+  private next: ({ key: string } | null)[] = [null, null];
+  private baked: string[] = [];
+  private far = [0, 1].map(() => ({ c: layer(), ship: undefined as Vessel | undefined, scale: 0, at: 0 }));
+  private c: Brush;
+  constructor(canvas: HTMLCanvasElement) { this.c = canvas.getContext('2d', { alpha: false })!; }
+  /** A new ship is painted at once. New canvas on the same ship is painted out of sight, half in each of two frames, so a torn sail costs no stutter. */
+  private bake(side: Side, ship: Vessel, look: Look, key: string) {
+    if (this.baked[side] === key) { this.next[side] = null; return; }
+    const next = this.next[side];
+    if (this.hull[side] === ship && next?.key !== key) {
+      // One ship at a time: the other takes her turn once the spare is free.
+      if (!this.next[side ? 0 : 1]) { bakeHull(this.spare, ship, look); this.next[side] = { key }; }
+      return;
+    }
+    if (this.hull[side] === ship) { bakeBays(this.spare, ship, look); [this.hulls[side], this.spare] = [this.spare, this.hulls[side]]; }
+    else { bakeHull(this.hulls[side], ship, look); bakeBays(this.hulls[side], ship, look); this.hull[side] = ship; }
+    this.baked[side] = key; this.next[side] = null;
+  }
+  resize(w: number, h: number) {
+    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    for (const c of [this.c, this.sky]) {
+      c.canvas.width = Math.round(w * ratio); c.canvas.height = Math.round(h * ratio);
+      c.scale(ratio, ratio);
+    }
+    ocean(this.sky, w, h, false, .84);
+  }
+  draw(cam: Camera, v: View) {
+    const { w, h, scale } = cam, c = this.c, time = v.quiet ? 0 : v.now;
+    c.drawImage(this.sky.canvas, 0, 0, w, h);
+    for (const side of sides) {
+      const ship = v.vessels[side], id = SHIP[side], span = W * ship.cols + 470, height = ship.rise + ship.decks * H + 120;
+      // Out of view as well, or one ship would keep the spare from the other.
+      const look = shipLook(v.c, id, ship), key = lookKey(ship, look);
+      this.bake(side, ship, look, key);
+      const p = cam.screen(side, { x: 0, y: 0 });
+      if (p.x + (side ? 235 : span - 235) * scale < 0 || p.x - (side ? span - 235 : 235) * scale > w) continue;
+      c.save();
+      c.translate(p.x, p.y);
+      c.scale(side ? -scale : scale, scale);
+      c.lineJoin = c.lineCap = 'round';
+      const sunk = sinking(v.c.result, side, v.ending, v.quiet);
+      if (sunk) {
+        // Everything of hers is cut at the waterline, then the ship slides under it, stern first.
+        const line = ship.decks * H + 82;
+        c.save(); c.beginPath(); c.rect(-W * 3, -ship.rise * 2, span + W * 6, ship.rise * 2 + line); c.clip();
+        c.translate(span / 2 - 235, line); c.rotate(-.16 * Math.min(1, sunk * 2.5)); c.translate(235 - span / 2, sunk * sunk * (height + 200) - line);
+      }
+      c.drawImage(this.hulls[side].canvas, -235, -ship.rise, span, height);
+      const states = roomStates(v.c, id, (ship, gun) => v.shows.recoil(ship, gun, v.now));
+      const inView = ship.rooms.filter(b => { const { left, top, width, height } = bounds(cam, side, b); return left < w && left + width > 0 && top < h && top + height > 0; });
+      const machinery = (c: Brush, rooms: Bay[]) => { for (const b of rooms) drawBehind(c, ship, b, states[b.id], time, v.quiet, { landmarks: true, look, hands: true }); };
+      if (cam.canOrder) machinery(c, inView);
+      else c.drawImage(this.distant(side, ship, scale, v, c => machinery(c, ship.rooms)), -235, -ship.rise, span, height);
+      drawFlags(c, ship, time);
+      const rowing = new Set(oarReport(v.c, id)?.banks.filter(b => b.pulling).map(b => b.bay));
+      const stroke = (bay: number) => rowing.has(bay) && !v.quiet ? time * .4 % 1 : 'still';
+      drawOars(c, ship, look, stroke);
+      for (const t of v.trails) if (t.ship === id) trail(c, t.points, t.color, time);
+      const here = v.poses.filter(q => q.ship === id && q.action !== 'cross');
+      for (const q of [...here.filter(q => q.action === 'down'), ...here.filter(q => q.action !== 'down' && !v.picked.has(q.id)), ...here.filter(q => v.picked.has(q.id))]) person(c, q, time, v, undefined, kindAt(v.c[id], q.room) as Kind, stroke(q.room));
+      for (const b of inView) drawFront(c, ship, b, states[b.id], time, v.quiet);
+      if (sunk) { c.restore(); if (sunk < 1) foam(c, ship, v.quiet ? 0 : v.ending); drawSwell(c, ship, time); }
+      c.restore();
+      if (cam.canOrder && !sunk) this.rooms(cam, side, v);
+    }
+    // The battle clock stops at the end, so whatever was in the air would hang there.
+    if (v.c.result) return;
+    if (cam.whole) for (const side of sides) heading(c, cam, side, v);
+    effects(c, cam, v);
+    if (!cam.canOrder) this.pips(cam, v);
+  }
+  /**
+   * From Sea every room of both ships is in view and an inch wide. Their machinery is drawn small, ten times a second
+   * and one ship at a time, which keeps the sea, the shots and the crew smooth. A paused battle always shows the latest order.
+   */
+  private distant(side: Side, ship: Vessel, scale: number, v: View, paint: (c: Brush) => void) {
+    const far = this.far[side], c = far.c, s = scale * Math.min(2, window.devicePixelRatio || 1), now = performance.now();
+    const fits = far.ship === ship && Math.abs(far.scale / s - 1) < .12;
+    if (fits && !v.c.paused && (now - far.at < 100 || now - this.far[side ? 0 : 1].at < 25)) return c.canvas;
+    if (fits) { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); }
+    else { c.canvas.width = Math.ceil((ship.cols * W + 470) * s); c.canvas.height = Math.ceil((ship.rise + ship.decks * H + 120) * s); far.ship = ship; far.scale = s; }
+    far.at = now;
+    c.setTransform(c.canvas.width / (ship.cols * W + 470), 0, 0, c.canvas.height / (ship.rise + ship.decks * H + 120), 0, 0);
+    c.translate(235, ship.rise); c.lineJoin = c.lineCap = 'round';
+    paint(c);
+    return c.canvas;
+  }
+  private rooms(cam: Camera, side: Side, v: View) {
+    const c = this.c, id = SHIP[side], ship = v.vessels[side];
+    c.save();
+    const font = Math.min(16, Math.max(11, Math.round(cam.scale * W / 17)));
+    c.font = `650 ${font}px system-ui`; c.textBaseline = 'middle';
+    for (const b of ship.rooms) {
+      const { left, top, width, height } = bounds(cam, side, b);
+      if (width < 42 || height < 35) continue;
+      const r = v.c[id].rooms[b.id], taken = v.c.boarding.capture[id][b.id].captured;
+      const threat = side === 0 ? v.threats.find(t => t.room === b.id && live(t)) : undefined;
+      const target = side === 1 && v.aimed.has(b.id), choosing = side === 1 && (v.aiming || v.boarding);
+      if (target || choosing || threat) {
+        c.strokeStyle = threat ? '#ff7a60' : target ? '#ffb84d' : '#ffdc9599'; c.lineWidth = target || threat ? 2.5 : 1;
+        if (threat && !v.quiet && !v.c.paused) c.globalAlpha = .75 + .25 * Math.sin(v.now * 5.5);
+        c.strokeRect(left + 1, top + 1, width - 2, height - 2); c.globalAlpha = 1;
+      }
+      const marks = [r.fire > .01 && 'Fire', r.breach > .01 ? 'Leak' : r.water > .15 && 'Flooded', taken && (side ? 'Yours' : 'Taken')].filter(Boolean) as string[];
+      if (!v.labels && !choosing && !target && !threat && !marks.length && r.health > 99) continue;
+      const name = spaceName(v.c[id], b.id), text = marks.length ? `${name} · ${marks[0]}` : name, short = marks[0] ?? name;
+      const label = c.measureText(text).width + 19 <= width ? text : short, wide = c.measureText(label).width + 12;
+      if (width < wide + 7) continue;
+      const x = side ? left + 4 : left + width - wide - 4, hot = marks.length > 0 || !!threat, high = font + 7;
+      c.fillStyle = hot ? '#5a1c1cf2' : target ? '#ffb84d' : '#061628ee';
+      c.beginPath(); c.roundRect(x, top + 4, wide, high, 4); c.fill();
+      c.fillStyle = target && !hot ? '#061628' : hot ? '#ffd9c8' : '#fff1ce';
+      c.fillText(label, x + 6, top + 4.5 + high / 2);
+      const bar = (share: number, color: string, line: number) => {
+        c.fillStyle = '#061628ee'; c.fillRect(x, top + high + 6 + line * 6, wide, 5);
+        c.fillStyle = color; c.fillRect(x + 1, top + high + 7 + line * 6, (wide - 2) * Math.max(0, Math.min(1, share)), 3);
+      };
+      let line = 0;
+      if (r.health < 99) bar(r.health / 100, r.health < 50 ? '#ff7a60' : '#79e4cf', line++);
+      const gun = v.c[id].guns?.find(g => g.space === b.id) ?? v.c[id].harpoons?.find(h => h.space === b.id);
+      if (gun && side === 0) bar(gun.charge, '#ffbd58', line++);
+    }
+    c.restore();
+  }
+  /** From Sea a room is too small to label. Trouble still shows as a ringed dot in the right place. */
+  private pips(cam: Camera, v: View) {
+    const c = this.c;
+    c.save();
+    for (const side of sides) for (const b of v.vessels[side].rooms) {
+      const id = SHIP[side], r = v.c[id].rooms[b.id], threat = side === 0 && v.threats.some(t => t.room === b.id && live(t));
+      const color = threat ? '#ff5f45' : r.fire > .01 ? '#ff9b3d' : r.breach > .01 || r.water > .4 ? '#6fd9ee' : side === 1 && v.aimed.has(b.id) ? '#ffd27a' : '';
+      if (!color) continue;
+      const p = cam.screen(side, { x: (b.col + .5) * W, y: (b.row - .5) * H });
+      c.beginPath(); c.arc(p.x, p.y, threat ? 7 : 5, 0, 2 * Math.PI); c.lineWidth = 2.5;
+      c.strokeStyle = black; c.stroke(); c.lineWidth = 1.5; c.strokeStyle = color; c.stroke();
+      if (threat) { c.fillStyle = color; c.beginPath(); c.arc(p.x, p.y, 3, 0, 2 * Math.PI); c.fill(); }
+    }
+    c.restore();
+  }
+}
+
+/** Chevrons on the water at her bow: which way a ship is being sailed, and one to three for how hard. None while she holds range or drifts. */
+function heading(c: Brush, cam: Camera, side: Side, v: View) {
+  const id = SHIP[side], order = orderOf(v.c, id), thrust = thrustOf(v.c, id), { cols, decks } = v.vessels[side];
+  if ((order !== 'close' && order !== 'disengage') || !helmsman(v.c, id) || thrust <= 0 || v.c.helm!.gap * cam.scale < 56) return;
+  const at = cam.screen(side, { x: cols * W + 275, y: decks * H - 60 }), ahead = side ? -1 : 1, way = order === 'close' ? ahead : -ahead;
+  const count = thrust > 34 ? 3 : thrust > 18 ? 2 : 1, beat = v.quiet || v.c.paused ? 0 : v.now * 1.6 % 1;
+  c.save(); c.lineJoin = c.lineCap = 'round';
+  for (let i = 0; i < count; i++) {
+    const x = at.x + ahead * (8 + (way === ahead ? i : count - 1 - i) * 10), lit = v.quiet ? 1 : .55 + .45 * Math.max(0, Math.cos((beat - i / 3) * 2 * Math.PI));
+    c.beginPath(); c.moveTo(x - way * 4, at.y - 8); c.lineTo(x + way * 4, at.y); c.lineTo(x - way * 4, at.y + 8);
+    c.globalAlpha = 1; c.strokeStyle = black; c.lineWidth = 8; c.stroke();
+    c.globalAlpha = lit; c.strokeStyle = side ? '#ff9075' : '#79e4cf'; c.lineWidth = 4; c.stroke();
+  }
+  c.restore();
+}
+function trail(c: Brush, points: { x: number; y: number }[], color: string, time: number) {
+  if (points.length < 2) return;
+  c.save();
+  c.beginPath();
+  for (const p of points) c.lineTo(p.x, p.y);
+  c.strokeStyle = black; c.lineWidth = 13; c.stroke();
+  c.setLineDash([14, 17]); c.lineDashOffset = -time * 44; c.strokeStyle = color; c.lineWidth = 7; c.stroke(); c.setLineDash([]);
+  const goal = points.at(-1)!;
+  c.beginPath(); c.arc(goal.x, goal.y, 15, 0, 2 * Math.PI); c.fillStyle = black; c.fill(); c.lineWidth = 6; c.stroke();
+  c.restore();
+}

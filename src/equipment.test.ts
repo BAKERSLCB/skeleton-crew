@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createCombat, impact, makeShip, step } from './combat';
+import { createCombat, ENEMY_HULL, impact, makeShip, step } from './combat';
 import { defaultEquipment, deriveModifiers } from './equipment';
 
 describe('equipment definitions and combat consumption', () => {
@@ -8,7 +8,7 @@ describe('equipment definitions and combat consumption', () => {
     const equipment = { weapon: 'chainshot' as const, charms: ['shipwrights-knot', 'witchglass', 'witchglass'] };
     const before = structuredClone(equipment);
     for (let i = 0; i < 5; i++) {
-      const modifiers = deriveModifiers(equipment); expect(modifiers).toEqual({ weapon: { damage: 6, reload: 14, roomMultiplier: 3 }, damageControlMultiplier: 1.2, wardCapacity: 16 });
+      const modifiers = deriveModifiers(equipment); expect(modifiers).toEqual({ weapon: { damage: 7, reload: 14, roomMultiplier: 3, jam: 3 }, damageControlMultiplier: 1.2, wardCapacity: 16 });
       const c = createCombat(makeShip(), false, () => .99, modifiers);
       expect(c.player.ward).toBe(16); c.modifiers.weapon.damage = 999;
     }
@@ -21,21 +21,21 @@ describe('equipment definitions and combat consumption', () => {
       c.player.crew[0].trait = gunner ? 'Gunner' : 'None'; c.paused = false;
       const ticks = gunner ? 112 : 140;
       for (let i = 0; i < ticks - 1; i++) step(c, .1);
-      expect(c.enemy.hull).toBe(130); step(c, .1);
+      expect(c.enemy.hull).toBe(ENEMY_HULL.raider); step(c, .1);
       // Floating-point charge accumulation may settle on the next fixed tick.
-      if (c.enemy.hull === 130) { expect(c.player.charge).toBeCloseTo(1, 12); step(c, .1); }
-      expect(c.enemy.hull).toBe(124); expect(c.enemy.rooms[0].health).toBe(82);
+      if (c.enemy.hull === ENEMY_HULL.raider) { expect(c.player.charge).toBeCloseTo(1, 12); step(c, .1); }
+      expect(c.enemy.hull).toBe(ENEMY_HULL.raider - 7); expect(c.enemy.rooms[0].health).toBe(79);
     }
   });
-  it.each([[0, 6, 18], [2, 4, 12], [6, 0, 0], [12, 0, 0]])('chainshot with %s ward causes %s hull and %s room damage', (ward, hull, room) => {
+  it.each([[0, 7, 21], [2, 5, 15], [7, 0, 0], [12, 0, 0]])('chainshot with %s ward causes %s hull and %s room damage', (ward, hull, room) => {
     const c = createCombat(makeShip(), false, () => .99, deriveModifiers({ weapon: 'chainshot', charms: [] }));
     c.enemy.ward = ward; const w = c.modifiers.weapon; impact(c, c.enemy, 0, w.damage, false, w.roomMultiplier);
-    expect(c.enemy.hull).toBe(130 - hull); expect(c.enemy.rooms[0].health).toBe(100 - room); expect(c.enemy.ward).toBe(Math.max(0, ward - 6));
+    expect(c.enemy.hull).toBe(ENEMY_HULL.raider - hull); expect(c.enemy.rooms[0].health).toBe(100 - room); expect(c.enemy.ward).toBe(Math.max(0, ward - 7));
   });
   it('a dodged chainshot does no damage', () => {
     const c = createCombat(makeShip(), false, () => 0, deriveModifiers({ weapon: 'chainshot', charms: [] }));
     c.enemy.power.sails = 1; c.enemy.ward = 0; const w = c.modifiers.weapon;
-    impact(c, c.enemy, 0, w.damage, false, w.roomMultiplier); expect(c.enemy.hull).toBe(130); expect(c.enemy.rooms[0].health).toBe(100);
+    impact(c, c.enemy, 0, w.damage, false, w.roomMultiplier); expect(c.enemy.hull).toBe(ENEMY_HULL.raider); expect(c.enemy.rooms[0].health).toBe(100);
   });
   it.each(['fire', 'breach', 'health'] as const)('Knot boosts only home damage-control work on %s', field => {
     const results = [[], ['shipwrights-knot']].map(charms => {

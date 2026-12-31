@@ -72,11 +72,11 @@ Use a seeded, validated directed graph laid out left to right in three lanes:
 
 Fog moves only on committed jumps, including the boss approach. It never advances with real time, shopping, reading, pause, battle duration, tab hiding or animation.
 
-State: `fogFront = -2`, `fogContacts = 0`; start depth = 0. For destination depth d and edge cost k, preview `nextFront = fogFront + k`. All depths at or behind nextFront are covered. Commit advances the front by k exactly once. If d <= nextFront, apply direct 30 hull damage (bypassing ward/sails) and increment fogContacts. The second contact ends the run as “Overtaken by the ghost armada,” regardless of remaining hull. Hull reaching zero on the first contact also loses.
+State: `fogFront = -2`, `fogContacts = 0`; start depth = 0. For destination depth d and edge cost k, preview `nextFront = fogFront + k`. All depths at or behind nextFront are covered. Commit advances the front by k exactly once. If d <= nextFront, apply direct 30 hull damage (bypassing ward/sails) and increment fogContacts. If the ship survives its first contact, it slips clear: the front settles one depth behind the destination (d − 1). The second contact ends the run as “Overtaken by the ghost armada,” regardless of remaining hull. Hull reaching zero on the first contact also loses. (The escape was added in Round 3, #20; before it, every jump after a first contact was fatal.)
 
-Example: from start, two cost-2 passages yield arrivals (depth 1, front 0, safe), then (depth 2, front 2, first contact, −30 hull). A following cost-1 passage to depth 3/front 3 causes the second contact and defeat. Six normal passages remain safe. Thus choices affect pressure without a wall-clock deadline; once caught, the warning must explain that the next jump is fatal under this round's rules. No fog-reset purchase or escape mechanic is included.
+Example: from start, two cost-2 passages yield arrivals (depth 1, front 0, safe), then (depth 2, first contact, −30 hull, front settles at 1). A following cost-1 passage to depth 3/front 2 keeps the gap of one and is safe; a cost-2 passage instead (front 3) causes the second contact and defeat. Six normal passages remain safe. Thus choices affect pressure without a wall-clock deadline; once caught, the warning must explain that the next contact is fatal. No fog-reset purchase is included.
 
-Display the front on the whole chart, safe/covered nodes with patterns and labels, current separation, and a permanent “Fog advances on sailing” hint. Preview must show edge cost, projected front, damage and fatal outcome before confirmation. Covered reachable nodes remain selectable with an explicit dangerous Sail confirmation, rather than soft-locking the run.
+Display the front on the whole chart, current separation, and a label on every node: safe, dangerous or fatal for the next stops (from the same preview Sail commits), farther on, no route, cleared or covered, and a permanent “Fog advances on sailing” hint. Preview must show edge cost, projected front and separation, damage and fatal outcome before confirmation. Covered reachable nodes remain selectable with an explicit dangerous Sail confirmation, rather than soft-locking the run.
 
 Jump transaction order:
 
@@ -123,7 +123,7 @@ Retreat is always available for a conscious pirate aboard the other ship. They m
 Use the same fixed 0.1-second simulation tick and pause gate as artillery:
 
 - Opposing conscious occupants in the same room fight automatically. Each deals 5 HP/second × moraleRate (1 or 0.6), independent of trait. Pick the lowest stable-ID conscious opponent each tick; apply all damage simultaneously from the pre-damage snapshot, so mutual incapacitation is possible.
-- A moving pirate remains in its origin room until travel completes, matching current movement semantics; it can be attacked there but does not attack or work while moving. Recompute occupancy after arrivals and before melee.
+- A moving pirate remains in its origin room until travel completes, matching current movement semantics; it can be attacked there but does not attack or work while moving. Recompute occupancy after arrivals and before melee. *(Superseded by #46: see [Decisions revisited](#decisions-revisited).)*
 - Fighting suppresses normal repair/extinguishing/sealing and trait bonuses for engaged crew. Boarders on hostile ships never perform friendly damage control or grant station traits there. Safe, unengaged defenders retain existing work and recovery.
 - Hazards and health/morale updates use the physically occupied ship/room, once per pirate per tick. Crossing pirates receive none. Prevent passive health regeneration while engaged; preserve existing safe-room regeneration otherwise.
 - Room capture requires at least one stationary conscious invader, no conscious defenders, and 3 uninterrupted seconds. Progress resets when contested or vacated. A captured room remains occupied only while at least one conscious invader stays there; when the last leaves or falls, control returns immediately to the ship's faction.
@@ -133,7 +133,7 @@ Use the same fixed 0.1-second simulation tick and pause gate as artillery:
 
 Tick order: advance movement/crossings; compute occupants; apply simultaneous melee; apply occupant hazards and work once; update capture; run systems and artillery; settle terminal hull results. Suppress safe-room regeneration for incapacitated crew, preserving the existing rule that they recover only after victory. When a staging/crossing slot is released, dequeue the next valid request on the following tick. Extract crew work from the current systems loop so it cannot execute twice. Pause/result checks occur before every simulation mutation.
 
-Enemy AI uses a deterministic decision clock (every 2 active seconds). Prioritize defending a home room containing invaders, then returning an abroad pirate below 25 HP. When the hook is ready, send at most one boarder abroad, keeping at least one conscious home defender; target player Cannons first, then Ward if Cannons already contains an enemy boarder. Telegraph the 2-second hook attachment and destination in the event strip. Defender movement uses the same APIs as player orders. No AI action during pause or after result.
+Enemy AI uses a deterministic decision clock (every 2 active seconds). Prioritize defending a home room containing invaders, then returning an abroad pirate below 25 HP. When the hook is ready, send at most one boarder abroad, keeping at least one conscious home defender; target player Cannons first, then Ward if Cannons already contains an enemy boarder. Telegraph the 2-second hook attachment and destination in the event strip. Defender movement uses the same APIs as player orders. No AI action during pause or after result. *(Extended by #47: see [Decisions revisited](#decisions-revisited).)*
 
 ### Battle completion and rendering
 
@@ -220,8 +220,8 @@ Run the complete checklist on a physical iPhone Safari, plus viewport checks at 
 
 - [ ] Start two seeded runs and select different branches; only connected nodes enable Sail, and the final convergence is clear.
 - [ ] Inspect/scroll/select nodes repeatedly: no travel or fog advance until Sail. Double-tap Sail: one arrival, one charge to fog.
-- [ ] Take a normal passage, then a treacherous one; displayed projected front equals the actual front and safe/covered pattern.
-- [ ] With a controlled seed/fixture, trigger first contact: −30 hull once. Trigger zero-hull and second-contact losses separately; no destination content/reward opens, including at boss.
+- [ ] Take a normal passage, then a treacherous one; displayed projected front equals the actual front.
+- [ ] With a controlled seed/fixture, trigger first contact: −30 hull once, then separation 1 and a safe normal passage. Trigger zero-hull and second-contact losses separately; no destination content/reward opens, including at boss.
 - [ ] Take an all-normal route to completion, access Lantern Cay from each depth-2 lane in fixtures, and complete a route that skips it.
 
 **Boarding**
@@ -256,3 +256,36 @@ The highest implementation risk is mixing crew ownership with physical location;
 Fog values, melee DPS, enemy repair and shop prices need playtesting. Keep deterministic fixtures and adjust centralized constants with an explicit balance note; do not silently weaken acceptance tests. Existing combat pacing is a reference, not evidence that new boarding balance already works.
 
 Out of scope: save/resume, multiple sectors, procedural room layouts, ship upgrades beyond the specified cannon/charms, selling/equipment inventory, crew permadeath, prizes from capturing an entire ship, rope cutting, touch dragging, networking and deployment changes. This PR ends at a reviewable plan; implementation belongs to the three follow-up workstreams.
+
+## Decisions revisited
+
+### Moving pirates now walk room by room (#46)
+
+**Round 2 decision.** A moving pirate stayed in the origin room until the whole trip was over, then appeared at the destination. That matched the movement already in the game and kept occupancy simple while boarding was new.
+
+**Why it changed.** Boarding, fires and aimed broadsides made *where someone is* matter, and the old rule gave wrong answers:
+
+- Correcting an order was punished. Rook, 3.4 s into a 3.6 s walk to Quarters, still counted as being in Cannons, so sending them next door instead cost another 2.4 s.
+- Routes meant nothing. Rook could cross a burning Ward-witch unhurt.
+- Boarders gained the same way: a defender standing between them and where they were going had no effect.
+- The screen already showed the pirate walking through rooms that the rules said they were not in.
+
+**Now.** A pirate is always in one real room and moves through adjacent rooms at the same 1.2 s per step, so an undisturbed trip takes as long as before. The rest of the Round 2 rule stands: a mover can be attacked, but does not attack, work or start a capture. The full rules are under *Walking* in [SPEC.md](SPEC.md), and the measured balance change is in [BENCHMARK.md](BENCHMARK.md).
+
+**Still open.** Passing pirates are struck but never stopped. Whether a defender should block the way is a separate trial. Routes do not avoid enemies, only fire and deep water.
+
+### Enemy crew now look after their ship (#47)
+
+**Round 2 decision.** On the 2 s clock, enemy pirates only met boarders, retreated and raided. Otherwise they stood where they were and worked on that one room.
+
+**Why it changed.** Where you aimed barely mattered. The defender at the Cannons kept that room at 95% while other rooms burned for minutes with nobody going to help, and nothing the cannons did could draw a defender away from a room you wanted to raid.
+
+**Now.** The same clock gives each of them one job: boarders, fires, breaches, broken systems, then their own post. The Round 2 limits stand: one hook, one boarder abroad, and a final defender who never leaves the ship. The rules are under *Enemy crew* in [SPEC.md](SPEC.md) and the measured change is in [BENCHMARK.md](BENCHMARK.md).
+
+### Quarters now has a purpose (#50)
+
+**Round 2 decision.** Cargo hold and Quarters had no system, so capturing either had no effect.
+
+**Why it changed.** Recovery in a fight was 0.15 health a second: a pirate at 25 health needed about 500 s of safety, longer than any normal battle. A wounded pirate had no useful order, and recruits who start in Quarters had no reason to be there.
+
+**Now.** Quarters heals your own hurt, resting crew at 3 health a second, and capturing it stops that. Cargo hold is unchanged. Enemy crews do not heal: raiders who limped home would come back fresh, which lengthens fights without giving the captain a decision. The rules are under *Quarters* in [SPEC.md](SPEC.md) and the measured effect is in [BENCHMARK.md](BENCHMARK.md).

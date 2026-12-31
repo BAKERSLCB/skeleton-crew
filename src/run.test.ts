@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCombat } from './combat';
 import { BOSS, nodeAt, passages } from './chart';
-import { commitJump, completeVisit, createRun, initializePort, previewJump } from './run';
+import { chartOutlook, commitJump, completeVisit, createRun, initializePort, previewJump } from './run';
+import { fogStatus, passageForecast } from './chart-view';
 import type { RunState } from './contracts';
 function normal(run: RunState) { return passages(run.chart, run.currentNode).find(e=>e.jumpCost === 1)!; }
 function finishVisit(run: RunState) {
@@ -35,15 +36,54 @@ describe('run transactions',()=>{
     expect(run.fogFront).toBe(preview.nextFront); expect(run.player.hull).toBe(hull-damage);
     expect(run.fogContacts).toBe(preview.contacts); expect(run.terminalOutcome).toBe(fatal?'lose':null);
   });
-  it('implements the two-treacherous-passages example and fatal next normal jump',()=>{
+  // #20 replaced the Round 2 rule, under which the normal jump to depth 3 here was fatal.
+  function caughtAtDepth2() {
     const run=createRun(2);
-    for (let depth=1;depth<=3;depth++) {
-      const edge=normal(run); edge.jumpCost=depth<3?2:1;
-      commitJump(run,edge.to);
-      expect(run.fogFront).toBe([0,2,3][depth-1]);
-      if(depth<3) expect(finishVisit(run)).toBe(true);
+    for (let depth=1;depth<=2;depth++) {
+      const edge=normal(run); edge.jumpCost=2; if(depth===1) nodeAt(run.chart,edge.to)!.encounterId='drowned-bell';
+      commitJump(run,edge.to); expect(run.fogFront).toBe([0,1][depth-1]);
+      if(depth<2) expect(finishVisit(run)).toBe(true);
     }
-    expect(run.fogContacts).toBe(2); expect(run.terminalReason).toBe('Overtaken by the ghost armada');
+    return run;
+  }
+  it('slips clear after two treacherous passages: one 30-hull hit, a safe normal jump, then a fatal treacherous one',()=>{
+    const run=caughtAtDepth2();
+    expect(run.player.hull).toBe(150); expect(run.fogContacts).toBe(1); expect(run.screen).toBe('battle');
+    expect(run.journal.at(-1)).toBe('Sailed to The Black Fin. Fog +2. Ghost armada contact: −30 hull. Slipped clear: front 1.');
+    const arrived=structuredClone(run); expect(commitJump(run,normal(run).to).ok).toBe(false); expect(run).toEqual(arrived);
+    finishVisit(run);
+    const third=normal(run), next=structuredClone(run);
+    expect(previewJump(run,third.to)).toMatchObject({damage:0,fatal:false,nextFront:2,separation:1,contacts:1});
+    commitJump(run,third.to); expect(run.fogFront).toBe(2); expect(run.player.hull).toBe(150); expect(run.terminalOutcome).toBe(null);
+    // The same passage at cost 2 is the second contact.
+    next.chart.edges.find(e=>e.from===next.currentNode&&e.to===third.to)!.jumpCost=2;
+    expect(previewJump(next,third.to)).toMatchObject({damage:30,fatal:true,nextFront:3,separation:0,contacts:2});
+    commitJump(next,third.to); expect(next.terminalReason).toBe('Overtaken by the ghost armada'); expect(next.screen).toBe('end');
+  });
+  it.each([[30,0,'lose','The ghost armada sank the Wayward'],[31,1,null,'']] as const)('a first contact at %s hull leaves %s',(hull,left,outcome,reason)=>{
+    const run=createRun(2); run.fogFront=0; run.player.hull=hull; const edge=normal(run), preview=previewJump(run,edge.to);
+    expect(preview).toMatchObject({damage:30,fatal:outcome==='lose',nextFront:outcome?1:0,separation:outcome?0:1});
+    expect(commitJump(run,edge.to)).toEqual(preview);
+    expect(run.player.hull).toBe(left); expect(run.terminalOutcome).toBe(outcome); expect(run.terminalReason).toBe(reason);
+  });
+  it('1,000 charts: a ship that survives its first contact can always sail on to the Sovereign',()=>{
+    let caught=0;
+    for(let seed=0;seed<1000;seed++) {
+      const run=createRun(seed); run.player.hull=run.player.maxHull=300;
+      while(!run.terminalOutcome) {
+        const options=passages(run.chart,run.currentNode), risky=options.find(e=>e.jumpCost===2);
+        if(run.fogContacts) {
+          const safe=options.filter(e=>{const p=previewJump(run,e.to);return p.ok&&!p.damage;});
+          if(!safe.length) throw new Error(`seed ${seed}: no escape from ${run.currentNode}`);
+          commitJump(run,safe[0].to);
+        } else commitJump(run,(risky??options[0]).to);
+        const caughtNow=run.fogContacts===1&&nodeAt(run.chart,run.currentNode)!.depth-run.fogFront;
+        if(caughtNow!==false&&caughtNow!==1) throw new Error(`seed ${seed}: separation ${caughtNow}`);
+        finishVisit(run);
+      }
+      expect(run.terminalOutcome).toBe('win'); caught+=run.fogContacts;
+    }
+    expect(caught).toBeGreaterThan(300);
   });
   it('six normal jumps stay safe and only the boss win ends the voyage',()=>{
     const run=createRun(19);
@@ -77,7 +117,7 @@ describe('run transactions',()=>{
     const run=createRun(1); commitJump(run,normal(run).to);
     nodeAt(run.chart,run.currentNode)!.encounterId='widows-passage'; run.player.hull=18;
     expect(completeVisit(run,run.activeVisit!.id,{kind:'encounter',choice:1})).toBe(true);
-    expect(run.terminalOutcome).toBe('lose'); expect(run.activeVisit).toBe(null);
+    expect(run.terminalOutcome).toBe('lose'); expect(run.activeVisit).toBe(null); expect(run.terminalReason).toBe('The haunted reef claimed the Wayward');
     const healed=createRun(1); commitJump(healed,normal(healed).to);
     nodeAt(healed.chart,healed.currentNode)!.encounterId='widows-passage'; healed.player.maxHull=200; healed.player.hull=195;
     completeVisit(healed,healed.activeVisit!.id,{kind:'encounter',choice:0}); expect(healed.player.hull).toBe(200);
@@ -133,5 +173,37 @@ describe('terminal dispatch and cleanup guards',()=>{
     });
     expect(completeVisit(run,id,{kind:'battle',combat},{boarding:{finalizeBoarding:cleanup} as never})).toBe(true);
     expect(cleanup).toHaveBeenCalledTimes(1); expect(run.gold).toBe(gold+35); expect(run.pendingTransition).toBe(false);
+  });
+});
+
+describe('chart forecast (#20)',()=>{
+  const words=(run:RunState)=>Object.fromEntries(chartOutlook(run));
+  it('tells the next stops from places farther on, cleared, covered and out of reach',()=>{
+    const run=createRun(2); let outlook=words(run);
+    expect(outlook.anchorage).toBe('here'); expect(passages(run.chart,run.currentNode).map(e=>outlook[e.to])).toEqual(['safe','safe','safe']);
+    expect(outlook[BOSS]).toBe('ahead');
+    commitJump(run,normal(run).to); finishVisit(run); outlook=words(run);
+    const next=passages(run.chart,run.currentNode).map(e=>e.to), depth=(d:number)=>run.chart.nodes.filter(n=>n.depth===d).map(n=>n.id);
+    expect(outlook.anchorage).toBe('cleared');
+    // The other places at this depth, and any place no passage leads to, are out of reach.
+    expect(depth(1).filter(id=>id!==run.currentNode).map(id=>outlook[id])).toEqual(['unreachable','unreachable']);
+    for(const id of depth(2)) expect(outlook[id]).toBe(next.includes(id)?'safe':'unreachable');
+    run.fogFront=1; run.fogContacts=0; expect(words(run)[depth(1).find(id=>id!==run.currentNode)!]).toBe('covered');
+  });
+  it('marks each next stop from the same forecast that Sail commits',()=>{
+    const run=createRun(2), [a,b]=passages(run.chart,run.currentNode); a.jumpCost=1; b.jumpCost=2; run.fogFront=-1;
+    expect([words(run)[a.to],words(run)[b.to]]).toEqual(['safe','danger']);
+    run.fogContacts=1; expect([words(run)[a.to],words(run)[b.to]]).toEqual(['safe','fatal']);
+    run.fogContacts=0; run.player.hull=30; expect(words(run)[b.to]).toBe('fatal');
+  });
+  it('words the cost, damage, separation and outcome before Sail, and drops the old warning',()=>{
+    const run=createRun(2), edge=normal(run), told=()=>passageForecast(previewJump(run,edge.to));
+    expect(told()).toBe('Normal passage · Fog +1 → front -1, separation 2 · No hull damage');
+    edge.jumpCost=2; run.fogFront=-1;
+    expect(told()).toBe('⚠ Treacherous passage · Fog +2: −30 hull, then you slip clear → front 0, separation 1');
+    run.player.hull=30; expect(told()).toBe('⚠ Treacherous passage · Fog +2 → front 1, separation 0 · −30 hull · FATAL: ship sinks');
+    run.player.hull=180; run.fogContacts=1; expect(told()).toMatch(/FATAL: second contact$/);
+    expect(fogStatus(run)).toBe('Fog advances on sailing · Front -1 · Separation 1 · Next contact is fatal');
+    run.fogContacts=0; expect(fogStatus(run)).toBe('Fog advances on sailing · Front -1 · Separation 1');
   });
 });

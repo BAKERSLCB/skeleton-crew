@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allocate, createCombat, impact, makeShip, moraleRate, moveCrew, seeded, step } from './combat';
+import { allocate, createCombat, ENEMY_HULL, impact, makeShip, moraleRate, moveCrew, seeded, step } from './combat';
 
 const advance = (c: ReturnType<typeof createCombat>, seconds: number) => { for (let i = 0; i < seconds * 10; i++) step(c, .1); };
 describe('combat rules', () => {
@@ -64,9 +64,9 @@ describe('combat rules', () => {
   it('checks defeat before victory on a simultaneous sinking', () => {
     const c = createCombat(makeShip()); c.player.hull = 0; c.enemy.hull = 0; c.paused = false; step(c, .1); expect(c.result).toBe('lose');
   });
-  // No balance constants were retuned for boarding: retain the original 180–300s gate
-  // independently for unmoving defenders and for the deterministic boarding AI.
-  it.each([false, true])('normal station management stays near 3–5 minutes (AI boarding=%s)', aiEnabled => {
+  // The first fight was gated at 180–300 s until #16. Nothing in it asked for an order, so it is shorter now:
+  // 90–150 s, with and without the boarding AI. The boss keeps the old length (benchmark.test.ts).
+  it.each([false, true])('a first fight left to run takes 90 to 150 seconds (AI boarding=%s)', aiEnabled => {
     const timings: number[] = [];
     for (let seed = 1; seed <= 20; seed++) {
       const c = createCombat(makeShip(), false, seeded(seed)); c.paused = false; c.target = 4; c.boarding.aiEnabled = aiEnabled;
@@ -74,7 +74,7 @@ describe('combat rules', () => {
     }
     const average = timings.reduce((a, b) => a + b, 0) / timings.length;
     console.log(`AI boarding=${aiEnabled}, baseline average: ${average.toFixed(1)}s, range ${Math.min(...timings).toFixed(1)}–${Math.max(...timings).toFixed(1)}s`);
-    expect(average).toBeGreaterThanOrEqual(180); expect(average).toBeLessThanOrEqual(300);
+    expect(average).toBeGreaterThanOrEqual(90); expect(average).toBeLessThanOrEqual(150);
   });
 });
 
@@ -94,7 +94,7 @@ describe('resolved equipment snapshot integration (C adapter fixtures)', () => {
   it('uses remaining unwarded damage and resolved room multiplier; keeps ward and dodge semantics', () => {
     const c = createCombat(makeShip(), false, () => .99, chainshot); c.boarding.aiEnabled = false;
     c.enemy.ward = 2; c.enemy.hitAgo = 0; c.player.charge = 1; c.paused = false; advance(c, .1);
-    expect(c.enemy.hull).toBe(126); expect(c.enemy.rooms[0].health).toBe(88);
+    expect(c.enemy.hull).toBe(ENEMY_HULL.raider - 4); expect(c.enemy.rooms[0].health).toBe(88);
     c.enemy.ward = 12; const hull = c.enemy.hull, health = c.enemy.rooms[0].health;
     impact(c, c.enemy, 0, 6, false, 3); expect(c.enemy.hull).toBe(hull); expect(c.enemy.rooms[0].health).toBe(health);
     c.enemy.power.sails = 1; c.rng = () => 0; impact(c, c.enemy, 0, 6, false, 3);

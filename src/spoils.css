@@ -1,0 +1,12 @@
+/* The choice after the first Black Fin (#24). */
+.spoils .modal{display:flex;flex-direction:column;width:min(720px,100%)}
+.spoils .choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+.spoils .choice{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch}
+.spoils .choice small{font-size:12px;line-height:1.5;color:#e5e6d2}
+.spoils .choice[aria-pressed="true"]{border-color:var(--brass);background:#26382f;box-shadow:inset 0 0 0 1px var(--brass)}
+.spoils-take{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;margin-top:16px}
+.spoils-take p{margin:0;font-size:13px;color:#afc0b3}
+.spoils-take .primary:disabled{background:none;color:#b9ccc0;border:1px dashed #83a596}
+.crew-spoils{margin:0 0 10px;font-size:13px;line-height:1.5}
+.crew-spoils b{color:var(--brass);font-weight:normal}
+@media(max-height:470px) and (orientation:landscape){.spoils .modal h2{font-size:22px}.spoils .choice small{font-size:11px}.spoils-take{margin-top:12px}}
