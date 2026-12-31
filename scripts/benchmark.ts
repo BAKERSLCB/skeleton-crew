@@ -7,7 +7,7 @@
  *   --no-targets       leave out the TARGETING COMPARISON (single fights, one per enemy room aimed at)
  *   --no-sickbay       leave out the SICK BAY COMPARISON (hiding in Quarters, and resting the badly hurt)
  *   --crews            only the CREW COMPARISON: both starting crews, by post (see src/benchmark-crews.ts)
- *   --salvage          only the SALVAGE RIG COMPARISON: the optional fight, before and after (see src/benchmark-salvage.ts)
+ *   --salvage          only the SALVAGE RIG COMPARISON: the optional fight, before and after, and her bell (see src/benchmark-salvage.ts)
  *   --curse            only the CURSE COMPARISON: voyages with each answer to the Pale Sovereign's curse, and without it (see src/benchmark-curse.ts)
  *   --no-pacing        leave out the PACING COMPARISON (how often a fight asks for an order)
  *   --items            also run the clearly labelled ISOLATED ITEM comparison
@@ -17,7 +17,7 @@
 import { BENCHMARK, POLICIES, formatSickBay, formatSummaries, formatTargeting, runBenchmark, runIsolatedItems, runSickBay, runTargeting, seedRange } from '../src/benchmark';
 import { compareCrews, formatCrews, type CrewPolicyId } from '../src/benchmark-crews';
 import { compareCurse, formatCurse } from '../src/benchmark-curse';
-import { compareSalvage, formatSalvage } from '../src/benchmark-salvage';
+import { compareBell, compareSalvage, formatBell, formatSalvage } from '../src/benchmark-salvage';
 import { formatPacing, runPacing } from '../src/pacing';
 import { formatWeapons, runWeapons } from '../src/weapon-comparison';
 
@@ -33,7 +33,7 @@ if ((!policies.length && !args.includes('--crews')) || seeds.some(s => !Number.i
 else if (args.includes('--crews')) {
   const cutlasses = option('--kept') ? [option('--kept') === 'cutlasses'] : undefined;
   console.log(formatCrews(compareCrews(seeds, ids as CrewPolicyId[] | undefined, cutlasses)));
-} else if (args.includes('--salvage')) console.log(formatSalvage(compareSalvage(seeds)));
+} else if (args.includes('--salvage')) console.log(`${formatSalvage(compareSalvage(seeds))}\n\n${formatBell(compareBell(seeds))}`);
 else if (args.includes('--curse')) console.log(formatCurse(compareCurse(seeds)));
 else {
   const started = Date.now();

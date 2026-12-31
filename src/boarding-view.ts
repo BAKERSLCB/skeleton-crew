@@ -4,6 +4,7 @@ import { allCrew, type CommandMode, type ShipId } from './boarding';
 import { jobOf, jobText } from './enemy-crew';
 import { healingText } from './readouts';
 import type { WeaponId } from './equipment';
+import { bearer } from './bell';
 import './boarding.css';
 export interface BoardingViewState { combat: Combat; selectedId: string | null; mode: CommandMode; prompt?: { primary: { text: string }; secondary: string };
   /** Buttons for the owned weapons, before the first shot only (#25). */
@@ -61,7 +62,9 @@ export function mountBoarding(root: HTMLElement, read: () => BoardingViewState, 
     const hook = cooldown > 0 ? `Hook cooling down (${Math.ceil(cooldown)}s)` : 'Hook ready';
     const text = prompt ? `${prompt.primary.text}${prompt.secondary ? ` ${prompt.secondary}` : ''} · ${hook}` : `${mode} · ${hook}${p?.health === 0 ? ' · Crew incapacitated' : ''}`;
     if (status.textContent !== text) status.textContent = text;
+    const home = p && p === bearer(c) ? 'Retreat to home Cargo with the bell' : 'Retreat to home Cargo';
     for (const b of actionButtons) {
+      if (b.dataset.action === 'retreat' && b.textContent !== home) b.textContent = home;
       if (b.dataset.action === 'post') {
         const post = postOffer(c, p), label = `Make this their post${post === null ? '' : `: ${ROOM_NAMES[post]}`}`;
         b.hidden = post === null; if (b.textContent !== label) b.textContent = label;

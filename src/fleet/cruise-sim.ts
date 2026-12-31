@@ -5,7 +5,7 @@
 import { grievance } from '../captives';
 import type { Combat } from '../combat';
 import type { HullId } from '../plans';
-import { captain, noOrders, REACT } from './captains';
+import { captain, noOrders, REACT, type CaptainId } from './captains';
 import { buyFitting, createCruise, hire, repair, rest, setSail, takeSalvage, type Cruise } from './cruise';
 import { advance, settle, STEP, toBattle } from './cruise-battle';
 import { ask, heldAboard, hold, ransom, setFree } from './cruise-captives';
@@ -92,9 +92,9 @@ function fitOut(cruise: Cruise, watch: Watch) {
 }
 
 export const FIGHT_LIMIT = 900;
-/** Plays a battle to its end under the captain who answers her plan (`captains.ts`). One that will not finish in `FIGHT_LIMIT` seconds is broken off as a ship getting away. */
-export function fight(c: Combat): Combat {
-  const steady = captain('answer'), orders = noOrders();
+/** Plays a battle to its end under one of the scripted captains (`captains.ts`), the one who answers her plan unless told otherwise. One that will not finish in `FIGHT_LIMIT` seconds is broken off as a ship getting away. */
+export function fight(c: Combat, id: CaptainId = 'answer'): Combat {
+  const steady = captain(id), orders = noOrders();
   for (let i = 0; !c.result && i < FIGHT_LIMIT / STEP; i++) { if (i % REACT === 0) steady.react(c, orders); advance(c); }
   if (!c.result) { c.result = 'escaped'; c.helm!.escaped = 'enemy'; }
   return c;

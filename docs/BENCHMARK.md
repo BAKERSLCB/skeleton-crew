@@ -657,6 +657,25 @@ How the crew was chosen: five rosters were measured first, on twelve seeds. Two 
 - **A captain who answers pays what the Black Fin cost.** One who leaves the hold alone pays about sixty hull more, and a fresh ship still wins.
 - **Two raiders at her Cannons is no longer free.** Someone has to see to the hold, or the raid has to go to hers.
 
+### Her bell (#28)
+
+The same command and seeds. Everyone answers the threats in sight; the rows below the first also go for the bell. **Home** counts fights won with the bell brought home.
+
+| Orders | Won | Home | Home after | Hull lost | Worst | Down |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Without it | 100 | 0 | – | 11.4 | 15.8 | 0 |
+| Nell fetches it and is called home at once | 100 | **100** | 12.3 s | **13.6** | 15.8 | 0 |
+| Nell and Vesper go for it | 100 | 100 | 12.3 s | 11.0 | 15.9 | 0 |
+| Nell, called home 10 s late | 100 | 100 | 22.3 s | 12.8 | 15.9 | 0 |
+| Nell, never called home | 100 | 0 | – | 12.1 | 18.5 | 1 |
+| Rook leaves the guns for it | 100 | 0 | – | 21.4 | 26.3 | 1 |
+
+- **For a captain who gives the two orders it is nearly free:** about 2 hull and never a pirate down.
+- **It is lost by forgetting, or by sending the wrong pirate.** Nell falls if she stays. Rook starts farther away, so one of hers reaches the hold before he has held it for 3 s, and beats him. The guns stand empty meanwhile: the fight takes 196 s, not 141.
+- The seeds change the shots and hardly the raid. A hundred out of a hundred is one plan that works, not a hundred different fights.
+
+### Whole voyages with the rig
+
 Whole voyages, seeds 1–100, no purchases. 37 of them meet the rig on the benchmark's route; the other 63, and the first fight of all, are the same digit for digit.
 
 | Orders | Voyages won before → now | Hull lost in the second fight |

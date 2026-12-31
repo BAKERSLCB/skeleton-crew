@@ -3,9 +3,10 @@ import { shipFor, type CrewId } from './crews';
 import { makeExpandedShip } from './roster';
 import { generateChart, nodeAt, reachableFrom, START } from './chart';
 import type { FeatureAdapters, RunState } from './contracts';
-import { createCrewMemory, createMutinyState, ensureRecords, recordBattle, recordEncounter, recordFogContact, recordLowMorale, type BattleLedger } from './crew-memory';
+import { createCrewMemory, createMutinyState, ensureRecords, recordBattle, recordEncounter, recordFogContact, recordLowMorale, remember, type BattleLedger } from './crew-memory';
 import { encounterAnswers, hullAfter, moraleAfter } from './encounters';
 import { nodeName } from './identity';
+import { bearer, bellWon } from './bell';
 import { promise, settleOwed } from './owed';
 import { ROUGH } from './story-deck';
 import { hullText } from './text';
@@ -116,9 +117,11 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     features.boarding?.finalizeBoarding(combat);
     // Memories read the battle's end state before the victory recovery heals everyone.
     recordBattle(run, combat, outcome.ledger);
+    const bell = bellWon(combat), lost = bearer(combat);
+    if (bell) { run.bell = { ...bell, from: node.id }; remember(run, bell.by, 'bell'); }
     const reward = node.kind === 'boss' ? REWARDS.boss : REWARDS.battle;
     run.gold += reward; run.player.crew.forEach(p => { p.health = 100; p.morale = clamp(p.morale + REWARDS.morale, 0, 100); });
-    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
+    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${bell ? ` ${bell.name} had brought her bell home.` : lost ? ` ${lost.name} was not home yet with her bell, and the bell sank with the rig.` : ''}${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
   } else if (run.screen !== 'port' || node.kind !== 'port') return false;
   run.pendingTransition = false;
   recordLowMorale(run);

@@ -12,9 +12,9 @@ import { roomDistance } from './movement';
 const CANNONS = 0, WARD = 1;
 const atHome = (p: Pirate) => p.health > 0 && p.shipId === 'player' && !p.transit;
 /** Orders go in on a paused battle. */
-function paused(c: Combat, order: () => void) { const was = c.paused; c.paused = true; order(); c.paused = was; }
+export function paused(c: Combat, order: () => void) { const was = c.paused; c.paused = true; order(); c.paused = was; }
 /** Someone free, a Mender first, answers each threat in sight and goes back to their post after. The gunner stays put. */
-function defend(c: Combat, order: OrderFn, away: ReadonlySet<string> = new Set()) {
+export function defend(c: Combat, order: OrderFn, away: ReadonlySet<string> = new Set()) {
   const threats = visibleThreatRooms(c), hands = c.player.crew.filter(p => atHome(p) && !away.has(p.id));
   for (const room of threats) {
     if (hands.some(p => p.destination === room)) continue;

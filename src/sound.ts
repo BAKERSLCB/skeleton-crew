@@ -17,6 +17,7 @@ export function soundFor(cue: Cue): Sfx | null {
     case 'line-parted': case 'jam': return 'clash';
     case 'clash': return 'clash';
     case 'revolt': return 'mutiny';
+    case 'bell': return cue.who ? 'coins' : null;
     default: return null;
   }
 }

@@ -9,8 +9,9 @@ import { seeded, step, type Combat, type Pirate, type Ship } from '../combat';
 import { recordBattle, recordLowMorale, remember } from '../crew-memory';
 import { beginCues } from '../cues';
 import { createFleetCombat, watchPosts } from '../fleet-battle';
-import { escapeText } from '../helm';
+import { createHelm, escapeText } from '../helm';
 import { HULL_PLANS } from '../plans';
+import { openPlan } from '../rival';
 import { REWARDS } from '../run';
 import { done, note, PRICES, recorder, refuse, sailor, type Cruise, type Done, type Lost } from './cruise';
 import { landFreed, letGo, pickUp } from './cruise-captives';
@@ -21,6 +22,11 @@ import { mindsOf, recordRevolt, rowedAway, walkOff } from './cruise-revolt';
 /** A checkpoint of a cruise battle has a place of its own, away from the single fleet battle's. Clear it when a cruise starts and when a battle is settled. */
 export const CRUISE_BATTLE_KEY = 'skeleton-crew.fleet-cruise-battle';
 
+/**
+ * How far off she is when she means to board (#81): out of hook range, so that her card can be read and answered. One that
+ * stands off still opens at `START_GAP`. From here she would have the range she wants, and that costs a Wayward half her voyages.
+ */
+export const RAID_GAP = 900;
 /** What is found aboard her after a win, by leg. Everything else a win brings is the same each time. */
 export interface Spoils { name: string; gold: number; text: string; spare?: keyof Spares; chain?: true; heal?: true; hull?: number }
 export const SPOILS: readonly Spoils[] = [
@@ -46,6 +52,7 @@ export function toBattle(cruise: Cruise): Combat | null {
   const { hull, crew, gunners } = rivalAt(cruise.seed, cruise.leg, cruise.hull), player = structuredClone(cruise.player), rooms = player.rooms.map(r => ({ ...r }));
   fitOut(player, cruise.loadout);
   const c = createFleetCombat(player, { enemy: hull, enemyCrew: crew, rng: seeded(cruise.battle.seed), battleId: cruise.battle.id });
+  if (c.rival!.tactic === 'board') { c.helm = { ...createHelm(), gap: RAID_GAP }; openPlan(c); }
   // A battle opens with a sound ship. This one sails as she left harbour.
   player.rooms = rooms; c.ghost = gunners;
   // Whoever comes off her afterwards is somebody, so they are from the start (#78).

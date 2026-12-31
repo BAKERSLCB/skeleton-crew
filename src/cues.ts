@@ -20,7 +20,9 @@ export type CueKind =
   | 'hook' | 'land' | 'clash' | 'down' | 'captured' | 'recaptured'
   | 'victory' | 'defeat' | 'escaped'
   /** People aboard standing up to the captain (#79), with what the captain hears. */
-  | 'revolt';
+  | 'revolt'
+  /** The salvage rig's bell (#28): taken by `who` or brought home, or dropped when nobody is named. */
+  | 'bell';
 export interface Cue {
   seq: number; kind: CueKind;
   /** Ship the event happens on (for `cannon`, `harpoon` and `line-parted`, the ship whose weapon it is). */
