@@ -489,7 +489,7 @@ async function salvage(v, url) {
   await v.sail('sea-1-0'); await v.answer(0, 25);
   await v.sail('sea-2-0', /^The Black Fin · battle.*\+35 gold if you sink her$/); await v.opening(); await v.press('#coach-ok'); await v.says('#hint-primary', /^Sink the Black Fin: cannons/); await v.resume(); await v.keep('drowned-hands');
   await v.sail('sea-3-0'); await v.docked(); await v.leavePort();
-  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle.*Her boarders strip your Cargo hold · \+35 gold if you sink her$/);
+  await v.sail('sea-4-0', /^The Black Fin salvage rig · battle.*Her boarders strip your Cargo hold · \+35 gold if you sink her Optional: her bell, if its carrier gets home alive before she sinks\. A trophy: it changes no fight\.$/);
   await v.opening(); await v.says('#hint-primary', habit); await v.allReachable(); await v.snap('rig-opening');
   await v.press('#help'); await v.says('.help-grid > div:nth-child(4)', /salvage rig’s boarders make for Cargo hold and strip it: 4 hull every 8s/, true); await v.press('#close', { scrolls: true });
   await after(3); await v.says('#hint-primary', /^⚠ Enemy hook on your Cargo hold · lands in \d\.\ds to strip it: −4 hull every 8s\. Send crew there\.$/); await v.allReachable(); await v.snap('rig-hook');
