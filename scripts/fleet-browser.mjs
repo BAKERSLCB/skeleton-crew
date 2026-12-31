@@ -284,7 +284,7 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
   });
   const readable = async (when, on = page) => assert.deepEqual(await clear(on), { big: true, over: 0, inside: true, cut: false, hit: true }, `${when} ${width}x${height}`);
   await readable('Opening'); assert.match(await text('#intent'), plan === 'board' ? /Closing to board.*Hook range in \d+s/ : /Standing off to fire/);
-  await tap('#intent'); assert.match(await text('#notice'), plan === 'board' ? /shoot her sails/ : /Evade or brace/); await readable('Advice'); await snap('advice');
+  await tap('#intent'); assert.match(await text('#notice'), plan === 'board' ? /put power in your sails and hold range.*Shooting her sails slows her/ : /Evade or brace/); await readable('Advice'); await snap('advice');
   assert.equal(JSON.stringify(await state()), JSON.stringify(first), 'Reading her plan changed the battle');
   // Her sails: from the bar on her deck, then by the canvas itself from Sea. Both are the same rigging bay, under the usual rules for canvas (#74).
   await tap('#aim'); await tap('#sails'); const canvas = (await state()).target;

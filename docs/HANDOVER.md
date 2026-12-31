@@ -21,7 +21,7 @@ This round ran from #88 to #108. "Built" means merged, with unit tests and with 
 | Sails, harpoons, deck guns, boarding parties, oars | #74, #75, #76, #77 | Built | Balance (#81) |
 | Hiring, captives and revolt | #71, #78, #79 | Built | Nobody has played it. No picture of the boat |
 | The Black Fin's plan | #80 | Built | Whether she should give up boarding with nobody to send (#81) |
-| Balance over whole voyages | #81 | First measurements | The changes themselves, and larger crews |
+| Balance over whole voyages | #81 | Measured, first tuning built | Larger crews, revolts and gold over time |
 | Trying it on an iPhone | #60, #65 | Not started | A person with an iPhone |
 | Boats and port raids | #86, #87 | Ideas only | A decision |
 
@@ -35,7 +35,9 @@ This round ran from #88 to #108. "Built" means merged, with unit tests and with 
 | Stories, rewards, Chainshot, late gold | #23, #24, #25, #26 | Built | |
 | Look, sound, endings, second crew | #31, #32, #33, #34, #35 | Built | Sound and battery on an iPhone, a licence for the art, players' views |
 | Benchmark and browser checks | #15, #36 | Built | |
-| Salvage ship, bell, second phase, ward specialist | #27, #28, #29, #30 | Not started | |
+| Salvage ship | #27 | Built | A person playing it |
+| Bell, second phase | #28, #29 | Being built, see the branches below | |
+| Ward specialist | #30 | Not started | |
 | Playtest, guide and release | #37, #38 | Not started | Five new captains with iPhones |
 | Resuming a battle where it stopped | #49 | Not started | The owner's agreement |
 
@@ -60,8 +62,8 @@ Everything up to #108 is merged, and so is the roadmap (#39). Newer pull request
 ## What to do next
 
 1. **Close #25** (Chainshot), which is finished. The other finished issues are closed.
-2. **Balance the fleet voyage (#81).** Read [FLEET-BALANCE.md](FLEET-BALANCE.md). Begin with chain shot, which loses fights that round shot wins. Then open voyage battles further apart, so that a raid can be seen coming, and check the Wayward still wins.
-3. **The next round of the public voyage**, in this order: a salvage ship as another kind of enemy (#27), stealing the bell (#28), the Sovereign's second phase (#29), a ward specialist (#30). None is started.
+2. **Go on balancing the fleet voyage (#81).** Chain shot and the distance at the start of a raid are done. Read [FLEET-BALANCE.md](FLEET-BALANCE.md) for what comes next: she treats a damaged ship as sound when she chooses her plan, and a Crownfall that pays nobody wins only half her voyages.
+3. **The next round of the public voyage**, in this order: stealing the bell (#28), the Sovereign's second phase (#29), a ward specialist (#30). The salvage ship (#27) is built. Work on #28 and #29 is on the branches `claude/steal-the-bell` and `claude/sovereign-curse`.
 4. **Then** the guide and release check (#38). Ask the owner before starting #49, resuming a battle where it stopped.
 
 ## Needs a person

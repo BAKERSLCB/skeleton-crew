@@ -21,7 +21,7 @@ import { applyOrder } from './orders';
 /** Orders that were obeyed, by kind. */
 export interface Tally { helm: number; people: number; boards: number; aim: number; power: number; lines: number; answers: number }
 export const noOrders = (): Tally => ({ helm: 0, people: 0, boards: 0, aim: 0, power: 0, lines: 0, answers: 0 });
-export const CAPTAIN_IDS = ['none', 'hold', 'answer', 'close', 'board', 'swarm', 'chain', 'chain-on', 'canvas'] as const;
+export const CAPTAIN_IDS = ['none', 'hold', 'answer', 'close', 'board', 'swarm', 'chain', 'chain-on', 'canvas', 'chain-all', 'chain-run', 'round-run'] as const;
 export type CaptainId = typeof CAPTAIN_IDS[number];
 /** What each captain does, in words for the report. All but the first also `tend` the ship. */
 export const ORDERS: Readonly<Record<CaptainId, string>> = {
@@ -34,6 +34,9 @@ export const ORDERS: Readonly<Record<CaptainId, string>> = {
   chain: 'as answer, with chain shot at her rigging until her canvas is gone once, then round shot at her guns',
   'chain-on': 'as chain, and back to chain whenever her canvas is above 40 again',
   canvas: 'as chain, with round shot at the rigging: the control for chain',
+  'chain-all': 'as answer, with chain shot at her rigging for the whole fight',
+  'chain-run': 'as answer, with round shot at her guns; while she runs, chain shot at her rigging until less than half of it pulls',
+  'round-run': 'as chain-run, with round shot at the rigging: the control for chain-run',
 };
 export interface Habits { /** Whether people held aboard are put to work or left in the hold. */ captives?: 'work' | 'rest';
   /** What people who stand up to the captain are told, the first that will do. */ answers?: readonly Choice['id'][] }
@@ -104,6 +107,11 @@ export function captain(id: CaptainId, { captives = 'work', answers = ['freed'] 
       const left = sailCondition(c, 'enemy'), [gun] = planOf(c.enemy).stations.cannons;
       if (left <= 0) stripped = true; else if (id === 'chain-on' && left > .4) stripped = false;
       if (stripped) { aim(c, t, gun); load(c, t, 'round'); } else { aim(c, t, sailTarget(c)); load(c, t, id === 'canvas' ? 'round' : 'chain'); }
+    }
+    if (id === 'chain-all') { aim(c, t, sailTarget(c)); load(c, t, 'chain'); }
+    if (id === 'chain-run' || id === 'round-run') {
+      const tear = c.rival!.tactic === 'run' && sailCondition(c, 'enemy') > .5;
+      aim(c, t, tear ? sailTarget(c) : planOf(c.enemy).stations.cannons[0]); load(c, t, tear && id === 'chain-run' ? 'chain' : 'round');
     }
   } };
 }

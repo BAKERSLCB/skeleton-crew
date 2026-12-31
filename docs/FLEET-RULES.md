@@ -28,16 +28,16 @@ A space has a condition when the ship holds a room for it (`ship.rooms[id]`). Ev
 - Each gun has its own load, target and crew. It loads only while somebody works it.
 - One crewed gun loads at the full rate for its power. Each extra crewed gun adds half as much again to the ship's total, shared between them.
 - The deck gun hits at 60% and loads in 75% of the time.
-- A shot takes 0.7 seconds plus the gap ÷ 4500 to cross: 0.8 at the opening gap, 1.4 at the far edge. That is settled as it leaves the gun. Ward, dodge and bracing are decided when it lands.
+- A shot takes 0.7 seconds plus the gap ÷ 4500 to cross: 0.8 at 540, 1.4 at the far edge. That is settled as it leaves the gun. Ward, dodge and bracing are decided when it lands.
 
 - A ship that owns chain shot has `ammo` set to `round` or `chain` ([`src/ammo.ts`](../src/ammo.ts)), and `setAmmo` changes it for her next shots. Any gun can be aimed at a rigging bay like at any other room.
 
 | A clean hit, against the same gun's round shot | Hull | Rigging bay | Other rooms |
 | --- | ---: | ---: | ---: |
 | Round shot | 1 | 1 | 1 |
-| Chain shot | ½ | 2 | ½ |
+| Chain shot | 0.6 | 3 | ½ |
 
-A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in two hits and carries it away in five. Chain takes 40: one and three. The ward takes its share first and stops chain more easily, because it is lighter.
+A cannon's round shot takes 20 off a rigging bay, so it tears whole canvas in two hits and carries it away in five. Chain takes 60: one and two. The ward takes its share first, the same number of points off either ball, so chain loses more to it. With one gun against a working ward, chain does a little over half of round shot's damage to her hull and nearly three times to her canvas. Her crew sews 3 health a second in between. So chain is for keeping her from getting away, and round shot still sinks her ([measured](FLEET-BALANCE.md)).
 
 ## Sails and canvas
 
@@ -99,7 +99,7 @@ The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([
 
 ## The helm and the gap
 
-[`src/helm.ts`](../src/helm.ts) keeps one distance between the ships, rail to rail, in the units of `src/horizon/camera.ts`. It opens at 540, never drops below 80, and a ship gets away at 3000. Camera and screen never touch it.
+[`src/helm.ts`](../src/helm.ts) keeps one distance between the ships, rail to rail, in the units of `src/horizon/camera.ts`. A single fight opens at 1200. A voyage battle opens at 900 when she means to board and at 540 when she stands off ([why](FLEET-BALANCE.md#where-a-voyage-battle-opens)). The gap never drops below 80, and a ship gets away at 3000. Camera and screen never touch it.
 
 | Order | What it does |
 | --- | --- |
