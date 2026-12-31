@@ -70,7 +70,8 @@ export function raidReport(c: Combat, normal: OrderLine | null, sea: boolean): R
     const subject = name + ' · ' + hp;
     const t = by.transit;
     const detail = t.phase === 'crossing' ? (t.destinationShip === 'enemy' ? 'Turned back' : 'Crossing') + ` · ${Math.ceil(t.remaining)}s` :
-      !inBoardingRange(c) ? rangeText(c) : t.phase === 'attachment' ? 'Securing hook' : by.travel > 0 ? 'To the rail' : 'At the rail';
+      !inBoardingRange(c) ? rangeText(c) : t.phase === 'attachment' ? 'Securing hook' :
+      by.travel > 0 || by.room !== t.originRoom ? 'To the rail' : 'At the rail';
     return { prize: true, verb: 'Return', subject, detail };
   }
   if (chest.state === 'opening') return { prize: true, verb: hold, subject: name + ' opening chest', detail: 'Hold on' };

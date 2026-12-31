@@ -9,6 +9,7 @@ import { ESCAPE_GAP, setHelm } from '../helm';
 import { stand } from '../movement';
 import { partLine } from '../parties';
 import { planOf, type HullId } from '../plans';
+import { rivalIntent } from '../rival';
 import { createCruise, setSail, type Cruise } from './cruise';
 import { advance, resumeBattle, settle, SPOILS, toBattle } from './cruise-battle';
 import { restoreCruise, snapshotCruise } from './cruise-save';
@@ -208,6 +209,31 @@ describe('one pay chest, one carrier (#122)', () => {
     }
   });
 
+  it('guides the captain to the hold and home after the last defender falls', () => {
+    const c = createHeist('galleon');
+    const all = c.player.crew.map(p => p.id);
+    expect(applyOrder(c, all, { kind: 'board', space: planOf(c.enemy).helm! }).every(r => r.ok)).toBe(true);
+    until(c, q => !q.enemy.crew.some(conscious), 1200);
+    expect(c.result).toBeNull();
+    expect(c.raid!.chest.state).toBe('hold');
+    const saved = replay(c);
+    expect(rivalIntent(saved)).toMatchObject({ state: 'stopped', title: 'Nobody left to fight', detail: 'Go to Cargo 1',
+      advice: expect.stringContaining('before either ship sinks') });
+    const party = saved.player.crew.filter(conscious).map(p => p.id);
+    expect(applyOrder(saved, party, { kind: 'move', ship: 'enemy', space: chestRoom(saved) }).every(r => r.ok)).toBe(true);
+    until(saved, q => q.raid!.chest.state === 'opening');
+    expect(rivalIntent(saved)!.advice).toContain('Cargo 1');
+    until(saved, q => q.raid!.chest.state === 'carried');
+    expect(rivalIntent(saved)).toMatchObject({ detail: 'Bring it home', advice: expect.stringContaining('Come home') });
+    saved.paused = true;
+    expect(applyOrder(saved, party, { kind: 'retreat' }).every(r => r.ok)).toBe(true);
+    expect(raidReport(saved, null, true)?.detail).toBe('To the rail');
+    expect(rivalIntent(saved)).toMatchObject({ detail: 'Stay close', advice: expect.stringContaining('both ships') });
+    until(saved, q => !!q.result);
+    expect(saved.result).toBe('win');
+    expect(rivalIntent(saved)).toBeNull();
+  });
+
   it('discards malformed chest data and keeps existing single battles independent', () => {
     const c = createHeist('sloop');
     for (const chest of [{ state: 'home', by: 'nell' }, { state: 'carried', by: 'enemy-0' }, { state: 'carried', by: 'nell' }, { state: 'opening', by: 'nell', progress: 5 }, { state: 'magic' }]) {
@@ -278,6 +304,22 @@ function arrive(v: Cruise, leg: number) {
 }
 
 describe('optional pay chest in a fleet voyage', () => {
+  it('keeps plunder optional if the last enemy falls and calls for the guns after delivery', () => {
+    const v = createCruise(12, 'brigantine', 0);
+    arrive(v, 3);
+    const c = next(v);
+    c.enemy.crew.forEach(p => p.health = 0);
+    expect(rivalIntent(c)).toMatchObject({ detail: 'Optional chest', advice: expect.stringContaining('20 extra gold') });
+    enter(c.player.crew[2], chestRoom(c));
+    until(c, q => q.raid!.chest.state === 'carried');
+    expect(rivalIntent(c)!.detail).toBe('Bring it home');
+    c.helm!.gap = 200;
+    expect(queueRetreat(c, 'nell').ok).toBe(true);
+    until(c, q => q.raid!.chest.state === 'home');
+    expect(rivalIntent(c)).toMatchObject({ detail: 'Sink her', advice: expect.stringContaining('Sink her') });
+    expect(c.result).toBeNull();
+  });
+
   it('resumes a pre-raid save on leg three without resetting its battle', () => {
     const v = createCruise(12, 'brigantine', 0);
     arrive(v, 3);

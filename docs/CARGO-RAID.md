@@ -57,6 +57,10 @@ In the long fight Fox went down at 48 seconds. Ivy took the chest, then dropped 
 
 Defeating every enemy pirate alone does not win a fleet battle. In a single fight the captain still has to sink the ship. A dedicated raid rewards the extraction, so the captain can order the return while the enemy still has people, guns and a ship.
 
+We also tried it with the **playable defence** and touch orders. Crownfall sent all 14 to the helm. At 87.1 s the Black Fin had nobody left and the chest was still in Cargo 1. We sent the 13 survivors down to it. Nell got home at 105.2 s in Chromium and 105.1 s in WebKit, where we reloaded after the last defender fell. Sending the same 14 straight to Cargo got Vesper home in 46.5 s with eight opponents still up.
+
+The helm run caught the old advice to sink her. The card now gives the hold’s name, then asks for the chest back. The defeated crew can no longer announce a new broadside. While paused, the return order shows that the carrier still has to reach the rail. On a voyage the card offers the optional chest until delivery, then calls for the guns.
+
 ## What the replays changed
 
 These are scripted runs on a fixed opening. The captain orders the party out before play and checks once per second for the pickup. The wait column adds seconds to that response. An attempt stops when the party falls, drops the chest, wins or reaches 120 s. A dropped chest does not end a live game.

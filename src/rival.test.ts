@@ -185,6 +185,14 @@ describe('what the card says when the plan is held up', () => {
     const c = fight('brigantine'); c.rival!.tactic = tactic; for (const p of c.enemy.crew) p.health = 0;
     expect(rivalIntent(c)).toMatchObject({ state: 'stopped', title: 'Nobody left to fight', advice: expect.stringMatching(/Sink her/) });
   });
+  it('cannot call a new broadside after the last defender has fallen', () => {
+    const c = fight('brigantine', { opening: 'board', gap: 500 });
+    c.enemy.crew.forEach(p => p.health = 0);
+    c.elapsed = patience(c.rival!) + 1;
+    captain(c);
+    expect(c.rival!.turns).toBe(0);
+    expect(rivalIntent(c)!.detail).toBe('Sink her');
+  });
   it('tells us to drive raiders out while they hold our ship, and does not call that standing off', () => {
     const c = fight('brigantine', { opening: 'guns' }); expect(rivalNews(c)).toBe('The Black Fin stands off to fire'); expect(rivalIntent(c)!.advice).toMatch(/Evade or brace/);
     lodge(c, 'player', planOf(c.player).stations.cannons[0]);
