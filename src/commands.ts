@@ -371,9 +371,12 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
   if (live) lines.push({ text: threatText(aimed), tone: 'danger' });
   if (cursed && later) lines.push(cursed);
   if (boarding && ablaze) lines.push({ text: threatText(boarding), tone: 'danger' });
+  // Being stopped, it needs no order, but whoever is stopping it must not be called away unawares.
+  const settled = !!curse && !pressing && (curse.breaking > 0 || !(p && c.paused));
+  if (settled) lines.push({ text: curseText(c, curse), tone: 'info' });
   if (p && !c.result && !advised) lines.push({ text: pirateStatus(c, p, ui.mode), tone: 'guide' });
   if (aimed && !live) lines.push({ text: threatText(aimed), tone: aimed.held ? 'info' : 'danger' });
-  if (curse && !pressing) lines.push({ text: curseText(c, curse), tone: 'info' });
+  if (curse && !pressing && !settled) lines.push({ text: curseText(c, curse), tone: 'info' });
   lines.push({ text: guidance(c, ui), tone: 'guide' });
   return { primary: lines[0], secondary: lines[1]?.text ?? '' };
 }

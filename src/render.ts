@@ -432,8 +432,8 @@ interface ThreatTab { room: number; label: string; boarding: Threat | undefined;
 /** The Pale Sovereign's curse (#29): a dotted line round the room it falls on, and round the room of hers it is spoken in. */
 const CURSED = '#d9b8ff';
 function drawCurse(ctx: Context, b: Box, color: string) {
-  ctx.save(); ctx.lineWidth = 5; ctx.strokeStyle = '#1d1030'; ctx.strokeRect(b.x + 5, b.y + 5, b.w - 10, b.h - 10);
-  ctx.lineWidth = 2.5; ctx.strokeStyle = color; ctx.setLineDash([3, 5]); ctx.strokeRect(b.x + 5, b.y + 5, b.w - 10, b.h - 10); ctx.restore();
+  ctx.save(); ctx.lineWidth = 4; ctx.strokeStyle = '#1d1030'; ctx.strokeRect(b.x, b.y, b.w, b.h);
+  ctx.lineWidth = 2.5; ctx.strokeStyle = color; ctx.setLineDash([3, 5]); ctx.strokeRect(b.x, b.y, b.w, b.h); ctx.restore();
 }
 function crown(ctx: Context, x: number, y: number, r: number, color: string) {
   ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(x - r, y + r * .8);

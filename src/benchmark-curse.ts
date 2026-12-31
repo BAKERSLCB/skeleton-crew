@@ -24,7 +24,7 @@ export function answering(base: Policy, answer: CurseAnswer, seen: (c: Combat) =
     ...base,
     setup(c, order) {
       away.set(c, new Map()); base.setup(c, order); if (!c.ghost) return;
-      if (answer === 'before') c.curse = { room: 0, seconds: 0, breaking: 0, end: 'bell' };
+      if (answer === 'before') c.curse = { room: 0, seconds: 0, breaking: 0, end: 'fell', hull: 0 };
       if (answer === 'bell') c.bell = { by: c.player.crew[0].id, name: c.player.crew[0].name };
       seen(c);
     },
