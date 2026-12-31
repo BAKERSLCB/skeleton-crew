@@ -22,6 +22,17 @@ We tried sending every defender to Cargo as soon as the hook held. On Wayward’
 
 The playable version responds to what the Black Fin can see. A boarding order in a paused menu tells her nothing. When the line holds, she sends spare hands to guard Cargo and meet the landing. A bigger party landing or a thief moving the prize calls more of her crew off stations. She keeps a hand for the wheel and a gun. Defenders travel through the ship, so they can arrive late. Her own boarding party can keep fighting on your ship.
 
+We tried other orders for the same opening with Nell and Vesper.
+
+| Black Fin’s orders in the experiment | What happened |
+| --- | --- |
+| Meet the landing with all ten | Both thieves fell at the rail by 23.5 s. Neither reached the hold. |
+| Reserve the helmsman and a gunner, send the other eight to Cargo | They stopped the pair at 28.4 s. Nobody went to attack Wayward. |
+| Keep the normal guard until the chest moves, then send everyone aboard after Nell | Two had already boarded Wayward. The other eight gave chase at 28 s. Nell beat them home with 71 HP. |
+| Send all ten to Cargo when both raiders are actually after the helm | The pair captured the helm at 25.4 s without taking a hit. The playable defence held the wheel and both raiders were down by 44.3 s. Neither attempt secured the chest. |
+
+A captain who only cares about protecting Cargo could justify a heavy guard. We chose a captain who also wants to board Wayward and has to guess where the raiders are going. That leaves a short opening for a small crew.
+
 One Wayward run unfolded like this.
 
 | Battle time | What happened |
@@ -52,6 +63,8 @@ These are scripted runs on a fixed opening. The captain orders the party out bef
 
 **Keep the one-second pickup and the growing response for now.** In the first version, Nell alone and Nell with Vesper both made the trip in 34.1 seconds. A guard makes the escort matter. A larger party gave the carrier more protection but took longer to get out and left fewer hands at home. Kestrel, Tempest and Crownfall also won with two pirates, in 25.6, 31.6 and 36.1 seconds respectively.
 
+In a separate check we tried every pair of Wayward’s six pirates. Here we measured the delay directly from pickup. Calling exactly one second later got all 15 pairs home against the playable defence. Waiting 12 seconds got 10 pairs home. With all ten enemies sent to Cargo, none of the 15 pairs managed to open the chest. These are outcomes for a fixed opening. They do not predict a player’s success rate.
+
 **A blocked opening is recoverable.** With Nell pinned, the captain sent Vesper and Ada when the hook was ready. Nell went down, but Vesper got the chest home at 57 seconds with 79 HP. Sending just Vesper left the chest in the hold after 100 seconds. The phone test now takes the rescue through to victory after switching saves.
 
 On three complete Wayward voyages (seeds 11–13, hire first), a pair earned the third fight’s 70 gold including the chest. Two pirates also earned 90 in the fifth fight against a frigate. Against either galleon in those saves, two never reached the hold within 85 seconds. Five got the chest home in 32.5 and 35.5 seconds and both fights paid 90. The picker now suggests more hands against a voyage galleon. The player can still choose any party.
@@ -74,7 +87,7 @@ CAPTURES=work/raid node scripts/fleet-browser.mjs http://127.0.0.1:4972/fleet.ht
 ```
 
 - [The report](../scripts/raid-report.ts) measures landing, pickup, staffing, ship damage and delivery. Voyage captains close during the attempt and return to the usual response after delivery or 75 seconds. Each settled voyage is read back.
-- [The comparison](../src/fleet/raid-defence.test.ts) replaces only enemy job assignment for one replay. It checks the cost of the all-hands defence alongside the playable policy.
+- [The comparison](../src/fleet/raid-defence.test.ts) changes only enemy job assignment for the Cargo, rail and pursuit experiments. It also sends the pair after the helm under both the all-hands and playable defences.
 - [The phone test](../scripts/fleet-raid.mjs) uses touch coordinates on the painted ship. It checks the edge of Cargo 1 with labels hidden, an empty selection, pauses, two reloads, replay, a blocked solo pirate, three independent saves and a crowded galleon. The extra time before recall puts Nell home at 37.4 s. The runs use headless Chromium and WebKit with phone viewports. Physical devices remain a separate check under [#65](https://github.com/BAKERSLCB/skeleton-crew/issues/65).
 
 Next, watch whether players recall the carrier in time while defending their own helm. If they miss the cue, try a stronger callout before changing combat speed. Keep [Prison Break](https://github.com/BAKERSLCB/skeleton-crew/issues/123), [Sabotage](https://github.com/BAKERSLCB/skeleton-crew/issues/124), [Stolen Secrets](https://github.com/BAKERSLCB/skeleton-crew/issues/125) and [Dead or Alive](https://github.com/BAKERSLCB/skeleton-crew/issues/126) independent until their playtests settle the details.
