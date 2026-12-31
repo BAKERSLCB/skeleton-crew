@@ -198,6 +198,20 @@ const slips = {
       for (const id of ids) { await t.tap('#crew'); await t.page.waitForTimeout(650); await t.twice(`[data-mate="${id}"]`); await t.leave(); assert.deepEqual(await posts(), before, `Two taps on ${id} at ${w} gave an order`); if (await t.page.isVisible('dialog')) await t.tap('#done'); await t.page.waitForTimeout(650); await t.tap('#clear'); }
     }
   },
+  'Holding the second press as Crew closes never sends Vesper across the deck': async t => {
+    await t.size(568, 320); await t.open(); await t.tap('#offer-fight'); await t.tap('[data-ship="brigantine"]');
+    await t.tap('#home'); await t.leave();
+    const posts = async () => (await t.saved(FIGHT)).player.crew.map(p => p.destination), before = await posts();
+    await t.tap('#crew');
+    const card = t.page.locator('[data-mate="vesper"]');
+    await card.scrollIntoViewIfNeeded();
+    const r = await card.boundingBox(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+    await t.page.mouse.move(x, y); await t.page.mouse.down(); await t.page.mouse.up();
+    await t.page.mouse.down(); await t.page.waitForTimeout(650); await t.page.mouse.up();
+    await t.settled(); await t.leave();
+    assert.equal(await t.text('#chosen'), 'Vesper');
+    assert.deepEqual(await posts(), before);
+  },
   'Pause answers right after Done': async t => {
     for (const [w, h] of [[568, 320], [667, 320]]) {
       await t.open(); await t.page.evaluate(() => localStorage.clear()); await t.reload(); await t.size(w, h); await t.tap('#offer-fight'); await t.tap('[data-ship="brigantine"]'); await t.page.waitForTimeout(650); await t.tap('#pause');

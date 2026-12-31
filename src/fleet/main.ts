@@ -350,8 +350,7 @@ function enemyRoom(p: Point) {
   return box.width >= 44 && box.height >= 44 ? space : null;
 }
 function pick(p: Point) {
-  const rect = canvas.getBoundingClientRect();
-  if (c.result || camera.moving || slipped(rect.x + p.x, rect.y + p.y, performance.now(), 400)) return;
+  if (c.result || camera.moving || repeatsMenuTap) return;
   if (targeting()) {
     const space = enemyRoom(p), at = camera.local(1, p);
     if (space !== null && camera.canOrder) return choose(1, space);
@@ -715,7 +714,7 @@ function controls(threats: Threat[], aimed: Set<number>, landings: Set<number>) 
 
 /** What a tap was meant for: this dialog, the harbour or the battle. */
 const screenName = () => dialog.open ? el('heading').textContent!.split(' · ')[0] : port.open ? '#port' : '#sea';
-let tapped = { x: 0, y: 0, at: -1e9, on: '' };
+let tapped = { x: 0, y: 0, at: -1e9, on: '', crew: false };
 /**
  * The rest of a double tap is not for whatever has taken the button's place: a row that pays, New voyage or the deck
  * behind the crew list. Nor is it a second thought, where one is asked for. Nothing at that spot answers until the
@@ -728,15 +727,21 @@ function slipped(x: number, y: number, at: number, wait = 600, near = 24, again 
 }
 // A touch can open the nearby list on pointerup. Mobile browsers can then deliver
 // the same contact's click to a newly visible button, even with pointer capture.
-let beganOnDeck = false;
-document.addEventListener('pointerdown', e => { beganOnDeck = e.target === canvas; }, true);
+let beganOnDeck = false, repeatsMenuTap = false;
+document.addEventListener('pointerdown', e => {
+  beganOnDeck = e.target === canvas;
+  // Compare the first contact with the previous click. A slow release or a
+  // busy frame must not turn a second tap on a portrait into a walking order.
+  repeatsMenuTap = beganOnDeck && slipped(e.clientX, e.clientY, e.timeStamp, tapped.crew ? 600 : 400);
+}, true);
 document.addEventListener('click', e => {
   const b = (e.target as Element).closest('button');
   if (b && e.detail) {
     if (beganOnDeck) return;
     // Pause lies beside Done on a small phone and is wanted in a hurry, so only a true double tap misses it.
     if (b.id === 'pause' ? slipped(e.clientX, e.clientY, e.timeStamp, 280, 9) : slipped(e.clientX, e.clientY, e.timeStamp, 600, b.dataset.sure ? Infinity : 24, !!(b.dataset.free || b.dataset.sure))) return;
-    tapped = { x: e.clientX, y: e.clientY, at: e.timeStamp, on: screenName() };
+    const crew = !!(b.dataset.mate || b.dataset.near || b.id === 'use');
+    tapped = { x: e.clientX, y: e.clientY, at: e.timeStamp, on: screenName(), crew };
   }
   if (b && e.detail === 0 && !dialog.contains(b)) pressed = b;
   if (audio.status !== 'running') audio.unlock();
