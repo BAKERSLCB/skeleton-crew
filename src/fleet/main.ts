@@ -27,7 +27,7 @@ import { oarReport } from '../oars';
 import { boardingProblem } from '../parties';
 import { sailTarget, sailTargets } from '../sails';
 import { systemReadout } from '../readouts';
-import { rivalIntent, type Opening } from '../rival';
+import { rivalIntent, rivalNews, type Opening } from '../rival';
 import { playerThreats, type Threat } from '../threats';
 import { live, warnings } from './alerts';
 import { Keep } from './keep';
@@ -58,7 +58,7 @@ let c: Combat, vessels: [Vessel, Vessel], camera: Camera, cast: Cast, shows: Sho
 let before: Pose[] = [], lag = 0, wasGap = 0;
 let picked: string[] = [], several = false, following = false, mode: Mode = 'inspect', gun: number | null = null;
 let quiet = motion.matches, turns = 0, labels = true, dirty = true, last = 0, drawn = 0, message = '', expires = 0, deckSide: Side | undefined;
-let targets: HTMLButtonElement[][], ended = -1e9, spoken = '', pressed: Element | null = null, search: Search = everyone(), asked = '';
+let targets: HTMLButtonElement[][], ended = -1e9, spoken = '', pressed: Element | null = null, search: Search = everyone(), asked = '', advised = '', news = '';
 const cancel = gestures(canvas, () => camera, pick, detach, () => quiet);
 const put = (node: Element, text: string) => { if (node.textContent !== text) node.textContent = text; };
 const toggle = (node: Element, value: boolean) => { if (node.getAttribute('aria-pressed') !== String(value)) node.setAttribute('aria-pressed', String(value)); };
@@ -137,7 +137,9 @@ const store = {
   /** Remembers which of the two to open next time. */
   mode(tours: boolean) { touring = tours; try { localStorage.setItem(MODE_KEY, tours ? 'cruise' : 'fight'); } catch { /* As in Keep. */ } },
 };
-function start(hull: HullId) { store.mode(false); fight.claim(); begin(createFleetCombat(makeFleetShip(hull), { chain: true, enemy: foe ?? undefined, opening: opening ?? undefined, gap: OPENING_GAP }), 'Paused · Look around, give orders, then press play'); store.save(); }
+/** Fighting it again takes the ship and the opening from the battle itself: the menu may have been set for another since. */
+const again = () => start(c.player.hullClass!, { enemy: c.enemy.hullClass, opening: c.rival?.opening });
+function start(hull: HullId, against: { enemy?: HullId; opening?: Opening } = { enemy: foe ?? undefined, opening: opening ?? undefined }) { store.mode(false); fight.claim(); begin(createFleetCombat(makeFleetShip(hull), { chain: true, ...against, gap: OPENING_GAP }), 'Paused · Look around, give orders, then press play'); store.save(); }
 function voyage(hull: HullId) {
   store.mode(true); tour.claim(); leg.claim(); leg.write(null);
   cruise = createCruise(crypto.getRandomValues(new Uint32Array(1))[0], hull);
@@ -431,6 +433,7 @@ function alertTitle(t: Threat): string {
 function alerts(threats: Threat[]) {
   const shown = warnings(threats), host = el('alerts');
   while (host.children.length > shown.length) host.lastChild!.remove();
+  host.classList.toggle('full', shown.length > 2);
   shown.forEach((t, i) => {
     let b = host.children[i] as HTMLButtonElement;
     if (!b) { b = document.createElement('button'); b.innerHTML = '<span><strong></strong><small></small></span>'; host.append(b); }
@@ -439,7 +442,7 @@ function alerts(threats: Threat[]) {
     put(b.querySelector('strong')!, alertTitle(t) + seconds); put(b.querySelector('small')!, name + (t.bracer ? ` · ${t.bracer} bracing` : ''));
   });
   const say = [uneasy(), ...shown.map(t => `${alertTitle(t)}, ${spaceName(c.player, t.room)}`)].filter(Boolean).join('. ');
-  if (say !== spoken) { spoken = say; put(el('spoken'), say); }
+  if (say !== spoken || news) { spoken = say; put(el('spoken'), [news, say].filter(Boolean).join('. ')); news = ''; }
 }
 
 /** What she is up to. The card belongs to Sea, where both ships are in view; a change of plan is said wherever the captain is looking. */
@@ -450,9 +453,8 @@ function intent(over: boolean) {
   card.dataset.state = now.state; put(card.querySelector('strong')!, now.title); put(card.querySelector('small')!, now.detail);
   if (c.rival!.turns === turns) return;
   turns = c.rival!.turns;
-  const news = { guns: 'The Black Fin stands off to fire', board: 'The Black Fin turns to board', run: 'The Black Fin runs for it' }[now.tactic];
-  // Never over an answer the captain is still reading or a question they have been asked.
-  if (message) put(el('spoken'), news); else info(news, 3600);
+  // Never over an answer the captain is still reading or a question they have been asked. Advice on her old plan is out of date.
+  if (message && message !== advised) news = rivalNews(c); else info(rivalNews(c), 3600);
 }
 function controls(threats: Threat[]) {
   const over = !!c.result, chosen = mates();
@@ -620,7 +622,7 @@ document.addEventListener('click', e => {
     }
     case 'aim': mode = 'aim'; gun = null; if (camera.side !== 1 || !camera.canOrder) goto(1, vessels[1].rooms[c.target].row); break;
     case 'sails': { const at = sailTarget(c, gun === null ? c.target : c.player.guns!.find(g => g.space === gun)!.aim); if (at !== null) aimAt(at); break; }
-    case 'intent': { const now = rivalIntent(c); if (now) info(now.advice + (now.empty.length ? `\nLookout: nobody at ${now.empty.join(' or ')}` : ''), 9000); break; }
+    case 'intent': { const now = rivalIntent(c); if (now) info(now.advice + (now.empty.length ? `\nLookout: nobody at ${now.empty.join(' or ')}` : ''), 9000); advised = message; break; }
     case 'cancel': mode = 'inspect'; info('Target unchanged'); break;
     case 'back': mode = 'inspect'; info(); break;
     case 'wheel': mode = 'helm'; info(); break;
@@ -640,8 +642,8 @@ document.addEventListener('click', e => {
     case 'motion': quiet = !quiet; settings(); break;
     case 'mute': audio.toggleMuted(); settings(); break;
     case 'reset': modal('Restart this fight?', `<p>${touring ? 'This fight goes back to its opening. The rest of the voyage stays as it is.' : 'Orders and damage will reset.'}</p><button class="primary" id="confirm">Restart fight</button>`); break;
-    case 'confirm': dialog.close(); if (!touring) start(c.player.hullClass!); else if (!tour.current) { if (reload() && !port.open) info(MOVED, 6000); } else if (cruise?.phase === 'sea') openLeg(); break;
-    case 'again': start(c.player.hullClass!); break;
+    case 'confirm': dialog.close(); if (!touring) again(); else if (!tour.current) { if (reload() && !port.open) info(MOVED, 6000); } else if (cruise?.phase === 'sea') openLeg(); break;
+    case 'again': again(); break;
   }
 });
 dialog.addEventListener('input', e => {

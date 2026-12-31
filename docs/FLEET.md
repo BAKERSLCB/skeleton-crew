@@ -35,7 +35,7 @@ She follows one plan at a time. In Sea, the card at the top right says what it i
 | **Standing off to fire** | She stays between 80 and 180 m with every gun manned | Evade or brace. Shoot a gun or her helm. Or put power in your sails and close in, which she does not want. Your harpoon holds her: she does not cut it while she fights. |
 | **Running away** | Chevrons point away, once her hull is below 30% | Shoot her sails, close in, or harpoon her. She will be cutting the line. |
 
-The card has a gold edge while the plan is on course, a red one when the blow is coming, and turns green when something holds it up: **Her sails are down**, **Nobody steering**, **You are holding her off**, **No guns manned**. The red warnings on the left do not depend on it. A hook and a broadside at the same time each keep their own.
+The card has a gold edge while the plan is on course, a red one when the blow is coming, and turns green when something holds it up: **Her sails are down**, **Nobody steering**, **You hold her off**, **No hands to send**, **Fighting your crew**, **No guns manned**. The red warnings on the left do not depend on it. A hook and a broadside at the same time each keep their own. A harpoon that holds you comes third, under them: tap it to go to the wheel and cut.
 
 Someone working your rigging is your lookout. With one up there, the card's advice also names her stations that stand empty. That is all a lookout adds.
 

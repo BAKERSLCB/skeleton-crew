@@ -14,7 +14,7 @@ import { BOARD_RANGE, cutLine, FULL_SPEED, helmsman, helmStatus, inBoardingRange
 import { Camera } from './horizon/camera';
 import { roomDistance } from './movement';
 import { HULL_IDS, planOf, type HullId } from './plans';
-import { CAPTAIN, emptyStations, herChoice, partySize, patience, planPower, raidersAway, raidersReady, rivalIntent, stationsOf, TACTICS, type Opening } from './rival';
+import { captain, CAPTAIN, emptyStations, herChoice, partySize, patience, planPower, raidersAway, raidersReady, raidParty, rivalIntent, rivalNews, stationsOf, TACTICS, type Opening } from './rival';
 import { harpoonLines, HARPOON } from './harpoon';
 import { CANVAS } from './canvas';
 import { sailTarget, sailTargets } from './sails';
@@ -161,11 +161,49 @@ describe('what the opening shows', () => {
   });
 });
 
+describe('what the card says when the plan is held up', () => {
+  const ready = () => { const c = fight('brigantine', { enemy: 'frigate', opening: 'board', gap: 500 }); c.boarding.hooks.enemy.cooldown = 30; until(c, () => raidersReady(c).length > 0, 25); return c; };
+  /** Too few of her company fit to raid, and those at the rail still are. */
+  const spend = (c: Combat) => { const rail = raidersReady(c); c.enemy.crew.filter(p => !rail.includes(p)).slice(0, Math.ceil(c.enemy.crew.length * .4)).forEach(p => { p.health = 40; }); expect(partySize(c)).toBe(0); expect(raidersReady(c).length).toBeGreaterThan(0); };
+  const lodge = (c: Combat, side: 'player' | 'enemy', room: number) => { const p = side === 'enemy' ? c.player.crew[1] : foe(c, 1); Object.assign(p, { shipId: side, room, destination: room, travel: 0, transit: null }); delete p.route; delete p.job; return p; };
+  it('is never ready to board with nobody she can send', () => {
+    for (const cooldown of [0, 9]) {
+      const spent = ready(); expect(rivalIntent(spent)).toMatchObject({ state: 'ready', title: 'Ready to board' });
+      spend(spent); spent.boarding.hooks.enemy.cooldown = cooldown; expect(raidParty(spent)).toEqual([]);
+      expect(rivalIntent(spent)).toMatchObject({ state: 'stopped', title: 'Wants to board', detail: 'No hands to send' });
+      const invaded = ready(); lodge(invaded, 'enemy', planOf(invaded.enemy).stations.sails[0]); invaded.boarding.hooks.enemy.cooldown = cooldown; expect(raidParty(invaded)).toEqual([]);
+      expect(rivalIntent(invaded)).toMatchObject({ state: 'stopped', title: 'Wants to board', detail: 'Fighting your crew' });
+    }
+  });
+  it('turns green in a stand-off too, with nobody steering or her sails down', () => {
+    const c = fight('brigantine', { opening: 'guns' }); run(c, 1); c.shots = []; for (const g of c.enemy.guns!) Object.assign(g, { charge: 0, aim: null }); expect(rivalIntent(c)).toMatchObject({ state: 'ready', title: 'Standing off to fire' });
+    const adrift = structuredClone({ ...c, rng: null }) as unknown as Combat; wreck(c, 'enemy'); expect(rivalIntent(c)).toMatchObject({ state: 'stopped', detail: 'Her sails are down' });
+    helmsman(adrift, 'enemy')!.health = 0; expect(rivalIntent(adrift)).toMatchObject({ state: 'stopped', detail: 'Nobody steering' });
+  });
+  it.each(TACTICS)('says so when nobody aboard her is left standing (%s)', tactic => {
+    const c = fight('brigantine'); c.rival!.tactic = tactic; for (const p of c.enemy.crew) p.health = 0;
+    expect(rivalIntent(c)).toMatchObject({ state: 'stopped', title: 'Nobody left to fight', advice: expect.stringMatching(/Sink her/) });
+  });
+  it('tells us to drive raiders out while they hold our ship, and does not call that standing off', () => {
+    const c = fight('brigantine', { opening: 'guns' }); expect(rivalNews(c)).toBe('The Black Fin stands off to fire'); expect(rivalIntent(c)!.advice).toMatch(/Evade or brace/);
+    lodge(c, 'player', planOf(c.player).stations.cannons[0]);
+    expect(rivalIntent(c)).toMatchObject({ title: 'Holding your ship', advice: expect.stringMatching(/two of yours/) }); expect(rivalNews(c)).toBe('The Black Fin holds on and fires');
+    c.rival!.tactic = 'board'; expect(rivalIntent(c)).toMatchObject({ title: 'Boarding you', advice: expect.stringMatching(/two of yours/) });
+    // On the way over there is still a line to cut and a rail to hold.
+    const raid = fight('brigantine', { opening: 'board', gap: 500 }); until(raid, () => raidersAway(raid).length > 0); expect(raidersAway(raid)[0].transit!.phase).toBe('crossing'); expect(rivalIntent(raid)!.advice).toMatch(/cut her lines/);
+  });
+  it('logs a change of plan as holding on when her people are still aboard us', () => {
+    const c = fight('brigantine', { opening: 'board', gap: 500 }); c.player.crew.forEach(p => { p.health = 0; }); c.player.crew[0].health = 100; c.player.crew[0].shipId = 'player';
+    const { rail } = planOf(c.player), raider = lodge(c, 'player', rail); c.boarding.capture.player[rail].captured = true; c.boarding.hooks.enemy.cooldown = 0; c.rival!.mark = { at: -100, gap: c.helm!.gap };
+    captain(c); expect(raider.shipId).toBe('player'); expect(c.rival!.tactic).toBe('guns'); expect(c.events.at(-1)).toBe('The Black Fin sends no more people over and uses her guns.');
+  });
+});
+
 describe('ways to stop a raid', () => {
   const raid = (hull: HullId = 'brigantine') => fight(hull, { opening: 'board' });
   it('hold range with more sail than hers: she never gets a hook across and falls back on her guns', () => {
     const c = raid(); c.player.power = { cannons: 1, ward: 1, sails: 3, pumps: 1 };
-    expect(rivalIntent(c)).toMatchObject({ state: 'stopped', detail: 'You are holding her off' });
+    expect(rivalIntent(c)).toMatchObject({ state: 'stopped', detail: 'You hold her off' });
     until(c, () => c.rival!.tactic === 'guns', patience({ ...c.rival!, turns: 0 }) + 3);
     expect(landings(c)).toBe(0);
     expect(c.enemy.power).toEqual(planPower(c.enemy, 'guns'));
@@ -174,7 +212,7 @@ describe('ways to stop a raid', () => {
   it('cut her harpoon: with sails to match hers, that keeps her off for minutes instead of one', () => {
     const boarded = (cut: boolean) => {
       const c = fight('brigantine', { opening: 'board', seed: 2 }); c.player.power = { cannons: 0, ward: 1, sails: 2, pumps: 3 };
-      expect(rivalIntent(c)).toMatchObject({ state: 'stopped', detail: 'You are holding her off' });
+      expect(rivalIntent(c)).toMatchObject({ state: 'stopped', detail: 'You hold her off' });
       let bitten = false;
       run(c, 150, () => {
         if (landings(c)) return;
@@ -379,6 +417,16 @@ describe('choosing and changing her mind', () => {
     for (const p of c.player.crew.slice(6)) p.captivity = { state: 'held', story: [{ kind: 'taken', leg: 2 }], strain: 0 };
     expect(herChoice(c)).toBe('board');
   });
+  it('raids neither a gun with only a captive at it nor passes over a wheel our own people took (#78, #79)', () => {
+    const c = fight('frigate', { enemy: 'brigantine', opening: 'board' }), { helm } = planOf(c.player); c.player.power.cannons = 0;
+    until(c, () => raidParty(c).length === 2);
+    const goals = () => raidParty(c).map(r => r.goal), [gun] = goals(); expect(goals()).toEqual([gun, helm]);
+    // A revolt marks the wheel as taken. None of hers is there, so she still wants it.
+    c.boarding.capture.player[helm!].captured = true; expect(goals()).toEqual([gun, helm]);
+    for (const p of c.player.crew.filter(p => p.room === gun)) p.captivity = { state: 'held', story: [{ kind: 'taken', leg: 2 }], strain: 0 };
+    expect(goals()[0]).not.toBe(gun); expect(planOf(c.player).stations.cannons).toContain(goals()[0]);
+    const raider = foe(c, 1); Object.assign(raider, { shipId: 'player', room: helm, destination: helm, travel: 0, transit: null }); expect(goals()).not.toContain(helm);
+  });
   it('gives up a chase that is not closing, and holds out longer each time', () => {
     expect([0, 1, 2].map(turns => patience({ ...fight('sloop').rival!, turns }))).toEqual([24, 36, 48]);
     const c = fight('sloop', { opening: 'board' }); c.player.power.cannons = c.enemy.power.cannons = 0;
@@ -450,6 +498,14 @@ describe('saves and the voyage', () => {
       expect(JSON.parse(state(loaded.combat))).toEqual(JSON.parse(state(c)));
     }
   });
+  it('remembers how the battle was asked to open, whatever she does since, and only if it was', () => {
+    for (const opening of OPENINGS) {
+      const c = fight('sloop', { opening }); run(c, 60); c.enemy.hull = 40; run(c, 3); expect(c.rival).toMatchObject({ tactic: 'run', opening });
+      const v = JSON.parse(snapshotBattle(c)!); expect(restoreBattle(JSON.stringify(v))).toMatchObject({ status: 'ok', combat: { rival: { opening } } });
+      delete v.rival.opening; const older = restoreBattle(JSON.stringify(v)); expect(older.status).toBe('ok'); expect(older.status === 'ok' && older.combat.rival).not.toHaveProperty('opening');
+    }
+    const chosen = fight('sloop'); run(chosen, 60); expect(chosen.rival).not.toHaveProperty('opening');
+  });
   /** Written by the game itself before parties, harpoons and torn canvas (#74 to #77): two by this feature's first version, one from before it. */
   it.each(Object.entries(older))('brings a battle of version 2 up to date: %s', (name, old) => {
     const loaded = restoreBattle(JSON.stringify(old));
@@ -495,7 +551,7 @@ describe('saves and the voyage', () => {
   });
   it.each<[string, (r: any) => void]>([
     ['an unknown plan', r => { r.tactic = 'ram'; }], ['a plan from the future', r => { r.since = 1e5; }], ['progress not yet made', r => { r.mark.at = 1e5; }],
-    ['a gap off the chart', r => { r.mark.gap = 9000; }], ['half a change of mind', r => { r.turns = .5; }], ['no record of progress', r => { delete r.mark; }],
+    ['a gap off the chart', r => { r.mark.gap = 9000; }], ['half a change of mind', r => { r.turns = .5; }], ['an opening she cannot make', r => { r.opening = 'run'; }], ['no record of progress', r => { delete r.mark; }],
   ])('refuses %s', (_, spoil) => {
     const c = fight('brigantine'); run(c, 5); const v = JSON.parse(snapshotBattle(c)!);
     expect(restoreBattle(JSON.stringify(v)).status).toBe('ok');

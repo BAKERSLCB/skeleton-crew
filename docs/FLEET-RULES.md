@@ -140,7 +140,7 @@ The mounts are the open-deck bays the plan shows with a deck gun or a harpoon ([
 - She steers and mends by rule, and thinks only every 2 seconds. We can pause at any moment.
 - Her guns choose a room about 4 seconds before they fire, and we are told which. Ours give no warning.
 - She keeps her helmsman and one gunner aboard whatever happens. With three in five of her company fit or fewer, she sends nobody else.
-- She has no sick bay, so her hurt do not recover.
+- She has no sick bay, so her hurt recover only slowly (0.15 health a second), as yours do away from yours.
 - She sends two raiders at most, three from a galleon. We may send as many as we like.
 - She has no chain shot. We can shoot her canvas away faster than she can ours.
 

@@ -10,6 +10,8 @@
 /* People standing up to the captain keep a line of their own, so no shot or boarder hides them. */
 #uneasy { position:absolute; top:5px; left:6px; max-width:min(calc(100% - 70px),440px); padding:0 12px; justify-content:flex-start; text-align:left; line-height:1.15; font-size:13px; background:#4a3208f2; color:#ffeccb; box-shadow:inset 0 0 0 1px var(--gold) }
 #uneasy[hidden] { display:none } #alerts:not(:empty) ~ #uneasy { top:54px }
+/* A third warning goes under the first. */
+#alerts > :nth-child(3) { position:absolute; top:49px; left:0 } #alerts.full ~ #uneasy { top:103px }
 #uneasy small { color:#ffd68f; font-weight:650 } #uneasy span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 /* In the sky from Sea. On a deck it sits along the bottom, clear of room names and warnings. */
 #notice.low,#alerts:not(:empty) ~ #notice,#uneasy:not([hidden]) ~ #notice { top:auto; bottom:7px; max-width:calc(100% - 124px) }
@@ -62,7 +64,7 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #roster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #roster button > span { min-width:0; flex:1 }
 @container (max-width:700px) { #guns button { padding-inline:5px } }
-@container (max-width:640px) { #intent { width:150px; padding-inline:7px } #field.sea #alerts { right:160px } #field.sea #alerts:empty ~ #uneasy { max-width:calc(100% - 170px) } #field.sea #alerts:empty ~ #uneasy[hidden] ~ #notice { top:54px; max-width:90% } }
+@container (max-width:640px) { #intent { width:150px; padding-inline:7px } #field.sea #alerts { right:160px } #field.sea #alerts button,#intent { font-size:12px; padding-inline:5px } #field.sea #alerts:empty ~ #uneasy { max-width:calc(100% - 170px) } #field.sea #alerts:empty ~ #uneasy[hidden] ~ #notice { top:54px; max-width:90% } }
 @container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px }
   /* The six helm buttons and four decks need the whole width. */
   footer.aiming #crew { display:none } footer.aiming { grid-template-columns:minmax(0,184px) minmax(0,1fr) } footer.aiming #decks { grid-column:1 } footer.aiming #decks button { font-size:11px; white-space:normal; padding-inline:0; min-width:44px } footer.aiming #helm,footer.aiming #guns { grid-column:2; min-width:0 } footer.aiming #helm { gap:1px } #helm button { padding-inline:1px; font-size:11px } }

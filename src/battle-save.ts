@@ -6,7 +6,7 @@
  * The voyage still restarts a battle from its opening (#21, #49).
  *
  * The Black Fin's plan (#80) is an optional `rival` in any version. A battle saved without one still loads and she
- * makes a plan from where things stand; a reader that knows nothing of it skips it.
+ * makes a plan from where things stand; a reader that knows nothing of it skips it. It may say how the battle was asked to open.
  *
  * A checkpoint is untrusted text. Everything is checked against the hull's own plan before a battle is built.
  */
@@ -25,7 +25,7 @@ import { OARS } from './oars';
 import { lineInUse, PARTY, riders, thrower, turnsBack, type Line } from './parties';
 import { fittedPlan, hasSystem, HULL_PLANS, isHullId, isLoadout, isOarFit, planDistance, planOf, type HullPlan, type Loadout, type OarFit } from './plans';
 import { agrees, readMinds, readRevolt } from './revolt';
-import { openPlan, TACTICS, type RivalState } from './rival';
+import { openPlan, TACTICS, type Opening, type RivalState } from './rival';
 import { PLAYTEST_CAPACITY } from './roster';
 
 export const BATTLE_KEY = 'skeleton-crew.fleet-battle';
@@ -218,7 +218,8 @@ function readHelm(v: unknown, crew: Pirate[]): HelmState {
 function readRival(v: unknown, elapsed: number): RivalState {
   const r = object(v, 'bad plan'), mark = object(r.mark, 'bad plan');
   return { tactic: one(r.tactic, TACTICS, 'bad plan'), since: num(r.since, 0, elapsed, 'bad plan'), turns: int(r.turns, 0, 1000, 'bad plan'),
-    mark: { at: num(mark.at, 0, elapsed, 'bad plan'), gap: num(mark.gap, MIN_GAP, ESCAPE_GAP, 'bad plan') }, atBay: r.atBay === true };
+    mark: { at: num(mark.at, 0, elapsed, 'bad plan'), gap: num(mark.gap, MIN_GAP, ESCAPE_GAP, 'bad plan') }, atBay: r.atBay === true,
+    ...(r.opening === undefined ? {} : { opening: one(r.opening, ['guns', 'board'] as const satisfies readonly Opening[], 'bad plan') }) };
 }
 function readModifiers(v: unknown): CombatModifiers {
   const m = object(v, 'bad equipment'), w = object(m.weapon, 'bad equipment');

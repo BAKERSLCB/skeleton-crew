@@ -340,12 +340,48 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
     await tab.tap('#wheel'); await tab.waitForTimeout(150); await readable('Held, at the helm', tab); assert.equal(await tab.textContent('#cut'), 'Cut theirs');
     await tab.close();
   }
+  // All of it at once, in the widest font a phone may have: three warnings, none cut or covered, and the third is still one tap from the cut.
+  {
+    const tab = await context.newPage(); tab.on('pageerror', e => errors.push(e.message)); tab.setDefaultTimeout(9000); await tab.setViewportSize({ width, height });
+    await tab.addInitScript(([key, raw, rail]) => {
+      const v = JSON.parse(raw), up = v.enemy.crew.filter(p => p.health > 0), [a, b] = up.slice(2, 4); for (const r of v.enemy.rooms) r.health = 100; for (const g of v.enemy.guns) Object.assign(g, { charge: 0, aim: null });
+      v.shots = [{ side: 'enemy', gun: v.enemy.guns[0].space, room: v.player.guns[0].space, damage: 10, roomMultiplier: 1, left: 1, flight: 1 }];
+      Object.assign(v.enemy.harpoons[0], { line: 2 }); v.helm.gap = 420; v.boarding.hooks.enemy = { active: null, cooldown: 0, queue: [a.id, b.id], line: { by: a.id, age: .5, next: 0 } };
+      for (const [p, phase, remaining] of [[a, 'attachment', 1.5], [b, 'staging', 0]]) { delete p.route; delete p.backtrack; delete p.job; Object.assign(p, { room: rail, destination: rail, travel: 0, transit: { originShip: 'enemy', originRoom: rail, destinationShip: 'player', destinationRoom: 0, phase, remaining, retreat: false } }); }
+      localStorage.setItem(key, JSON.stringify(v));
+    }, [KEY, await page.evaluate(() => window.name), rival === 'brigantine' ? 3 : 4]);
+    await tab.goto(url.origin + url.pathname); await tab.addStyleTag({ content: '* { font-family:"DejaVu Sans",Verdana,system-ui !important }' }); await tab.waitForSelector('#intent:not([hidden])'); await tab.waitForTimeout(300);
+    assert.match(await tab.textContent('#alerts'), /Enemy hook · 2 raiders.*Broadside.*Harpooned · Cut the line/);
+    const faults = await tab.evaluate(() => { const all = [...document.querySelectorAll('#alerts button')], boxes = [...all, document.querySelector('#intent')].map(b => b.getBoundingClientRect());
+      return [...all.filter((b, i) => { const r = boxes[i]; return r.height < 43.98 || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)) || b.firstChild.scrollWidth > b.firstChild.clientWidth + 1; }).map(b => b.textContent),
+        ...boxes.flatMap((r, i) => boxes.slice(i + 1).filter(q => q.left < r.right - .5 && q.right > r.left + .5 && q.top < r.bottom - .5 && q.bottom > r.top + .5).map(() => 'overlap ' + i))]; });
+    // Every long line the card can hold fits in that font too.
+    const cut = await tab.evaluate(() => { const card = document.querySelector('#intent'), [title, detail] = card.querySelectorAll('strong,small'), was = [title.textContent, detail.textContent];
+      const fits = (node, text) => { node.textContent = text; return node.scrollWidth <= node.parentElement.clientWidth + 1 && node.parentElement.scrollWidth <= node.parentElement.clientWidth + 1; };
+      const bad = ['Standing off to fire', 'Nobody left to fight', 'Opening the range', 'Coming into range', 'Closing to board', 'Wants more room', 'Holding your ship'].filter(t => !fits(title, t)); title.textContent = was[0];
+      bad.push(...['You hold her off', 'Fighting your crew', 'No hands to send', 'Making a hook ready', 'Nobody at her rail', 'Held by her harpoon', 'Her sails are down', 'Hook range in 100s', 'Broadside in 12s'].filter(t => !fits(detail, t))); detail.textContent = was[1]; return bad; });
+    assert.deepEqual(cut, [], `Card ${width}x${height}`);
+    if (process.env.CAPTURES) await tab.screenshot({ path: `${process.env.CAPTURES}/${name}-${width}x${height}-${rival}-${plan}-three.png`, scale: 'css' });
+    assert.equal(await tab.locator('#alerts button').count(), 3); assert.deepEqual(faults, [], `Three warnings ${width}x${height}`);
+    await tab.tap('#alerts [data-line="yes"]'); await tab.waitForTimeout(150); assert.equal(await tab.textContent('#cut'), 'Cut theirs'); await tab.close();
+  }
+  // Advice on a plan she has given up goes at once, and what she does now takes its place.
+  {
+    const tab = await context.newPage(); tab.on('pageerror', e => errors.push(e.message)); await tab.setViewportSize({ width, height });
+    await tab.addInitScript(([key, raw]) => { const v = JSON.parse(raw); v.rival.tactic = 'board'; v.rival.mark = { at: 0, gap: v.helm.gap }; v.rival.since = v.rival.turns = 0; v.elapsed += 100; v.shots = []; localStorage.setItem(key, JSON.stringify(v)); }, [KEY, await page.evaluate(() => window.name)]);
+    await tab.goto(url.origin + url.pathname); await tab.waitForSelector('#intent:not([hidden])'); await tab.waitForTimeout(300);
+    // Play and ask in one go: she changes her plan at her next decision, however slow the machine.
+    await tab.evaluate(() => { document.querySelector('#pause').click(); document.querySelector('#intent').click(); }); await tab.waitForFunction(() => /She wants to hook on and board/.test(document.querySelector('#notice').textContent));
+    await tab.waitForFunction(() => /Black Fin stands off to fire/.test(document.querySelector('#notice').textContent), null, { timeout: 30000 }); await tab.close();
+  }
   // The menu sets up a fight of a chosen kind, and starting it again gives the same one.
   await page.reload(); await page.waitForSelector('#fleet svg', { state: 'attached' }); await tap('#fleet');
   const other = rival === 'brigantine' ? 'frigate' : 'brigantine', turned = plan === 'board' ? 'guns' : 'board';
   await tap(`[data-foe="${other}"]`); await tap(`[data-opening="${turned}"]`); assert.equal(await pressed(`[data-opening="${turned}"]`), 'true'); await snap('menu'); await tap('#anew'); if (await page.isVisible('[data-sure]')) { await page.waitForTimeout(650); await tap('[data-sure]'); }
   const made = await state(); assert.deepEqual([made.enemy.hullClass, made.rival.tactic, made.elapsed], [other, turned, 0]);
   await tap('#help'); await tap('#reset'); await tap('#confirm'); assert.deepEqual(await state(), made);
+  // Looking through the menu for another fight does not change the one being played.
+  await tap('#fleet'); await tap(`[data-foe="${rival}"]`); await tap(`[data-opening="${plan}"]`); await tap('#done'); await tap('#help'); await tap('#reset'); await tap('#confirm'); assert.deepEqual(await state(), made, 'Restart gave another fight');
   assert.deepEqual(errors, []); await context.close();
 }
 const openings = [['brigantine', 'frigate', 'board'], ['galleon', 'brigantine', 'guns'], ['sloop', 'brigantine', 'guns'], ['frigate', 'brigantine', 'board']], phones = [[844, 390], [667, 375], [667, 320], [568, 320]];
