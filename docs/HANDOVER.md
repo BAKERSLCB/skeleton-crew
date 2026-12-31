@@ -51,7 +51,7 @@ This round ran from #88 to #108. "Built" means merged, with unit tests and with 
 | [round-2-plan.md](round-2-plan.md), [mobile-ux-review.md](mobile-ux-review.md) | Earlier plans |
 | [SKELETON-CREW-HANDOFF.md](SKELETON-CREW-HANDOFF.md) | The first handoff, as it was on 30 December |
 
-The [release roadmap](https://github.com/ch-leon/skeleton-crew/pull/39) is still an open pull request of the owner's. It was written before this round, so compare it with the tables above.
+The owner's [release roadmap](roadmap.md) was written before this round. Much of its Rounds 3 and 4 is built by now, so compare it with the tables above.
 
 ## Last pull requests
 

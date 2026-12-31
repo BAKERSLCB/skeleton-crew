@@ -4,6 +4,8 @@ A fantasy pirate, FTL-style real-time-with-pause roguelite for **landscape iPhon
 
 **Live URL:** [https://ch-leon.github.io/skeleton-crew/](https://ch-leon.github.io/skeleton-crew/) — the main-branch Pages workflow publishes here after merge and Pages setup below.
 
+[Where things stand](docs/HANDOVER.md) · [Release roadmap](docs/roadmap.md), written before the latest round · [Open epics](https://github.com/ch-leon/skeleton-crew/issues?q=is%3Aissue%20is%3Aopen%20label%3Aepic)
+
 ## Play
 
 1. Open the game in a desktop browser, or hold your phone sideways. Start a **New voyage** or **Continue** a saved one. Choose a reachable stop on the chart and press **Sail**.
