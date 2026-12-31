@@ -1,7 +1,8 @@
 /**
- * Developer command: `npx vite-node scripts/fleet-balance.ts [battles|openings|cruises] [first-last] [captain,captain] [who fights]`
+ * Developer command: `npx vite-node scripts/fleet-balance.ts [battles|openings|distances|cruises] [first-last] [captain,captain] [who fights]`
  *   battles    every hull against her ship of the first and last leg, under each scripted captain (`src/fleet/captains.ts`)
  *   openings   the same first and last leg opened at 540, 900 and 1200, with and without a tie enough for her to board
+ *   distances  whole voyages with every battle opened at 540, every one at 900, and as the game opens them
  *   cruises    whole voyages: what captains spend on, and what becomes of people who are not free
  * Names pick captains of the table; the last word is who gives the orders in the battles of a voyage. Seeds 11-18 unless
  * given: below 10 every seed rolls the same dice in battle, because `battleSeed` hashes a seed with its own first digit.
@@ -9,9 +10,11 @@
  */
 import { captain, CAPTAIN_IDS, ORDERS, play, reopen, type CaptainId, type FightRecord } from '../src/fleet/captains';
 import { createCruise, setSail } from '../src/fleet/cruise';
-import { toBattle } from '../src/fleet/cruise-battle';
-import { fight, MORE_POLICIES, playCruise, POLICIES } from '../src/fleet/cruise-sim';
+import { RAID_GAP, toBattle } from '../src/fleet/cruise-battle';
+import { fight, FIGHT_LIMIT, MORE_POLICIES, playCruise, POLICIES } from '../src/fleet/cruise-sim';
+import { START_GAP } from '../src/helm';
 import { HULL_IDS, HULL_PLANS, type HullId } from '../src/plans';
+import type { Opening } from '../src/rival';
 
 declare const process: { argv: string[] };
 const [part = 'battles', given = '11-18', only, fighter = 'answer'] = process.argv.slice(2), [from, to = from] = given.split('-').map(Number), seeds = Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -41,6 +44,19 @@ if (part === 'battles') {
   for (const id of ['answer', 'hold'] as CaptainId[]) for (const gap of [540, 900, 1200]) for (const tie of [false, true]) {
     const all = HULL_IDS.map(hull => seeds.flatMap(seed => LEGS.map(leg => play(reopen(opening(seed, hull, leg), { gap, tie }), captain(id)).record))), flat = all.flat(), boards = flat.filter(f => f.opening === 'board');
     row([id, gap, tie ? 'yes' : 'no', ...all.map(ends), `${boards.length} of ${flat.length}`, `${mean(boards.flatMap(f => f.hook ?? []))} s`, `${mean(boards.flatMap(f => f.landed ?? []))} s`]);
+  }
+} else if (part === 'distances') {
+  console.log(`Seeds ${given}, battles fought by the captain called ${fighter}. Voyages won, then hull lost in a fight, fights she opened to board, and her first hook in those.\n`);
+  head(['Captain', 'Opens at', ...HULL_IDS.map(name), 'Hull lost', 'Opened to board', 'First hook', 'Soonest']);
+  for (const policy of POLICIES.filter(p => (only ?? 'hire,free').split(',').includes(p.id))) for (const gap of [START_GAP, RAID_GAP, null]) {
+    const fights: (FightRecord & { spent: number })[] = [];
+    const all = HULL_IDS.map(hull => seeds.filter(seed => playCruise(seed, hull, policy, was => {
+      const start = was.player.hull, { c, record } = play(gap ? reopen(was, { gap, opening: was.rival!.tactic as Opening }) : was, captain(fighter as CaptainId), undefined, FIGHT_LIMIT);
+      fights.push({ ...record, spent: start - record.hull });
+      if (!c.result) { c.result = 'escaped'; c.helm!.escaped = 'enemy'; }
+      return c;
+    }).ending === 'won').length), raids = fights.filter(f => f.opening === 'board'), hooks = raids.flatMap(f => f.hook ?? []);
+    row([policy.label, gap ?? `${RAID_GAP} to board, or ${START_GAP}`, ...all, mean(fights.map(f => f.spent)), `${raids.length} of ${fights.length}`, `${mean(hooks)} s`, hooks.length ? `${Math.min(...hooks)} s` : '-']);
   }
 } else {
   console.log(`Seeds ${given}, battles fought by the captain called ${fighter}. Voyages won, people aboard on the last leg sailed, people lost.\n`);
