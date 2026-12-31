@@ -14,7 +14,7 @@
 import { healingRate, homeStation, incomingBroadside, postOf, stationWorker, SICK_BAY, sickBayStop, type Combat, type Pirate, type System } from './combat';
 import { cancelBoard, engaged, occupants, stationary, type CommandMode, type ShipId } from './boarding';
 import { routeRoomOrder, type FeatureAdapters } from './contracts';
-import { CURSE, curseMet, curseText, liveCurse, ringBell } from './curse';
+import { CURSE, curseBreaker, curseMet, curseText, liveCurse, ringBell } from './curse';
 import { jobText, openPosts } from './enemy-crew';
 import { escapeText } from './helm';
 import { arrivalSeconds, tripOf } from './movement';
@@ -374,7 +374,7 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
   if (cursed && later) lines.push(cursed);
   if (boarding && ablaze) lines.push({ text: threatText(boarding), tone: 'danger' });
   // Being stopped, it needs no order, but whoever is stopping it must not be called away unawares.
-  const settled = !!curse && !pressing && (curse.breaking > 0 || !(p && c.paused));
+  const settled = !!curse && !pressing && (!!curseBreaker(c) || !(p && c.paused));
   if (settled) lines.push({ text: curseText(c, curse), tone: 'info' });
   if (p && !c.result && !advised) lines.push({ text: pirateStatus(c, p, ui.mode), tone: 'guide' });
   if (aimed && !live) lines.push({ text: threatText(aimed), tone: aimed.held ? 'info' : 'danger' });

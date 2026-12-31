@@ -7,7 +7,7 @@ import { stationWorker, aimThreshold, clamp, healingRate, incomingBroadside, ROO
 import { arrivalSeconds, walking } from './movement';
 import { isDeck, LOCATION_NAMES } from './locations';
 import { roomIndex, crewColor, drawCrew, type CrewArt } from './render-crew';
-import { CURSE, curseBadge, curseMet, liveCurse, sourceBadge, type Curse } from './curse';
+import { CURSE, curseBadge, curseBreaker, curseMet, liveCurse, sourceBadge, type Curse } from './curse';
 import { isJammed, jamText } from './chainshot';
 import { loadsFire } from './fire-shot';
 import { enemyOf } from './profiles';
@@ -443,9 +443,9 @@ function crown(ctx: Context, x: number, y: number, r: number, color: string) {
 /** Green once it will be stopped as things stand, like a braced room. */
 const curseColor = (met: boolean) => met ? '#c9ffe6' : CURSED;
 /** The tab beside her Ward-witch while there is a curse to break. */
-function drawSource(ctx: Context, k: Curse, b: Box) {
+function drawSource(ctx: Context, c: Combat, k: Curse, b: Box) {
   ctx.save(); ctx.font = TAB_FONT; const label = sourceBadge(k), tab = roomTab(b, Math.min(b.w, ctx.measureText(label).width + 24)); ctx.restore();
-  drawThreatTab(ctx, { ...tab, room: b.index, label, boarding: undefined, aimed: undefined, curse: k }, k.breaking > 0);
+  drawThreatTab(ctx, { ...tab, room: b.index, label, boarding: undefined, aimed: undefined, curse: k }, !!curseBreaker(c));
 }
 /**
  * One labelled tab per threatened room of ours. Boarders, a broadside and a curse in the same room share it. A tab may
@@ -639,7 +639,7 @@ export function drawBattle(canvas: HTMLCanvasElement, c: Combat, selected: numbe
   drawEnemyCharge(ctx, c, boxes[6]);
   drawThreats(ctx, boarding, boxes);
   drawHealing(ctx, c, boxes[SICK_BAY.room], tabs.some(t => t.room === SICK_BAY.room), selectedPirate, w < 750);
-  if (curse) { drawCurse(ctx, boxes[curse.room], curseColor(met)); drawCurse(ctx, boxes[roomIndex('enemy', CURSE.source)], curseColor(curse.breaking > 0)); drawSource(ctx, curse, boxes[roomIndex('enemy', CURSE.source)]); }
+  if (curse) { drawCurse(ctx, boxes[curse.room], curseColor(met)); drawCurse(ctx, boxes[roomIndex('enemy', CURSE.source)], curseColor(!!curseBreaker(c))); drawSource(ctx, c, curse, boxes[roomIndex('enemy', CURSE.source)]); }
   if (aimed) drawIncoming(ctx, aimed, boxes[aimed.room], clock);
   for (const tab of tabs) drawThreatTab(ctx, tab, met);
   return boxes;

@@ -264,6 +264,8 @@ describe('one warning line for the Pale Sovereign’s curse as well (#29)', () =
     const c = cursed(), ui = createCommandUI(), vesper = c.player.crew[2]; moveCrewById(c, 'vesper', 'player', 3); run(c, 5);
     expect(lead(c, ui)).toBe('Curse on your Bilge pumps in 20s. Nell and Vesper will hold it off: keep them there.'); expect(commandPrompt(c, ui).primary.tone).toBe('info');
     vesper.shipId = 'enemy'; vesper.room = vesper.destination = 1; run(c, .5); selectCrew(c, ui, 'vesper'); expect(lead(c, ui)).toBe('Vesper is breaking the curse in her Ward-witch: 3s.');
+    // Too late to finish, she is nobody to wait for: the alarm keeps the line, with the bell in it.
+    selectCrew(c, ui, 'vesper'); c.curse!.seconds = 2; c.bell = { by: 'nell', name: 'Nell' }; expect(commandPrompt(c, ui).primary).toEqual({ text: '⚠ Curse on your Bilge pumps in 2s: −20 hull. Stand 2 crew there, or ring the bell.', tone: 'danger' });
   });
   it('labels both rooms, and only while it runs', () => {
     const c = cursed(), ui = createCommandUI(); expect(roomLabel(c, ui, 'player', 3)).toBe('Select Nell in Bilge pumps · cursed'); expect(roomLabel(c, ui, 'enemy', 1)).toMatch(/ · hold it to break the curse$/); expect(roomLabel(c, ui, 'player', 2) + roomLabel(c, ui, 'enemy', 0)).not.toMatch(/curse/);

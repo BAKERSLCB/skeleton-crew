@@ -40,8 +40,11 @@ const standing = (c: Combat, ship: 'player' | 'enemy', room: number): Pirate[] =
 export const warders = (c: Combat): Pirate[] => c.curse ? standing(c, 'player', c.curse.room) : [];
 /** Two, or the last one on their feet. */
 export const wardersNeeded = (c: Combat) => Math.max(1, Math.min(CURSE.crew, c.player.crew.filter(p => p.health > 0).length));
-/** Whoever of ours is in her Ward-witch. */
-export const curseBreaker = (c: Combat): Pirate | null => standing(c, 'enemy', CURSE.source)[0] ?? null;
+const atSource = (c: Combat): Pirate | null => standing(c, 'enemy', CURSE.source)[0] ?? null;
+/** Whether holding her Ward-witch from now on, or for the rest of the time it takes, still comes before the curse falls. */
+const inTime = (k: Curse) => CURSE.hold - k.breaking <= k.seconds + 1e-6;
+/** Whoever of ours is in her Ward-witch with time left to break it. */
+export const curseBreaker = (c: Combat): Pirate | null => c.curse && inTime(c.curse) ? atSource(c) : null;
 
 /** One roll, for one of the four system rooms: not one with a boarder in it or on the way, nor the one her guns are laid on. */
 function begin(c: Combat) {
@@ -67,12 +70,13 @@ function finish(c: Combat, end: CurseEnd, by: string[]) {
 }
 /** Runs last in a step, and only if both ships are still afloat: a hit that sinks either of them comes first. */
 export function stepCurse(c: Combat, dt: number) {
-  if (!c.ghost || c.result) return;
+  // The fleet page's flagship is `ghost` too, for her gun crews alone.
+  if (!c.ghost || c.player.hullClass || c.result) return;
   const k = c.curse;
   if (!k) { if (c.enemy.hull <= c.enemy.maxHull * CURSE.at) begin(c); return; }
   if (k.end) return;
   k.seconds = Math.max(0, k.seconds - dt);
-  const breaker = curseBreaker(c); k.breaking = breaker ? k.breaking + dt : 0;
+  const breaker = atSource(c); k.breaking = breaker ? k.breaking + dt : 0;
   if (breaker && k.breaking + 1e-8 >= CURSE.hold) { finish(c, 'seized', [breaker.name]); return; }
   if (k.seconds > 1e-8) return;
   const there = warders(c), held = there.length >= wardersNeeded(c);
@@ -91,16 +95,16 @@ export const curseBadge = (c: Combat, k: Curse, shared = false) => `CURSE ${whol
 export const sourceBadge = (k: Curse) => k.breaking ? `BREAKING ${whole(CURSE.hold - k.breaking)}` : 'BREAK CURSE';
 /** Whether it will be stopped as things stand, so the captain has nothing left to order. */
 export const curseMet = (c: Combat) => !!curseBreaker(c) || warders(c).length >= wardersNeeded(c);
-const answers = (c: Combat) => `Stand ${wardersNeeded(c)} crew there, or hold her ${ROOM_NAMES[CURSE.source]} for ${CURSE.hold}s${c.bell ? ', or ring the bell' : ''}.`;
+const answers = (c: Combat, k: Curse) => `Stand ${wardersNeeded(c)} crew there${inTime(k) ? `, or hold her ${ROOM_NAMES[CURSE.source]} for ${CURSE.hold}s` : ''}${c.bell ? ', or ring the bell' : ''}.`;
 /** The one warning line. */
 export function curseText(c: Combat, k: Curse): string {
   const name = ROOM_NAMES[k.room], there = warders(c), breaker = curseBreaker(c);
   if (breaker) return `${breaker.name} is breaking the curse in her ${ROOM_NAMES[CURSE.source]}: ${whole(CURSE.hold - k.breaking)}.`;
   if (curseMet(c)) return `Curse on your ${name} in ${whole(k.seconds)}. ${both(there.map(p => p.name))} will hold it off: keep them there.`;
-  return `⚠ Curse on your ${name} in ${whole(k.seconds)}: −${hullText(curseCost(c), c.player.maxHull)} hull. ${answers(c)}`;
+  return `⚠ Curse on your ${name} in ${whole(k.seconds)}: −${hullText(curseCost(c), c.player.maxHull)} hull. ${answers(c, k)}`;
 }
 export function curseTipText(c: Combat, k: Curse): { title: string; body: string; example: string } {
-  return { title: `She curses your ${ROOM_NAMES[k.room]}!`, body: `In ${whole(k.seconds)} it costs ${hullText(curseCost(c), c.player.maxHull)} hull and wrecks half the room.`, example: answers(c) };
+  return { title: `She curses your ${ROOM_NAMES[k.room]}!`, body: `In ${whole(k.seconds)} it costs ${hullText(curseCost(c), c.player.maxHull)} hull and wrecks half the room.`, example: answers(c, k) };
 }
 /** For the ship's log, once the fight is over; empty if she never spoke it. */
 export function curseLog(c: Combat): string {

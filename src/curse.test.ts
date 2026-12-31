@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createCombat, makeShip, seeded, step, type Combat } from './combat';
 import { moveCrewById, queueBoard } from './boarding';
-import { CURSE, curseBadge, curseText, curseTipText, liveCurse, ringBell, warders, wardersNeeded } from './curse';
+import { CURSE, curseBadge, curseMet, curseText, curseTipText, liveCurse, ringBell, warders, wardersNeeded } from './curse';
 import { cuesSince } from './cues';
 
 /** Her fight at this much hull, with her guns and boarders idle so that only the curse can touch us. */
@@ -75,6 +75,14 @@ describe('three answers to the curse', () => {
     // Leaving the room starts it over.
     expect(moveCrewById(c, 'vesper', 'enemy', 0).ok).toBe(true); run(c, .2); expect(c.curse!.breaking).toBe(0); run(c, 1.5); expect(moveCrewById(c, 'vesper', 'enemy', CURSE.source).ok).toBe(true); run(c, 3.8); expect(liveCurse(c)).not.toBeNull();
     run(c, 1); expect(c.curse).toMatchObject({ end: 'seized', by: ['Vesper'], hull: 20 }); expect(c.player.hull).toBe(180);
+  });
+  it('says she is breaking it only while there is time to finish', () => {
+    const boarded = (left: number, bell = false) => { const c = Object.assign(cursed(), bell ? { bell: { by: 'nell', name: 'Nell' } } : {}), p = c.player.crew[2]; run(c, CURSE.seconds - left); p.shipId = 'enemy'; p.room = p.destination = CURSE.source; return c; };
+    const just = boarded(3); expect(curseMet(just)).toBe(true); expect(curseText(just, just.curse!)).toBe('Vesper is breaking the curse in her Ward-witch: 3s.'); run(just, 3); expect(just.curse!.end).toBe('seized');
+    // Too late for her: the countdown, the bell and the alarm stay, and nobody is told to try it again.
+    const late = boarded(2.9, true); expect(curseMet(late)).toBe(false); expect(curseText(late, late.curse!)).toBe('⚠ Curse on your Bilge pumps in 3s: −20 hull. Stand 2 crew there, or ring the bell.');
+    run(late, 2); expect(curseMet(late)).toBe(false); expect(curseText(late, late.curse!)).toMatch(/^⚠ Curse on your Bilge pumps in 1s/); run(late, .9); expect(late.curse!.end).toBe('fell'); expect(late.player.hull).toBe(160);
+    const both = boarded(2.9); both.player.crew[0].room = both.player.crew[0].destination = 3; expect(curseText(both, both.curse!)).toMatch(/^Curse on your Bilge pumps in 3s\. Rook and Nell will hold it off/);
   });
   it('there is time to wait for a hook that has only just been used', () => {
     const c = cursed(0); c.boarding.hooks.player.cooldown = 12; run(c, 12.1); expect(queueBoard(c, 'nell', CURSE.source).ok).toBe(true); run(c, 13); expect(c.curse!.end).toBe('seized');

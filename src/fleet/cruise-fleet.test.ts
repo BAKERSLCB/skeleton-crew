@@ -24,6 +24,16 @@ describe.each(HULL_IDS as HullId[])('%s goes to sea with what the voyage fitted'
   });
 });
 
+describe('her best gunners are not the Pale Sovereign', () => {
+  // The engine calls both `ghost`, but the curse at half hull is hers alone and this page has no sign for it.
+  it.each(['brigantine', 'frigate', 'galleon'] as const)('the flagship on leg 6 never curses a %s', hull => {
+    const cruise = createCruise(1, hull); cruise.leg = 6; expect(setSail(cruise).ok).toBe(true);
+    let c = toBattle(cruise)!; expect(c.ghost).toBe(true); c.paused = false; c.enemy.hull = c.enemy.maxHull / 2;
+    step(c, .1); c = resumeBattle(cruise, snapshotBattle(c))!; expect(c.elapsed).toBeCloseTo(.1);
+    fight(c); expect(c.result).toBeTruthy(); expect(c.curse).toBeUndefined(); expect(c.events.join()).not.toMatch(/curse/i);
+  });
+});
+
 describe('the Black Fin plans on a voyage too (#80)', () => {
   const leg = (seed: number, hull: HullId, at: number) => { const cruise = createCruise(seed, hull); cruise.leg = at; expect(setSail(cruise).ok).toBe(true); return { cruise, c: toBattle(cruise)! }; };
   it('has a plan from the opening on every leg, the same each time it is opened', () => {
