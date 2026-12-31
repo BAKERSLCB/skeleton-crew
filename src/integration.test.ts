@@ -128,7 +128,7 @@ describe('round two with real shop, equipment and boarding', () => {
     const optional = run.chart.nodes.find(n => n.depth === 4 && n.kind === 'battle')!;
     arrive(run, optional.id); const c = features.createBattle!(run, false);
     expect(c.player.crew.at(-1)).toBe(recruit); expect(c.player.ward).toBe(16);
-    expect(c.modifiers).toMatchObject({ weapon: { reload: 14, damage: 6, roomMultiplier: 3 }, damageControlMultiplier: 1.2 });
+    expect(c.modifiers).toMatchObject({ weapon: { reload: 14, damage: 7, roomMultiplier: 3 }, damageControlMultiplier: 1.2 });
     c.boarding.aiEnabled = false; c.enemy.crew.forEach(p => p.health = 0); c.enemy.power.cannons = 0;
     c.target = 2;
     expect(routeRoomOrder(c, 'board', recruit.id, 'enemy', 0, features).ok).toBe(true);

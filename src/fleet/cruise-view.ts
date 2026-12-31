@@ -49,7 +49,7 @@ export interface HarbourView {
   sail: { available: boolean; reason: string };
 }
 
-const SKILL: Record<Trait, string> = { Gunner: 'good at the guns', Mender: 'quick to mend', 'Witch-touched': 'good with a ward', None: 'willing to learn' };
+const SKILL: Record<Trait, string> = { Gunner: 'good at the guns', Mender: 'quick to mend', 'Witch-touched': 'good with a ward', Cutthroat: 'deadly aboard an enemy', None: 'willing to learn' };
 /** What somebody is good at, and whether this hull has any use for it. */
 export const skillText = (hull: HullId, trait: Trait) =>
   `${SKILL[trait]}${trait === 'Witch-touched' && !hasSystem({ hullClass: hull }, 'ward') ? ', but this ship has none' : ''}`;

@@ -18,7 +18,7 @@ export interface Hook { active: string | null; cooldown: number; queue: string[]
   line?: Line; lost?: 'cut' | 'range' }
 export interface Capture { progress: number; captured: boolean }
 export interface BoardingState { hooks: Record<Faction, Hook>; capture: Record<ShipId, Capture[]>; aiClock: number; aiEnabled: boolean; finalized: boolean }
-export const BOARDING = { attach: 2, cross: 3, cooldown: 12, capture: 3, melee: 5, aiInterval: 2, retreatHealth: 25, defenders: 2, bossDefenders: 3, defenderHealth: 100, defenderMorale: 75 } as const;
+export const BOARDING = { attach: 2, cross: 3, cooldown: 12, capture: 3, melee: 5, /** A Cutthroat's blows, times this, aboard an enemy ship only (#34). */ cutthroat: 2, aiInterval: 2, retreatHealth: 25, defenders: 2, bossDefenders: 3, defenderHealth: 100, defenderMorale: 75 } as const;
 export type OrderResult = { ok: true } | { ok: false; reason: string };
 const yes: OrderResult = { ok: true };
 const no = (reason: string): OrderResult => ({ ok: false, reason });
@@ -169,7 +169,7 @@ export function melee(c: Combat, dt: number) {
     if (!conscious(p) || !stationary(p) || (isBound(p) && !c.revolt)) continue;
     const target = occupants(c, p.shipId, p.room).filter(q => conscious(q) && foes(c, p, q)).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0)[0];
     if (!target) continue;
-    const amount = BOARDING.melee * (p.morale < 35 ? .6 : 1) * (p.faction === 'player' && p.shipId === 'enemy' ? c.modifiers.boarderMelee ?? 1 : 1) * dt;
+    const amount = BOARDING.melee * (p.morale < 35 ? .6 : 1) * (p.faction === 'player' && p.shipId === 'enemy' ? (c.modifiers.boarderMelee ?? 1) * (p.trait === 'Cutthroat' ? BOARDING.cutthroat : 1) : 1) * dt;
     if (target.faction === p.faction) blows.push({ by: p, on: target, amount }); else damage.set(target, (damage.get(target) ?? 0) + amount);
   }
   if (blows.length) comeToBlows(c, blows);
