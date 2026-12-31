@@ -16,6 +16,7 @@ export type CueKind =
   | 'cannon' | 'impact' | 'smothered' | 'jam' | 'ward-hit' | 'ward-break' | 'dodge'
   | 'ignite' | 'extinguish' | 'sealed'
   | 'harpoon' | 'harpoon-hit' | 'harpoon-miss' | 'line-parted'
+  | 'curse' | 'curse-broken'
   | 'hook' | 'land' | 'clash' | 'down' | 'captured' | 'recaptured'
   | 'victory' | 'defeat' | 'escaped'
   /** People aboard standing up to the captain (#79), with what the captain hears. */

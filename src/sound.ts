@@ -14,7 +14,8 @@ export function soundFor(cue: Cue): Sfx | null {
     case 'harpoon-hit': return 'hull';
     case 'line-parted': case 'jam': return 'clash';
     case 'clash': return 'clash';
-    case 'revolt': return 'mutiny';
+    case 'revolt': case 'curse': return 'mutiny';
+    case 'curse-broken': return 'heal';
     default: return null;
   }
 }

@@ -12,6 +12,7 @@ import { isJammed, stepJam, strikeChain, type Jam } from './chainshot';
 import { FIRE_SHOT, fireTarget, landFire, loadsFire } from './fire-shot';
 import { batteryRate, incomingShots, stepGuns, type Gun, type Shot } from './gunnery';
 import { stepHarpoons, type Harpoon } from './harpoon';
+import { stepCurse, type Curse } from './curse';
 import { downTools, isRebel, stepRevolt, stewardOf, type Mind, type Revolt } from './revolt';
 import { DODGE, dodgeUnderHelm, escape, helmsman, stepHelm, type HelmState } from './helm';
 import { HELM, isDeck, ROOM_NAMES } from './locations';
@@ -78,6 +79,8 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   broadsides?: number;
   /** The voyage's salvage rig only (#27): what her boarders are doing to our Cargo hold. */
   strip?: Strip;
+  /** The Pale Sovereign only (#29): her curse, absent until she is down to half hull. And the bell brought to the fight, which breaks it once. */
+  curse?: Curse; bell?: { by: string; name: string };
   /** The enemy system the captain's chainshot has stopped (#25), and for how long. */
   jam?: Jam;
   /** Fleet battles only: cannonballs crossing the water. */
@@ -440,7 +443,7 @@ export function step(c: Combat, dt: number) {
   }
   c.effects = c.effects.filter(e => (e.life -= dt) > 0);
   // Losing takes precedence for simultaneous sinking; defeat freezes the final snapshot.
-  settle(c);
+  settle(c); stepCurse(c, dt);
   if (c.ledger) observeBattle(c.ledger, c, dt);
   c.events = c.events.slice(-24);
   sweepCues(c);

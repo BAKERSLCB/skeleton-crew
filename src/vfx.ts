@@ -44,6 +44,8 @@ export class VfxState {
         case 'dodge': popup('≋ EVADED', 'info'); break;
         case 'jam': popup('⛓ JAMMED', 'good'); break;
         case 'smothered': popup('✓ SMOTHERED', 'good'); break;
+        case 'curse': popup('♛ CURSED', 'danger'); break;
+        case 'curse-broken': popup('✓ CURSE BROKEN', 'good'); break;
         case 'ignite': popup('▲ FIRE!', 'danger'); break;
         case 'extinguish': if (cue.ship === 'player') popup('✓ FIRE OUT', 'good'); break;
         case 'sealed': if (cue.ship === 'player') popup('✓ SEALED', 'good'); break;
