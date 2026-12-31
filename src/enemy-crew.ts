@@ -78,7 +78,12 @@ export function enemyJobs(c: Combat, weights: DutyWeights = DUTY_WEIGHTS): Map<P
     // Pursue the nearest threat to Cargo, regardless of roster or tap order.
     const approaching = [...invaded].sort((a, b) => roomDistance(a, plan.haven, plan) - roomDistance(b, plan.haven, plan) || a - b);
     const targets = thief ? [plan.rail, thief.room] : [plan.haven, ...approaching, plan.rail];
-    for (const room of [...new Set(targets)].slice(0, raidSize(c))) open.push({ kind: 'repel', room, spare: true });
+    const watch = raidSize(c), response = [...new Set(targets)].slice(0, watch);
+    // Seeing a larger party land or the prize move calls more hands off their
+    // stations. Each has to walk there. Never abandon the wheel and last gun.
+    const extra = Math.max(0, boarders.length - watch) + (thief ? 1 : 0);
+    for (let i = 0; i < extra; i++) response.push(i % 2 ? plan.rail : thief ? thief.room : plan.haven);
+    for (const room of response) open.push({ kind: 'repel', room, spare: true });
   }
   const reinforce = (room: number, here: number) => {
     const wanted = Math.min(raidSize(c), here + (room === plan.rail ? landing : 0)) - (here ? 1 : 0);
