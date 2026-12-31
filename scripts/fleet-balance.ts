@@ -1,13 +1,17 @@
 /**
- * Developer command: `npx vite-node scripts/fleet-balance.ts [battles|openings|distances|cruises] [first-last] [captain,captain] [who fights]`
- *   battles    every hull against her ship of the first and last leg, under each scripted captain (`src/fleet/captains.ts`)
+ * Developer command: `npx vite-node scripts/fleet-balance.ts [battles|singles|openings|distances|cruises] [first-last] [captain,captain] [who fights, or how far apart]`
+ *   battles    every hull against her ship of the first and last leg, under each scripted captain (`src/fleet/captains.ts`);
+ *              the last word, if given, is the distance every one of them opens at
+ *   singles    single fights as the page opens them, at 1200 with full crews: all 16 pairings, she boards or stands off
  *   openings   the same first and last leg opened at 540, 900 and 1200, with and without a tie enough for her to board
  *   distances  whole voyages with every battle opened at 540, every one at 900, and as the game opens them
  *   cruises    whole voyages: what captains spend on, and what becomes of people who are not free
- * Names pick captains of the table; the last word is who gives the orders in the battles of a voyage. Seeds 11-18 unless
+ * Names pick captains of the table, or `all`; the last word is who gives the orders in the battles of a voyage. Seeds 11-18 unless
  * given: below 10 every seed rolls the same dice in battle, because `battleSeed` hashes a seed with its own first digit.
  * Results and what they do not show: docs/FLEET-BALANCE.md (#81).
  */
+import { seeded } from '../src/combat';
+import { createFleetCombat, makeFleetShip, OPENING_GAP } from '../src/fleet-battle';
 import { captain, CAPTAIN_IDS, ORDERS, play, reopen, type CaptainId, type FightRecord } from '../src/fleet/captains';
 import { createCruise, setSail } from '../src/fleet/cruise';
 import { RAID_GAP, toBattle } from '../src/fleet/cruise-battle';
@@ -17,7 +21,7 @@ import { HULL_IDS, HULL_PLANS, type HullId } from '../src/plans';
 import type { Opening } from '../src/rival';
 
 declare const process: { argv: string[] };
-const [part = 'battles', given = '11-18', only, fighter = 'answer'] = process.argv.slice(2), [from, to = from] = given.split('-').map(Number), seeds = Array.from({ length: to - from + 1 }, (_, i) => from + i);
+const [part = 'battles', given = '11-18', named = 'all', fighter = 'answer'] = process.argv.slice(2), only = named === 'all' ? undefined : named, [from, to = from] = given.split('-').map(Number), seeds = Array.from({ length: to - from + 1 }, (_, i) => from + i);
 const mean = (all: number[]) => all.length ? (all.reduce((a, b) => a + b, 0) / all.length).toFixed(1) : '-';
 const name = (hull: HullId) => HULL_PLANS[hull].vessel!.name;
 /** The fight of one leg, with the ship and the four people a voyage begins with, and chain shot in the locker. */
@@ -31,12 +35,20 @@ const head = (cells: string[]) => { row(cells); row(cells.map(() => '---')); };
 const ends = (all: FightRecord[]) => ['win', 'lose', 'escaped', 'none'].map(r => all.filter(f => f.result === r).length).join('/');
 
 if (part === 'battles') {
+  const gap = Number(fighter) || null;
   for (const id of ids) console.log(`- ${id}: ${ORDERS[id]}`);
-  console.log(`\nSeeds ${given}, legs 1 and ${LAST}, four people, chain shot aboard. Won / lost / got away / no end.\n`);
+  console.log(`\nSeeds ${given}, legs 1 and ${LAST}, four people, chain shot aboard, opened ${gap ? `at ${gap}` : 'as the game does'}. Won / lost / got away / no end.\n`);
   head(['Captain', ...HULL_IDS.map(name), 'Longest', 'Hull lost', 'Orders a minute']);
   for (const id of ids) {
-    const all = HULL_IDS.map(hull => seeds.flatMap(seed => LEGS.map(leg => { const c = opening(seed, hull, leg), start = c.player.hull, { record } = play(c, captain(id)); return { ...record, spent: start - record.hull }; }))), flat = all.flat();
+    const all = HULL_IDS.map(hull => seeds.flatMap(seed => LEGS.map(leg => { const was = opening(seed, hull, leg), c = gap ? reopen(was, { gap, opening: was.rival!.tactic as Opening }) : was, start = c.player.hull, { record } = play(c, captain(id)); return { ...record, spent: start - record.hull }; }))), flat = all.flat();
     row([id, ...all.map(ends), `${Math.max(...flat.map(f => f.seconds))} s`, mean(flat.map(f => f.spent)), mean(flat.map(f => Object.values(f.orders).reduce((a, b) => a + b, 0) / f.seconds * 60))]);
+  }
+} else if (part === 'singles') {
+  console.log(`Seeds ${given}, single fights at ${OPENING_GAP}, full crews, all 16 pairings, she boards or stands off. Won / lost / got away / no end.\n`);
+  head(['Captain', ...HULL_IDS.map(name), 'Won']);
+  for (const id of ids) {
+    const all = HULL_IDS.map(hull => HULL_IDS.flatMap(enemy => (['board', 'guns'] as const).flatMap(opening => seeds.map(seed => play(createFleetCombat(makeFleetShip(hull), { enemy, opening, chain: true, gap: OPENING_GAP, rng: seeded(seed) }), captain(id)).record))));
+    row([id, ...all.map(ends), `${all.flat().filter(f => f.result === 'win').length} of ${all.flat().length}`]);
   }
 } else if (part === 'openings') {
   console.log(`Seeds ${given}, legs 1 and ${LAST}, four people, chain shot aboard. Won / lost / got away / no end.\n`);

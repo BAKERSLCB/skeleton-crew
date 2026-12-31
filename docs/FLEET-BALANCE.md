@@ -4,18 +4,20 @@ Measurements and tuning for [#81](https://github.com/ch-leon/skeleton-crew/issue
 
 ```sh
 npx vite-node scripts/fleet-balance.ts battles 11-18 answer,chain-run
+npx vite-node scripts/fleet-balance.ts battles 11-18 round-run,chain-run,chain,chain-on,chain-all 540
+npx vite-node scripts/fleet-balance.ts singles 11-13 answer,round-run,chain-run,chain,chain-all
 npx vite-node scripts/fleet-balance.ts distances 11-14 hire,free
 npx vite-node scripts/fleet-balance.ts cruises 11-14 hire,chain chain-run
 npx vite-node scripts/fleet-balance.ts openings 11-16
 ```
 
-The first word after the seeds picks captains of the table. The last word of `distances` and `cruises` is who gives the orders in battle.
+The first word after the seeds picks captains of the table, or `all`. The last word of `distances` and `cruises` is who gives the orders in battle. The last word of `battles` is the distance they open at; without it they open as in the game.
 
 ## What was changed
 
 | | Before | Now | Why |
 | --- | --- | --- | --- |
-| Chain shot, a clean hit against round shot's | Hull ½, canvas 2 | Hull 0.6, canvas 3 | It never brought her sails down |
+| Chain shot, a clean hit against round shot's | Hull ½, canvas 2 | Hull 0.6, canvas 3 | It seldom brought her sails down, and then too late |
 | A voyage battle she opens to board | 540 apart | 900 apart | Her hook flew at 2 seconds and a raider was aboard at 7 |
 
 Recruitment, prices, her crews and how she fights are as they were. A voyage battle in which she stands off still opens at 540.
@@ -56,7 +58,7 @@ Her last ship, seeds 11–13 on all four of ours, always firing at her sails:
 
 ### Before and after
 
-Seeds 11–18, against her ship of the first and of the last leg, with the four people a voyage begins with and chain shot aboard. Won / lost / got away / no end, of 16. Both halves opened at 540, so only the shot differs.
+Seeds 11–18, against her ship of the first and of the last leg, with the four people a voyage begins with and chain shot aboard. Won / lost / got away / no end, of 16. Both halves opened at 540 (`battles` with 540 at the end), so only the shot differs. The rows from before need the old numbers for chain in `src/ammo.ts`: hull .5, rigging 2.
 
 | Captain | | Kestrel | Wayward | Tempest | Crownfall | Longest | Hull lost |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -75,7 +77,7 @@ Seeds 11–18, against her ship of the first and of the last leg, with the four 
 - **From the start it is a gamble.** On the Crownfall, against her best gunners, all 8 last fights were lost. Round shot at her guns lost none of them.
 - **Round shot stays the ordinary load.** It costs the least hull and the first leg needs nothing else.
 
-Full crews in single fights at 1200, all 16 pairings, either opening, seeds 11–13, 96 fights:
+Full crews in single fights at 1200, all 16 pairings, either opening, seeds 11–13, 96 fights (`singles`):
 
 | | Round shot, her guns | Round shot when she runs | Chain when she runs | Chain, then round | Always chain |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -104,7 +106,8 @@ Whole voyages, seeds 1–8 and 11–18, the captain who answers her card. Voyage
 - **No distance works for every fight.** On seeds 1–8 the Wayward won 4 or 5 of 8 voyages whether they opened at 800, 900 or 1000, and 8 or 6 at 540, hiring or not. This is what the earlier trial at 1200 ran into.
 - **The raids are not the reason.** Most fights open with her standing off, and inside 800 she pulls away instead of dodging. From 540 she cannot get clear: on a Wayward that hires (seeds 11–14) she was in hook range 67% of the time with 27% of her guns manned. From 900 it was 3% and 58%, and we lost nearly eight times the hull a minute. In these two trials she also chose her plan again with our damage counted; the table above keeps the plan the game gives her.
 - **So only a ship that means to board starts further off.** Twelve more seeds on the Wayward, 19–30, gave the same: 12 of 12 hiring and 10 of 12 paying nobody, before and after.
-- **How long there is.** The captain who never touches power or helm has at least 12.1 s to her hook and five more to the first raider. Someone who sails towards her to board has 6. With no power in our sails it is about 8.
+- **How long there is.** With sound sails, the captain who never touches power or helm has at least 12.1 s to her hook and five more to the first raider. Someone who sails towards her to board has 6. With no power in our sails it is about 8.
+- **Torn sails shorten it.** Damage goes with the ship from one leg to the next. Over whole voyages, seeds 11–26 on all four ships, the captains who give no orders or only hold range met 191 raids, and 5 of them hooked on at 10.1 s, with a raider aboard at 15.1 s. All five were on the last two legs with our sails pulling at 50 to 65%. In raids set up with torn sails (seeds 11–18, legs 2 to 6, four people), a ship with one point in them has 12.1 s while they pull at 75%, 10.1 s at 65 to 25%, and 8.1 s when they are gone. With two points, as the captain who answers sets them, it is 12.1 s at 40%, 10.1 s at 25% and 8.1 s when they are gone.
 - That idle captain, seeds 11–14, won 10 of 16 voyages hiring at 540 and 11 now; paying nobody, 4 and 5. The captain who boards won 32 of 32 hiring (seeds 11–18) and 14 of 16 paying nobody (11–14), before and after.
 - A battle saved before this goes on from the distance it was saved at.
 

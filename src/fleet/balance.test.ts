@@ -2,13 +2,18 @@
 import { describe, expect, it } from 'vitest';
 import { snapshotBattle } from '../battle-save';
 import { START_GAP } from '../helm';
-import { HULL_IDS, type HullId } from '../plans';
+import { HULL_IDS, kindAt, type HullId } from '../plans';
+import { sailCondition } from '../sails';
 import { captain, play, reopen, type CaptainId } from './captains';
 import { createCruise, setSail } from './cruise';
 import { advance, RAID_GAP, resumeBattle, toBattle } from './cruise-battle';
 
-/** The fight of one leg with the four people a voyage begins with, and chain shot aboard. Seeds under 10 share their dice in battle. */
-const opening = (seed: number, hull: HullId, leg: number) => { const cruise = createCruise(seed, hull); cruise.leg = leg; cruise.loadout.ammunition = 'round'; setSail(cruise); return toBattle(cruise)!; };
+/** The fight of one leg with the four people a voyage begins with, chain shot aboard and the canvas in this condition. Seeds under 10 share their dice in battle. */
+const opening = (seed: number, hull: HullId, leg: number, canvas = 100) => {
+  const cruise = createCruise(seed, hull); cruise.leg = leg; cruise.loadout.ammunition = 'round';
+  cruise.player.rooms.forEach((r, id) => { if (kindAt(cruise.player, id) === 'rigging') r.health = canvas; });
+  setSail(cruise); return toBattle(cruise)!;
+};
 
 describe('chain shot (#81)', () => {
   const last = (hull: HullId, id: CaptainId) => [11, 12, 13, 14, 15, 16].map(seed => play(opening(seed, hull, 6), captain(id)).record), won = (all: ReturnType<typeof last>) => all.filter(f => f.result === 'win').length;
@@ -22,14 +27,17 @@ describe('chain shot (#81)', () => {
 });
 
 describe('where a voyage battle opens (#81)', () => {
-  const all = HULL_IDS.flatMap(hull => [11, 12].flatMap(seed => [1, 2, 3, 4, 5, 6].map(leg => () => opening(seed, hull, leg))));
-  it('leaves time to read her card before her first hook, whatever she means to do', () => {
-    let raids = 0;
+  const all = HULL_IDS.flatMap(hull => [11, 12].flatMap(seed => [1, 2, 3, 4, 5, 6].map(leg => (canvas?: number) => opening(seed, hull, leg, canvas))));
+  // Torn canvas goes with a ship from one leg to the next, and then she cannot hold her range as long.
+  it.each([['sound sails', 100, 12], ['half her canvas', 50, 10], ['no canvas', 0, 8]])('leaves a ship with %s time to read her card before the first hook', (_, canvas, least) => {
+    let raids = 0, hooks = 0;
     for (const at of all) for (const id of ['none', 'answer'] as const) {
-      const c = at(), raid = c.rival!.tactic === 'board', { record } = play(c, captain(id), undefined, 30); raids += Number(raid);
-      expect(record.hook ?? Infinity).toBeGreaterThanOrEqual(12);
+      const c = at(canvas), raid = c.rival!.tactic === 'board'; if (canvas < 100 && !raid) continue;
+      expect(sailCondition(c, 'player')).toBeCloseTo(canvas / 100);
+      const { record } = play(c, captain(id), undefined, 30); raids += Number(raid); hooks += Number(record.hook !== null);
+      expect(record.hook ?? Infinity).toBeGreaterThanOrEqual(least);
     }
-    expect(raids).toBeGreaterThan(4);
+    expect(raids).toBeGreaterThan(4); expect(hooks).toBeGreaterThan(4);
   });
   it('gives the distance only to a ship that means to board', () => {
     for (const at of all) { const c = at(), raid = c.rival!.tactic === 'board'; expect([c.helm!.gap, c.helm!.orders.enemy]).toEqual(raid ? [RAID_GAP, 'close'] : [START_GAP, 'disengage']); expect(at().rival).toEqual(c.rival); }
