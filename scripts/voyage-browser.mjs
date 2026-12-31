@@ -430,7 +430,7 @@ class Voyage {
   /** Tab and Shift+Tab must go round inside the open dialog. */
   async trapped() {
     const inside = () => this.focused('#modal button');
-    assert(await inside(), 'the dialog did not take focus');
+    assert(await inside() || await this.focused('#modal.field-guide .modal'), 'the dialog did not take focus');
     for (const key of ['Shift+Tab', 'Shift+Tab', 'Tab', 'Tab', 'Tab', 'Tab']) { await this.key(key); assert(await inside(), `${key} left the dialog`); }
   }
   /** Both crews side by side, all of it readable and in reach, then one of them. The Old Watch is picked until the captain picks another. */
@@ -792,8 +792,9 @@ async function interrupted(v, url) {
   const target = await v.save();
   await v.press(v.room('enemy', 5)); await v.says('#pause', /^Resume/); await still(); assert.deepEqual(await v.save(), target);
   v.note('portrait over a dialog');
-  await v.press('#help'); await v.says('.help-grid > div:first-child b', '01 / Goal'); await turn(390, 844); await v.$('.rotate-overlay').waitFor();
+  await v.press('#help'); await v.says('.help-grid > div:first-child b', '01 / Goal'); assert(await v.focused('#modal .modal'), 'field guide should focus its introduction'); await turn(390, 844); await v.$('.rotate-overlay').waitFor();
   await turn(v.size.width, v.size.height); await v.$('.rotate-overlay').waitFor({ state: 'hidden' });
+  await v.says('.help-grid > div:first-child b', '01 / Goal');
   await v.snap('help'); await v.press('#close', { scrolls: true }); await v.resume(); await moves();
 }
 /** Seed 22 without a mouse: dialogs hold focus, give it back and refuse Escape only when an answer is due. */
