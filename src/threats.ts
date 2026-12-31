@@ -3,8 +3,10 @@
  * same facts drive the command strip, the canvas markers and the teaching tip.
  */
 import { incomingBroadside, ROOM_NAMES, type Combat, type Pirate } from './combat';
-import { BOARDING } from './boarding';
+import { BOARDING, occupants, stationary } from './boarding';
 import { incomingShots } from './gunnery';
+import { isJammed } from './chainshot';
+import { smotherer } from './fire-shot';
 import { cuttingLine, harpoonLines, HARPOON } from './harpoon';
 import { arrivalSeconds, roomDistance, STEP_SECONDS } from './movement';
 import { kindAt, planOf, spaceName } from './plans';
@@ -13,7 +15,11 @@ export type ThreatKind = 'hook' | 'crossing' | 'boarder' | 'capturing' | 'captur
 export interface Threat {
   kind: ThreatKind; room: number; attacker: string; seconds: number;
   /** Aimed broadsides only: why the shot is waiting, and who is bracing the room or on the way. */
-  held?: 'captured' | 'unpowered'; bracer?: string; runner?: string;
+  held?: 'captured' | 'jammed' | 'unpowered'; bracer?: string; runner?: string;
+  /** Fire shot (#16), and whether whoever is on the way gets there too late to smother it. */
+  fire?: true; late?: true;
+  /** Fire shot only: the boarder in that room, who has to be beaten before anyone can smother it, and who of ours is fighting them. */
+  foe?: string; fighter?: string;
   /** Boarders only: walking through on their way out, so they start no capture here. */
   passing?: boolean;
   /** Fleet hulls (#85): this space's own name, since room numbers mean different things on each plan, and which gun is aiming. */
@@ -124,12 +130,14 @@ function voyageRaiders(c: Combat): Threat[] {
 export function playerThreats(c: Combat): Threat[] {
   const threats = c.helm ? [...comingOver(c), ...harpooned(c), ...aboard(c)] : voyageRaiders(c), soonest = incomingBroadside(c);
   for (const shot of c.shots ? incomingShots(c) : soonest ? [soonest] : []) {
-    const gun = shot.gun;
+    const gun = shot.gun, here = shot.fire && !shot.bracer ? occupants(c, 'player', shot.room) : [], foe = here.find(p => p.faction === 'enemy' && p.health > 0);
+    const fighter = foe && here.find(p => p.faction === 'player' && p.health > 0 && stationary(p));
     const runner = c.player.crew.find(p => p.health > 0 && p.shipId === 'player' && !p.transit && p.travel > 0 && p.destination === shot.room);
     threats.push({
       kind: 'aimed', room: shot.room, attacker: 'Broadside', seconds: shot.seconds,
-      ...(shot.held ? { held: c.boarding.capture.enemy[gun ?? 0].captured ? 'captured' as const : 'unpowered' as const } : {}),
+      ...(shot.held ? { held: c.boarding.capture.enemy[gun ?? 0].captured ? 'captured' as const : isJammed(c, c.enemy, 0) ? 'jammed' as const : 'unpowered' as const } : {}),
       ...(shot.bracer ? { bracer: shot.bracer.name } : runner ? { runner: runner.name } : {}),
+      ...(shot.fire ? { fire: true as const, ...(runner && !shot.held && arrivalSeconds(c.player.rooms, runner, planOf(c.player)) >= shot.seconds ? { late: true as const } : {}), ...(foe ? { foe: foe.name } : {}), ...(fighter ? { fighter: fighter.name } : {}) } : {}),
       ...(gun === undefined ? {} : { gun }),
     });
   }
@@ -159,7 +167,8 @@ export function threatText(t: Threat): string {
     case 'capturing': return `⚠ ${t.attacker} capturing your ${room} · ${t.seconds.toFixed(1)}s left. Send crew to ${room} now.`;
     case 'captured': return `⚠ ${room} captured: ${effectOf(t)}. Send crew to defeat ${t.attacker}; control returns when no boarder remains.`;
     case 'aimed':
-      if (t.held) return `Broadside at your ${room} on hold: ${t.gun === undefined ? 'enemy Cannons are' : 'that gun is'} ${t.held === 'unpowered' && t.gun !== undefined ? 'not being worked' : t.held}.`;
+      if (t.held) return `${t.fire ? 'Fire shot' : 'Broadside'} at your ${room} on hold: ${t.gun === undefined ? 'enemy Cannons are' : 'that gun is'} ${t.held === 'unpowered' && t.gun !== undefined ? 'not being worked' : t.held}.`;
+      if (t.fire) return `⚠ Fire shot at your ${room} in ${countdown(t)}. ${t.bracer ? `${t.bracer} will smother it.` : t.fighter ? `${t.fighter} must beat ${t.foe} there before smothering it.` : t.foe ? `${t.runner ? `${t.runner} is on the way, but` : 'Send crew there, but they'} must beat ${t.foe} before smothering it.` : t.late ? `${t.runner} will be too late to smother it, but can put the fire out.` : t.runner ? `${t.runner} is on the way to smother it.` : 'Your ward will not stop it. Send crew there to smother it.'}`;
       return `⚠ Broadside at your ${room} in ${countdown(t)}. ${t.bracer ? `${t.bracer} is bracing: half the fire and breach risk.` : t.runner ? `${t.runner} is on the way to brace.` : 'Send crew there to brace, or power Sails to dodge.'}`;
   }
 }
@@ -186,7 +195,7 @@ export function threatBadge(t: Threat): string {
     case 'boarder': return '⚠ BOARDER';
     case 'capturing': return `⚠ CAPTURING ${t.seconds.toFixed(1)}s`;
     case 'captured': { const system = t.place ? t.place.system : ROOM_SYSTEM[t.room]; return system ? `CAPTURED · ${system.toUpperCase()} OFF` : 'CAPTURED'; }
-    case 'aimed': return t.held ? 'AIM HELD' : `${t.bracer ? 'BRACED' : 'AIMED'} ${countdown(t)}`;
+    case 'aimed': return t.fire ? t.held ? 'FIRE HELD' : `${t.bracer ? 'GUARDED' : 'FIRE'} ${countdown(t)}` : t.held ? 'AIM HELD' : `${t.bracer ? 'BRACED' : 'AIMED'} ${countdown(t)}`;
   }
 }
 
@@ -212,3 +221,13 @@ export function hookTipText(c: Combat, t: Threat): { title: string; body: string
     example: defender ? (defender.room === t.room && !defender.travel ? `${defender.name} is already in ${room}: keep them there.` : `Try: select ${defender.name}, then tap your ${room}.`) : `Select a pirate, then tap your ${room}.`,
   };
 }
+/** The first fire shot, taught once like the first hook (#16). */
+export function fireTipText(c: Combat, t: Threat): { title: string; body: string; example: string } {
+  const room = roomOf(t), p = smotherer(c, t.room, t.seconds);
+  return {
+    title: `Fire shot! It is aimed at your ${room}.`,
+    body: `It lands in ${countdown(t)}, past your ward. A pirate standing there smothers it.`,
+    example: t.bracer ? `${t.bracer} is there: keep them there.` : p ? `Try: select ${p.name}, then tap your ${room}.` : `Select a pirate, then tap your ${room}.`,
+  };
+}
+export const fireWarning = (c: Combat): Threat | null => playerThreats(c).find(t => t.kind === 'aimed' && t.fire && !t.held) ?? null;

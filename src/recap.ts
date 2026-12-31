@@ -6,6 +6,7 @@
  * `recapOf` turns them, the route and the way it ended into a few short texts. It claims only what is recorded: a
  * voyage begun before there was a record may have less to tell.
  */
+import { ownsWeapon } from './arsenal';
 import { ROOM_NAMES, type Combat } from './combat';
 import { nodeAt, START, type ChartNode } from './chart';
 import type { RunState } from './contracts';
@@ -124,7 +125,7 @@ export function recapOf(run: RunState): Recap | null {
     id: voyageId(run.seed, run.tale.begun), begun: run.tale.begun, ending, place: nodeName(here), depth: here.depth,
     reason: run.terminalReason, why: whyOf(run, ending, last, whole), highlight: highlightOf(run, whole),
     route: route.map(id => nodeName(nodeAt(run.chart, id)!, true)),
-    gains: [...(run.spoils?.taken ? [SPOILS[run.spoils.taken].name] : []), ...(run.equipment.weapon === 'chainshot' ? [WEAPONS.chainshot.name] : []),
+    gains: [...(run.spoils?.taken ? [SPOILS[run.spoils.taken].name] : []), ...(ownsWeapon(run.equipment, 'chainshot') ? [WEAPONS.chainshot.name] : []),
       ...run.equipment.charms.flatMap(id => CHARMS[id as CharmId]?.name ?? []), ...(recruits.length ? [`${list(recruits)} joined`] : []),
       ...(wrecks.length ? [`${wrecks.reduce((sum, e) => sum + e.salvage!, 0)} gold from ${wrecks.length > 1 ? `${wrecks.length} wrecks` : 'a wreck'}`] : []), ...keptDeals(run).flatMap(d => d.gain ?? []), ...(run.refit ? [REFITS[run.refit].gain] : [])].slice(0, RECAP.gains),
     gold: run.gold, hull: run.player.hull, maxHull: run.player.maxHull,

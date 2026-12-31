@@ -14,7 +14,7 @@ export function threats(c: Combat) {
   const countdown = (seconds: number) => seconds ? ` ${Math.ceil(seconds - 1e-6)}s` : '';
   return {
     boarding: boarding ? `${boarding.kind === 'captured' ? 'Lost' : boarding.kind === 'capturing' ? 'Losing' : 'Boarder'} · ${names[boarding.room]}${countdown(boarding.seconds)}` : '',
-    shot: shot ? `${shot.held ? 'Shot held' : shot.bracer ? 'Braced' : 'Shot'} · ${names[shot.room]}${shot.held ? '' : countdown(shot.seconds)}` : '',
+    shot: shot ? `${shot.held ? 'Shot held' : shot.bracer ? shot.fire ? 'Guarded' : 'Braced' : shot.fire ? 'Fire shot' : 'Shot'} · ${names[shot.room]}${shot.held ? '' : countdown(shot.seconds)}` : '',
     hazard: issues.length ? issues[0] + (issues.length > 1 ? ` +${issues.length - 1}` : '') : '',
   };
 }

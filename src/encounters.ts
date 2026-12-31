@@ -11,20 +11,21 @@ import { encounters, type Choice, type Deal, type EncounterId } from './catalog'
 import { nodeAt } from './chart';
 import type { RunState } from './contracts';
 import { encounterMemory, LOYALTY_DELTA, tiesOf } from './crew-memory';
+import { ownsWeapon } from './arsenal';
 import { CHARMS, WEAPONS } from './equipment';
 import { hullGainText } from './text';
 export { encounters, type Choice, type Requirement } from './catalog';
 
 /** What satisfies a special answer: the pirates who help (none for equipment) and how to say so. */
 export interface Unlock { helpers: Pirate[]; who: string; reason: string }
-const TRAIT_ICON: Record<Exclude<Trait, 'None'>, string> = { Gunner: '✹', Mender: '✚', 'Witch-touched': '◇' };
+const TRAIT_ICON: Record<Exclude<Trait, 'None'>, string> = { Gunner: '✹', Mender: '✚', 'Witch-touched': '◇', Cutthroat: '†' };
 type CrewState = Pick<RunState, 'player' | 'memory' | 'equipment'>;
 
 /** Checks a choice's requirement against the ship as it is now. Null when unmet (or when there is none to meet). */
 export function unlockFor(run: CrewState, choice: Pick<Choice, 'requires' | 'toll'>): Unlock | null {
   const need = choice.requires; if (!need) return null;
   if (need.kind === 'item') {
-    if (run.equipment.weapon !== need.item && !run.equipment.charms.includes(need.item)) return null;
+    if (!ownsWeapon(run.equipment, need.item) && !run.equipment.charms.includes(need.item)) return null;
     const who = { ...WEAPONS, ...CHARMS }[need.item].name;
     return { helpers: [], who, reason: `⚒ ${who} aboard` };
   }
