@@ -355,7 +355,7 @@ function roomStatus(ctx: Context, c: Combat, b: Box, selected: Pirate | undefine
   const tag = b.enemy && b.index === BELL.room ? bellTag(c) : null;
   // Her bell hangs under the name of the hold it is in. Whoever carries it wears it (`render-crew.ts`).
   if (tag || (!b.enemy && b.index === BELL.room && c.prize?.home)) drawBellSymbol(ctx, b.x + 10, b.y + 20, 12);
-  if (tag) { ctx.font = 'bold 9px ui-monospace, monospace'; lettering(ctx, tag.toUpperCase(), b.x + 19, b.y + 23, '#f0c777', b.w - 34); }
+  if (tag) { ctx.font = 'bold 9px ui-monospace, monospace'; lettering(ctx, tag, b.x + 19, b.y + 23, '#f0c777', b.w - 34); }
   if (capture.progress > 0 || capture.captured) {
     const color = '#ffcc76';
     ctx.fillStyle = color; ctx.fillRect(b.x + 4, floor - 7, barWidth * clamp(capture.progress / BOARDING.capture), 2);

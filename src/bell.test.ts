@@ -134,7 +134,7 @@ describe('a real fight', () => {
       expect(c.prize!.home).toBe(true); expect(state(c)).toBe(state(bare));
     }
   });
-  it('has no bell against the other two', () => { for (const enemy of ['black-fin', 'pale-sovereign'] as const) { const c = createCombat(makeShip(), enemy, seeded(5)); expect(c).not.toHaveProperty('prize'); hush(c); put(c, 'nell'); play(c, 4); expect([bellLine(c), bellTag(c), bellInfo(c)]).toEqual([null, null, '']); } });
+  it('has no bell against the other two', () => { for (const enemy of ['black-fin', 'pale-sovereign'] as const) { const c = createCombat(makeShip(), enemy, seeded(5)); expect(c).not.toHaveProperty('prize'); hush(c); put(c, 'nell'); play(c, 4); expect([bellLine(c), bellTag(c), bellInfo(c, 'enemy')]).toEqual([null, null, '']); } });
 });
 
 describe('saves', () => {
@@ -168,11 +168,11 @@ describe('what the captain is told', () => {
   });
   it('says who has it, how to bring it home and that it is home', () => {
     const c = still(), ui = createCommandUI(), line = () => commandPrompt(c, ui).primary.text; expect(roomInfo(c, 'enemy', HOLD)).toContain('Her bell hangs here'); expect(roomLabel(c, ui, 'enemy', HOLD)).toMatch(/ · her bell is here$/); expect(roomInfo(c, 'player', HOLD)).not.toContain('bell');
-    put(c, 'nell'); play(c, 4); expect(line()).toBe('Nell has her bell. Crew orders → Retreat: it is yours only if Nell gets home before she sinks.'); expect(bellTag(c)).toBe('Nell HAS IT'); expect(roomLabel(c, ui, 'enemy', HOLD)).toMatch(/ · Nell has her bell$/);
+    put(c, 'nell'); play(c, 4); expect(line()).toBe('Nell has her bell. Crew orders → Retreat: it is yours only if Nell gets home before she sinks.'); expect(bellTag(c)).toBe('NELL HAS IT'); expect(roomLabel(c, ui, 'enemy', HOLD)).toMatch(/ · Nell has her bell$/);
     // Her own card answers with the bell; another pirate's answers for themselves.
     selectCrew(c, ui, 'nell'); expect(line()).toMatch(/^Nell has her bell/); selectCrew(c, ui, 'vesper'); expect(line()).toMatch(/^Vesper in Ward-witch/); ui.selectedId = null; ui.mode = 'inspect'; c.paused = false;
-    queueRetreat(c, 'nell'); expect(line()).toBe('Nell is on the way home with her bell, first to the enemy Cargo hold.'); play(c, 1); expect(line()).toMatch(/^Nell is bringing her bell home · lands in 2\.\ds\. Do not sink her before that\.$/); expect(bellTag(c)).toMatch(/^Nell \ds$/);
-    play(c, 5, () => c.prize!.home); expect(line()).toBe('Nell brought her bell home. Sink her and it is yours.'); expect(bellTag(c)).toBeNull(); expect(roomInfo(c, 'enemy', HOLD)).toContain('Nell has brought her bell home.');
+    queueRetreat(c, 'nell'); expect(line()).toBe('Nell is on the way home with her bell, first to the enemy Cargo hold.'); play(c, 1); expect(line()).toMatch(/^Nell is bringing her bell home · lands in 2\.\ds\. Do not sink her before that\.$/); expect(bellTag(c)).toMatch(/^NELL \ds$/);
+    play(c, 5, () => c.prize!.home); expect(line()).toBe('Nell brought her bell home. Sink her and it is yours.'); expect(bellTag(c)).toBeNull(); expect(roomInfo(c, 'enemy', HOLD)).toContain('Nell has brought her bell home.'); expect(roomInfo(c, 'player', HOLD)).toContain('Her bell is safe here.');
     play(c, BELL.news + .2); expect(line()).toMatch(/^Firing at/);
   });
   it('lets a danger speak first, but not a boarder who can do no harm', () => {

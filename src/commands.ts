@@ -89,7 +89,7 @@ export function roomInfo(c: Combat, ship: ShipId, index: number): string {
   const r = c[ship].rooms[index], capture = c.boarding.capture[ship][index];
   const hazards = [r.fire > .01 ? 'fire' : '', r.breach > .01 ? 'breach' : '', r.water > .05 ? `${Math.round(r.water * 100)}% flooded` : '', capture.captured ? 'captured' : '', isJammed(c, c[ship], index) ? 'jammed by chainshot' : '', aimedAt(c, ship, index)].filter(Boolean);
   const crew = c[ship].crew.concat(ship === 'player' ? c.enemy.crew : c.player.crew).filter(p => p.shipId === ship && p.room === index && p.health > 0 && !crossing(p));
-  return `${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}: ${Math.round(r.health)}% condition${hazards.length ? ` · ${hazards.join(', ')}` : ''}${crew.length ? ` · ${crew.map(p => p.name).join(', ')}` : ''}${ship === 'enemy' ? openPosts(c).filter(o => o.post === index).map(o => ` · ${o.pirate.name} has left: ${jobText(o.job)}`).join('') : ''}.${index === SICK_BAY.room ? ` ${sickBayInfo(c, ship)}` : ''}${ship === 'enemy' && index === BELL.room ? bellInfo(c) : ''}`;
+  return `${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}: ${Math.round(r.health)}% condition${hazards.length ? ` · ${hazards.join(', ')}` : ''}${crew.length ? ` · ${crew.map(p => p.name).join(', ')}` : ''}${ship === 'enemy' ? openPosts(c).filter(o => o.post === index).map(o => ` · ${o.pirate.name} has left: ${jobText(o.job)}`).join('') : ''}.${index === SICK_BAY.room ? ` ${sickBayInfo(c, ship)}` : ''}${index === BELL.room ? bellInfo(c, ship) : ''}`;
 }
 /** "Cannons unguarded: Keel is putting out a fire in Ward-witch." (#47); empty while every enemy post is held. */
 function openPostText(c: Combat): string {

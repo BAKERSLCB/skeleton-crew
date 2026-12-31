@@ -7,7 +7,7 @@
  * the fight, so the rescue after a win brings home the crew and never a bell. Nothing here draws a random number.
  */
 import type { Combat, Pirate } from './combat';
-import { BOARDING, conscious, occupants, stationary } from './boarding';
+import { BOARDING, conscious, occupants, stationary, type ShipId } from './boarding';
 import { emitCue } from './cues';
 
 export const BELL = { room: 4, /** Seconds the news of a bell brought home, or dropped, holds the command line. */ news: 8,
@@ -63,12 +63,12 @@ export function bellLine(c: Combat): { text: string; leads: boolean } | null {
 export function bellTag(c: Combat): string | null {
   const z = c.prize; if (!z || z.home) return null;
   const p = bearer(c), t = p?.transit;
-  return p ? `${p.name} ${t?.phase === 'crossing' ? `${t.remaining.toFixed(0)}s` : t?.retreat ? 'LEAVING' : 'HAS IT'}` : taking(c) ? `${secondsLeft(c)}s` : 'BELL';
+  return p ? `${p.name.toUpperCase()} ${t?.phase === 'crossing' ? `${t.remaining.toFixed(0)}s` : t?.retreat ? 'LEAVING' : 'HAS IT'}` : taking(c) ? `${secondsLeft(c)}s` : 'BELL';
 }
-/** What a tap on her Cargo hold says about it. */
-export function bellInfo(c: Combat): string {
-  const z = c.prize; if (!z) return '';
-  if (z.home) return ` ${pirate(c, z.carrier)?.name} has brought her bell home.`;
+/** What a tap on either Cargo hold says about it. */
+export function bellInfo(c: Combat, ship: ShipId): string {
+  const z = c.prize; if (!z || (ship === 'player' && !z.home)) return '';
+  if (z.home) return ship === 'player' ? ' Her bell is safe here. Sink her and it is yours.' : ` ${pirate(c, z.carrier)?.name} has brought her bell home.`;
   const p = bearer(c);
   return p ? ` ${p.name} has her bell.` : ` Her bell hangs here: a pirate of yours alone here for ${BOARDING.capture}s has it, and must then get home.`;
 }

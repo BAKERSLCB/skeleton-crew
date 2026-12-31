@@ -874,9 +874,9 @@ async function promised(v, url) {
   const cursed = async (seed, way, fogFront) => {
     await v.newVoyage(seed);
     await v.page.evaluate(([key, way, fogFront]) => {
-      const save = JSON.parse(localStorage.getItem(key)), idol = save.chart.nodes.find(n => way.includes(n.id) && n.encounterId === 'weeping-idol').id;
+      const save = JSON.parse(localStorage.getItem(key)), idol = save.chart.nodes.find(n => way.includes(n.id) && n.encounterId === 'weeping-idol')?.id;
       for (const p of save.ship.crew) p.morale = 50; for (const r of save.memory.crew) r.loyalty = 20;
-      Object.assign(save, { arrival: way.length, currentNode: way.at(-1), clearedNodeIds: ['anchorage', ...way], fogFront, owed: [{ node: idol, choice: 0 }] });
+      Object.assign(save, { arrival: way.length, currentNode: way.at(-1), clearedNodeIds: ['anchorage', ...way], fogFront, ...(idol ? { owed: [{ node: idol, choice: 0 }] } : {}) });
       localStorage.setItem(key, JSON.stringify(save));
     }, [SAVE_KEY, way, fogFront]);
     await v.reload(); await v.says('.mutiny-risk', /^⚠ Mutiny risk: .*near revolt$/);
@@ -892,6 +892,10 @@ async function promised(v, url) {
   await v.page.evaluate(() => localStorage.clear()); await v.page.reload();
   await cursed(2, ['sea-1-0', 'sea-2-0', 'sea-3-1', 'sea-4-2'], 3); await v.press('[data-node="sea-5-2"]', { scrolls: true });
   await v.says('[data-detail]', new RegExp(`^The Broken Mast.*Wreck in rough water: \\+15 gold, −10 hull *${idol}⚠ Treacherous.*−30 hull, then you slip clear → front 4, separation 1Offers: .* or .*$`)); await fits();
+  // The salvage rig says one line more (#28), and no promise can come true at her depth.
+  await v.page.evaluate(() => localStorage.clear()); await v.page.reload();
+  await cursed(4, ['sea-1-0', 'sea-2-0', 'sea-3-0'], 2); await v.press('[data-node="sea-4-1"]', { scrolls: true });
+  await v.says('[data-detail]', /^The Black Fin salvage rig.*Wreck in rough water: \+15 gold, −10 hull⚠ Treacherous.*−30 hull, then you slip clear → front 3, separation 1⚠ Her boarders strip your Cargo hold · \+35 gold if you sink her Optional: her bell, if its carrier gets home alive before she sinks\. A trophy: it changes no fight\.$/); await fits();
 }
 /** Seed 22 with an uneasy crew: the mutiny warning sounds once for each arrival, however often the page is reloaded. */
 async function warnedOnce(v, url) {
@@ -968,12 +972,12 @@ const scenarios = [
   { name: 'still', size: REGULAR, seeds: [22], run: still, realTime: true },
   { name: 'still', size: COMPACT, seeds: [22], run: still, realTime: true },
   { name: 'warned-once', size: COMPACT, seeds: [22], run: warnedOnce, realTime: true },
-  { name: 'promised', size: COMPACT, seeds: [7, 2], run: promised },
-  { name: 'promised', size: SMALL, seeds: [7, 2], run: promised },
-  { name: 'promised', size: REGULAR, seeds: [7, 2], run: promised },
-  { name: 'promised', size: notched(REGULAR), seeds: [7, 2], run: promised },
-  { name: 'promised', size: notched(phone(812, 375), 44), seeds: [7, 2], run: promised },
-  { name: 'promised', size: notched(phone(812, 335), 44), seeds: [7, 2], run: promised },
+  { name: 'promised', size: COMPACT, seeds: [7, 2, 4], run: promised },
+  { name: 'promised', size: SMALL, seeds: [7, 2, 4], run: promised },
+  { name: 'promised', size: REGULAR, seeds: [7, 2, 4], run: promised },
+  { name: 'promised', size: notched(REGULAR), seeds: [7, 2, 4], run: promised },
+  { name: 'promised', size: notched(phone(812, 375), 44), seeds: [7, 2, 4], run: promised },
+  { name: 'promised', size: notched(phone(812, 335), 44), seeds: [7, 2, 4], run: promised },
   { name: 'double-tap', size: COMPACT, seeds: [22], run: doubleTap },
   { name: 'double-tap', size: REGULAR, seeds: [22], run: doubleTap },
   { name: 'widow-taps', size: notched(phone(812, 335), 44), seeds: [22], run: widowTaps },
