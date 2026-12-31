@@ -2,15 +2,16 @@
 // The room buttons are keyboard alternatives. Use their geometry, never their click handlers.
 import assert from 'node:assert/strict';
 
-export async function touchOrders(browser, engine, url) {
+export async function touchOrders(browser, engine, url, edgeViewport) {
   const context = await browser.newContext({ hasTouch: true, isMobile: engine !== 'firefox', deviceScaleFactor: 2,
-    reducedMotion: 'reduce', viewport: { width: 844, height: 390 } });
+    reducedMotion: 'reduce', viewport: edgeViewport ?? { width: 844, height: 390 } });
   const page = await context.newPage(), errors = [];
   page.setDefaultTimeout(10000);
   page.on('pageerror', e => errors.push(e.message));
   const key = 'skeleton-crew.fleet-battle';
   const state = () => page.evaluate(k => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem(k)); }, key);
-  const settled = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
+  const settled = () => edgeViewport ? page.clock.runFor(64) :
+    page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
   const tap = async s => { await page.tap(s); await settled(); };
   const snap = async tag => {
     if (process.env.CAPTURES) await page.screenshot({ path: `${process.env.CAPTURES}/${engine}-touch-${tag}.png`, scale: 'css' });
@@ -39,12 +40,64 @@ export async function touchOrders(browser, engine, url) {
   const start = async (ship = 'brigantine', plan = 'board') => {
     const addr = new URL(url);
     addr.search = new URLSearchParams({ ship, plan, rival: 'frigate' });
-    await page.goto(addr.href); await page.waitForSelector('#intent:not([hidden])'); await settled();
+    await page.goto(addr.href);
+    if (edgeViewport) await page.clock.runFor(600);
+    await page.waitForSelector('#intent:not([hidden])'); await settled();
   };
   try {
+    // The longer sweep has its own context. Separate the immediate response from
+    // what remains after it fades, even when the browser is under load.
+    if (edgeViewport) {
+      const startTime = new Date('2026-01-01T12:00:00Z');
+      await page.clock.install({ time: startTime });
+      await page.clock.pauseAt(new Date(+startTime + 20000));
+    }
     await start();
     const opening = await state();
     await tap('#home');
+    if (edgeViewport) {
+      const offsets = [[0, 0], [13, 0], [-13, 0], [0, 13], [0, -13], [18, 0], [-18, 0],
+        [0, 18], [0, -18], [-13, 13], [13, -13], [13, 13], [-13, -13]];
+      for (const [dx, dy] of offsets) for (const [room, across, name] of [[6, .34, 'Rook'], [5, .68, 'Vesper']]) {
+        const [x, y] = await point(0, room, across, .53);
+        await page.touchscreen.tap(x + dx, y + dy); await settled();
+        assert.equal(await text('#chosen'), name, `${name} at ${dx}, ${dy}`);
+        assert.deepEqual(await state(), opening, 'Switching gave an order');
+      }
+      await tap('#clear');
+      // Opposite corners for the two actions. Alternate directions along each deck.
+      const margin = edgeViewport.width === 480 ? 2 : 4;
+      for (const board of [false, true]) {
+        if (board) {
+          await tap('#home'); await tap('[data-deck="0"]'); await touch(0, 3, .35, .54);
+          assert.equal(await text('#chosen'), 'Nell');
+        }
+        for (let n = 0; n < 20; n++) {
+          await tap(board ? '#board' : '#aim');
+          const box = await page.locator(bay(1, n)).boundingBox();
+          assert(box && box.width >= 44 && box.height >= 44, 'Unreachable room ' + n);
+          const right = (Math.floor(n / 5) % 2 === 0) !== board, bottom = (n % 2 === 0) !== board;
+          await page.touchscreen.tap(box.x + (right ? box.width - margin : margin), box.y + (bottom ? box.height - margin : margin));
+          await settled();
+          if (board) {
+            assert.equal((await crew('nell')).transit?.destinationRoom, n);
+            assert.equal((await state()).target, 19, 'Boarding changed a gun target');
+          } else {
+            assert.equal((await state()).target, n);
+            assert.match(await text('#notice'), /All guns/);
+          }
+          await page.clock.fastForward(5500); await settled();
+          assert(!await page.isVisible('#notice'));
+          assert.match(await page.getAttribute(bay(1, n), 'aria-label'), board ? /boarding destination/ : /gun target/);
+          if (board) {
+            assert.match(await text('#order'), /Nell.*120 m.*60 m/);
+            await tap('#board'); assert.equal((await crew('nell')).transit, null);
+          }
+        }
+      }
+      assert.deepEqual(errors, []);
+      return;
+    }
     // In the old battle the second tap sent Rook to Ward. Boots and hats count too.
     await touch(0, 6, .34, .53); assert.equal(await text('#chosen'), 'Rook');
     await touch(0, 5, .68, .53); assert.equal(await text('#chosen'), 'Vesper');

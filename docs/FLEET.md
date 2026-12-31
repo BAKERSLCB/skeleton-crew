@@ -74,6 +74,8 @@ npx vite preview --mode ink --outDir work/ink-preview --port 4972
 node scripts/fleet-browser.mjs http://127.0.0.1:4972/fleet.html --engines chromium
 ```
 
+To check how much a thumb can miss by, add `--edges`. This runs a separate paused fight at each of 844×390 and 480×300. It taps away from the centre of Rook and Vesper, then aims and boards at opposite corners of every frigate room. It checks both the saved orders and the marks left after the notice fades.
+
 ```sh
 node scripts/cruise-browser.mjs http://127.0.0.1:4972/fleet.html --engines chromium
 ```

@@ -1,5 +1,5 @@
 // Plays fleet.html on a phone-sized screen. Run with an installed Playwright or PLAYWRIGHT_CORE. See docs/FLEET.md.
-//   node scripts/fleet-browser.mjs [url] [--engines chromium,webkit]     CAPTURES=dir saves pictures
+//   node scripts/fleet-browser.mjs [url] [--engines chromium,webkit] [--edges]     CAPTURES=dir saves pictures
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { touchOrders } from './fleet-touch.mjs';
@@ -7,6 +7,8 @@ const core = process.env.PLAYWRIGHT_CORE;
 const playwright = core ? await import(core) : createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2), flag = args.indexOf('--engines');
 const engines = (flag >= 0 ? args.splice(flag, 2)[1] : 'webkit,chromium').split(',');
+const edges = args.includes('--edges');
+if (edges) args.splice(args.indexOf('--edges'), 1);
 const url = new URL(args[0] || 'http://127.0.0.1:5173/skeleton-crew/fleet.html');
 const ships = [['sloop', 3, 2, 4], ['brigantine', 4, 3, 6], ['frigate', 5, 4, 10], ['galleon', 7, 4, 14]];
 const KEY = 'skeleton-crew.fleet-battle';
@@ -45,13 +47,17 @@ async function play(browser, name, [id, cols, rows, crew]) {
   /** A slow drag pans. A quick one is a swipe to the other ship, and some engines send thirty moves in no time. */
   const drag = async (from, to, steps = 12) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps }); await page.waitForTimeout(430); await page.mouse.up(); await settled(); };
   const check = async () => {
-    const issues = await page.evaluate(() => [...document.querySelectorAll('main button:not([data-bay])')].filter(b => {
-      if (!b.getClientRects().length) return false;
+    const issues = await page.evaluate(() => [...document.querySelectorAll('main button:not([data-bay])')].flatMap(b => {
+      if (!b.getClientRects().length) return [];
       // On a phone innerWidth grows with whatever sticks out, so ask for the screen itself.
       const r = b.getBoundingClientRect();
-      return r.width < 43.98 || r.height < 43.98 || r.left < -.1 || r.right > visualViewport.width + .1 || (b.closest('#helm') && b.scrollWidth > b.clientWidth) || r.top < -.1 || r.bottom > innerHeight + .1
-        || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-    }).map(b => b.id || b.textContent));
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      if (r.width >= 43.98 && r.height >= 43.98 && r.left >= -.1 && r.right <= visualViewport.width + .1 &&
+        r.top >= -.1 && r.bottom <= innerHeight + .1 && (!b.closest('#helm') || b.scrollWidth <= b.clientWidth) && b.contains(hit)) return [];
+      return [{ button: b.id || b.textContent, box: r.toJSON(), viewport: [visualViewport.width, innerHeight],
+        widths: [b.clientWidth, b.scrollWidth], hit: hit?.closest('button')?.id || hit?.id || hit?.nodeName || 'outside' }];
+    }));
+    if (issues.length) await snap('blocked-control');
     assert.deepEqual(issues, [], JSON.stringify(page.viewportSize()) + ' ' + id);
   };
 
@@ -217,7 +223,16 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const back = await state(); assert.deepEqual(back, left);
   for (const [w, h] of [[480, 300], [568, 320], [667, 320], [740, 323], [844, 390], [932, 430], [1024, 768]]) {
     await size(w, h); await check(); await tap('#home'); await check(); await tap('#enemy'); await check();
-    await tap('#crew'); await tap('[data-mate]'); await check(); await tap('#clear'); await tap('#aim'); await check(); await tap('#cancel'); await tap('#wheel'); await check(); await tap('#back'); await tap('#wide'); await check();
+    await tap('#crew'); await tap('[data-mate]'); await check(); await tap('#clear'); await tap('#aim'); await check();
+    if (w === 480) {
+      // The warnings move up beside the guide here. Actually open it and come back to the same order.
+      const aiming = await state();
+      await tap('#help'); assert.equal(await text('#heading'), 'Captain’s guide');
+      await page.waitForTimeout(620); // Done can occupy the same spot as Help.
+      await tap('#done'); assert(await page.isVisible('#cancel'));
+      assert.deepEqual(await state(), aiming, 'The guide changed a paused order');
+    }
+    await tap('#cancel'); await tap('#wheel'); await check(); await tap('#back'); await tap('#wide'); await check();
   }
   // Looking in a second tab does not take the battle from this one.
   const look = await context.newPage(); await look.setViewportSize({ width: 844, height: 390 }); await look.goto(url.origin + url.pathname); await look.waitForSelector('#fleet svg');
@@ -450,6 +465,13 @@ const openings = [['brigantine', 'frigate', 'board'], ['galleon', 'brigantine', 
 for (const name of engines) {
   const browser = await playwright[name].launch();
   try {
+    if (edges) {
+      for (const [width, height] of [[844, 390], [480, 300]]) {
+        await touchOrders(browser, name, url, { width, height });
+        console.log(name, width, height, 'passed 26 crew taps and 20 rooms each for Aim and Board');
+      }
+      continue;
+    }
     await touchOrders(browser, name, url);
     console.log(name, 'passed direct selection, occupied rooms, split fire and a boarding trip home under fire without opening Crew');
     await Promise.all(ships.map(ship => play(browser, name, ship)));

@@ -19,6 +19,8 @@ Open `fleet.html?ship=brigantine&plan=board&rival=frigate` with a fresh save. Us
 
 Two timing checks matter. Pressing Vesper as she left Ward and releasing over the empty floor must select Vesper without sending Rook there. A second press as her Crew card closed once sent her to Armoury behind it. A controlled repeat began 170 ms after the first tap and ended 684 ms after it. The deck now checks when the press began. A slow release cannot turn that second tap into an order.
 
+The `--edges` replay uses 13 contact points per pirate, including taps 18 CSS pixels off centre. Rook and Vesper switched without changing the saved battle on all 104 touches across Chromium and WebKit at 844×390 and 480×300. The same runs aimed at one corner of each frigate room and boarded at the opposite corner, 4 pixels inside the borders on the larger screen and 2 on the smaller. The 80 gun targets and 80 landing orders all matched the intended rooms. This measures which taps the game accepts. It cannot measure how accurately a person will aim.
+
 For the combined replay, put Bo on Deck gun, aim at Helm, split Deck gun to Deck gun 1, close in and send Nell to Cannons 1. Clear selection, watch from Sea, pick her again after landing and bring her home. Use reduced motion, sound off and ordinary room names hidden. Neither Crew nor a save edit is needed.
 
 On a 667×320 WebKit run, Nell was securing the hook at 12.8 s. At 16 s she was crossing while the enemy hook and a broadside aimed at Helm both counted down. At 18.3 s she was aboard. The recall reached home by 22.9 s. Both gun orders survived. Playing on ended in a win. These times describe one fight. The regression checks the events in order so a different frame rate is fine.
@@ -64,13 +66,29 @@ On leg five of seeds 11–14, the ship arrived with 114 to 161 hull and everyone
 
 No one fell and neither ship escaped. On seed 12 taking Moss left **12.3 less hull** than staying home. Taking Oona on seed 13 saved **5.5 hull**. No consistent hull advantage paid for the risk. This comparison covers one ship, one target and an early recall. It says nothing about whether a human captain would choose the party differently.
 
-**Next replay.** For [#87](https://github.com/BAKERSLCB/skeleton-crew/issues/87), try retrieving one prize and coming home while the enemy is still afloat. Test the objective on the existing Black Fin first. Count who can reach the prize, who returns and what happens to the ship while they are gone. If the same crew and orders work regardless of the prize, return to post and fitting costs in [#81](https://github.com/BAKERSLCB/skeleton-crew/issues/81). Reopen the relevant control issue if executing an order gets in the way.
+### What if Nell had to bring back a prize?
+
+For [#87](https://github.com/BAKERSLCB/skeleton-crew/issues/87), use the existing Black Fin as a stand-in for a defended shore. The script counts a second standing in Cargo as picking up a prize. Count a return only when Nell gets back alive while the battle is still going. There is no new item, reward or victory rule in the game.
+
+Take the third and fifth harbour saves on seeds 11–14. Sail before spending. Give the enemy the boarding opening at 120 m, close in and send Nell with either the deck gunner or the person from Galley. Recall them at the next decision after pickup or if either falls below 40 health. Cove starts at 20 health on leg three of seed 14, so that pairing stays home. Play the same 15 parties under each tactic for a minute. A fall counts even if the pirate gets back up.
+
+| Orders at home | Prize returned | Someone fell | Prize returned with no falls |
+| --- | ---: | ---: | ---: |
+| Cut every enemy line | 0 | 0 | 0 |
+| Let the first wave land and cut later lines | 12 | 12 | 3 |
+| Leave the line alone | 12 | 12 | 3 |
+| Leave it alone and move two defenders to the rail | 12 | 15 | 0 |
+
+On the third leg of seed 12, Nell came back at 31.1 s with either escort when the captain left the lines alone. With Jago away, Moss fell at home. Taking Moss instead kept everybody standing through the minute. Cutting early kept raiders out but pinned Nell at the enemy rail. Cutting later took up to 22 orders without improving the number of clean returns.
+
+**Next decision.** Keep the choice of escort. Try one optional prize before adding a coastline. Show who is holding each rail and test whether a timely recall saves anyone. These branches of eight saves give a starting point for the next replay. They cannot predict a player's chances.
 
 ## Repeat the checks
 
 Run the [browser checks](FLEET.md#verify) with Chromium and WebKit. Set `CAPTURES` to a directory to inspect the pictures. In the voyage suite, `ONLY="A crew memory"` isolates the touch and keyboard profile check. These commands reproduce the spending comparison, the card counts and the party replays.
 
 ```sh
+node scripts/fleet-browser.mjs http://127.0.0.1:4972/fleet.html --edges
 npx vite-node scripts/fleet-balance.ts routes 11-14 hire,small,guns answer
 npx vite-node scripts/fleet-playtest.ts
 ```
