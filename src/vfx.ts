@@ -46,6 +46,10 @@ export class VfxState {
         case 'smothered': popup('✓ SMOTHERED', 'good'); break;
         case 'curse': popup('♛ CURSED', 'danger'); break;
         case 'curse-broken': popup('✓ CURSE BROKEN', 'good'); break;
+        case 'ward-chant': popup('⬡ GREAT WARD RISING', 'danger'); break;
+        case 'ward-raised': popup('⬡ GREAT WARD UP', 'danger'); burst('shimmer'); break;
+        case 'ward-felled': popup('✓ GREAT WARD BROKEN', 'good'); burst('shatter'); break;
+        case 'ward-faded': popup('GREAT WARD GONE', 'info'); break;
         case 'ignite': popup('▲ FIRE!', 'danger'); break;
         case 'extinguish': if (cue.ship === 'player') popup('✓ FIRE OUT', 'good'); break;
         case 'sealed': if (cue.ship === 'player') popup('✓ SEALED', 'good'); break;

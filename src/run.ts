@@ -10,6 +10,7 @@ import { bearer, bellWon } from './bell';
 import { promise, settleOwed } from './owed';
 import { ROUGH } from './story-deck';
 import { hullText } from './text';
+import { wardLog } from './great-ward';
 import { curseLog } from './curse';
 import { createTale, noteBattle, type Ending } from './recap';
 export const FOG = { initialFront: -2, damage: 30, fatalContacts: 2, /** Depths between ship and fog after a first contact. */ escape: 1 } as const;
@@ -119,9 +120,9 @@ export function completeVisit(run: RunState, visitId: string, outcome: VisitOutc
     recordBattle(run, combat, outcome.ledger);
     const bell = bellWon(combat), lost = bearer(combat);
     if (bell) { run.bell = { ...bell, from: node.id }; remember(run, bell.by, 'bell'); }
-    const reward = node.kind === 'boss' ? REWARDS.boss : REWARDS.battle;
+    const reward = node.kind === 'boss' ? REWARDS.boss : REWARDS.battle, ward = wardLog(combat);
     run.gold += reward; run.player.crew.forEach(p => { p.health = 100; p.morale = clamp(p.morale + REWARDS.morale, 0, 100); });
-    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${bell ? ` ${bell.name} had brought her bell home.` : lost ? ` ${lost.name} was not home yet with her bell, and the bell sank with the rig.` : ''}${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
+    run.journal.push(`Sank ${nodeName(node)}. Plundered ${reward} gold.${bell ? ` ${bell.name} had brought her bell home.` : lost ? ` ${lost.name} was not home yet with her bell, and the bell sank with the rig.` : ''}${combat.strip?.taken ? ` Her boarders had stripped ${combat.strip.taken} hull from our Cargo hold.` : ''}${ward ? ` ${ward}` : ''}${features.boarding ? ' Rescued all owned crew to Cargo hold.' : ''}`);
   } else if (run.screen !== 'port' || node.kind !== 'port') return false;
   run.pendingTransition = false;
   recordLowMorale(run);

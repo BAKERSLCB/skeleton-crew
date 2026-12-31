@@ -1,13 +1,18 @@
 import { seeded } from './combat';
+import type { EnemyId } from './profiles';
 import { encounters, type EncounterId } from './catalog';
 import { dealStories, EDITION, repeats, SALVAGE, variedForks } from './story-deck';
 export type { EncounterId } from './catalog';
 export type NodeKind = 'start' | 'encounter' | 'battle' | 'port' | 'boss';
-export interface ChartNode { id: string; depth: number; lane: number; kind: NodeKind; name: string; shortName: string; encounterId?: EncounterId }
+export interface ChartNode { id: string; depth: number; lane: number; kind: NodeKind; name: string; shortName: string; encounterId?: EncounterId;
+  /** Only where the place alone does not say who waits there (#30): the Salt Witch at depth 4. `enemyAt` reads it. */
+  enemy?: Extract<EnemyId, 'salt-witch'> }
 /** `salvage`: gold in the wreckage along a treacherous passage (#23). */
 export interface Edge { from: string; to: string; jumpCost: 1 | 2; salvage?: number }
-/** `edition` is missing on charts drawn before #23, which keep their two stories. */
-export interface Chart { nodes: ChartNode[]; edges: Edge[]; fallback: boolean; edition?: typeof EDITION }
+/** Charts with this edition may have the Salt Witch at depth 4. A voyage saved before her keeps the ships it was drawn with. */
+export const WITCH_EDITION = 3;
+/** `edition` is missing on charts drawn before #23, which keep their two stories, and `EDITION` on those drawn before #30. */
+export interface Chart { nodes: ChartNode[]; edges: Edge[]; fallback: boolean; edition?: typeof EDITION | typeof WITCH_EDITION }
 export const START = 'anchorage', BOSS = 'pale-sovereign';
 export const nodeAt = (chart: Chart, id: string) => chart.nodes.find(n => n.id === id);
 export const passages = (chart: Chart, id: string) => chart.edges.filter(e => e.from === id);
@@ -57,6 +62,7 @@ export function validateChart(chart: Chart): boolean {
     if (n.depth === 2 && n.kind !== 'battle') return false;
     if ([1, 5].includes(n.depth) && n.kind !== 'encounter') return false;
     if (n.depth === 3 && !['port', 'encounter'].includes(n.kind) || n.depth === 4 && !['battle', 'encounter'].includes(n.kind)) return false;
+    if (n.enemy !== undefined && (n.enemy !== 'salt-witch' || n.kind !== 'battle' || n.depth !== 4 || chart.edition !== WITCH_EDITION)) return false;
     if (n.kind === 'encounter' && !Object.hasOwn(encounters, n.encounterId || '')) return false;
     const outgoing = passages(chart, n.id);
     if (new Set(outgoing.map(e => e.to)).size !== outgoing.length) return false;
@@ -83,9 +89,21 @@ export function reachableFrom(chart: Chart, id: string): Set<string> {
   for (let from = next.pop(); from !== undefined; from = next.pop()) for (const e of passages(chart, from)) if (!found.has(e.to)) { found.add(e.to); next.push(e.to); }
   return found;
 }
-export function generateChart(seed: number, candidate: (seed: number) => Chart = s => dealStories(authored(s, true), s)): Chart {
+/** Who holds the one battle at depth 4: the salvage rig or the Salt Witch, even odds. A draw of its own, so everything else on the chart stays as it was. The number only starts that draw, and leaves seed 22 of the tests its rig. */
+function setWitch(chart: Chart, seed: number): Chart {
+  const hers = seeded(seed ^ 478)() < .5;
+  return { ...chart, nodes: chart.nodes.map(n => hers && n.depth === 4 && n.kind === 'battle' ? { ...n, enemy: 'salt-witch' as const } : n), edition: WITCH_EDITION };
+}
+export function generateChart(seed: number, candidate: (seed: number) => Chart = s => setWitch(secondEditionChart(s), s)): Chart {
   try { const chart = candidate(seed); if (validateChart(chart)) return chart; } catch { /* use known valid graph */ }
-  return dealStories(authored(0, false), 0);
+  return setWitch(dealStories(authored(0, false), 0), 0);
 }
 /** The chart a voyage begun before #23 sails by. Only a save asks for it. */
 export const firstEditionChart = (seed: number): Chart => authored(seed, true);
+/** The chart a voyage begun after #23 and before #30 sails by. */
+export function secondEditionChart(seed: number): Chart {
+  try { const chart = dealStories(authored(seed, true), seed); if (validateChart(chart)) return chart; } catch { /* use known valid graph */ }
+  return dealStories(authored(0, false), 0);
+}
+/** The chart this seed had when that edition was drawn, or null for an edition nobody knows. */
+export const chartOf = (seed: number, edition: unknown): Chart | null => edition === undefined ? firstEditionChart(seed) : edition === EDITION ? secondEditionChart(seed) : edition === WITCH_EDITION ? generateChart(seed) : null;
