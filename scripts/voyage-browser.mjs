@@ -558,8 +558,17 @@ async function bell(v, url) {
     if (i < 2) await v.reload();
   }
   await v.sail('sea-5-0', /Widow’s Passage/); await v.answer(1, 20); await v.reload(); assert.deepEqual((await v.save()).bell, won);
-  await v.sail('pale-sovereign'); await v.opening(); assert.deepEqual((await v.save()).bell, won); await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume(); assert.equal(await v.play(), 'over');
-  await v.$('.end-screen').waitFor(); await v.says('.end-highlight', 'Nell took the bell of the Black Fin salvage rig and brought it home.', true); await v.says('.end-gains', /The salvage rig’s bell/, true); await v.snap('bell-ending');
+  await v.sail('pale-sovereign'); const room = await v.toHalf(); await v.press('#coach-ok'); await v.says('#hint-primary', /, or ring the bell\.$/); await v.allReachable(); await v.snap('bell-curse');
+  const ring = async () => { await v.press('#ring-bell'); await hint(`The bell Nell recovered breaks the curse on your ${ROOMS[room]}. It is spent.`); assert(!await v.$('#ring-bell').isVisible()); assert.deepEqual((await v.save()).bell, won, 'the bell was settled before she sank'); };
+  // Rung, then reloaded before she sinks: the fight opens again with the bell whole, and she marks the same room.
+  await ring(); await v.snap('bell-rung'); await v.reload(); await v.opening(); assert.deepEqual((await v.save()).bell, won);
+  await v.aim(0); await v.power('sails', -1); await v.power('cannons', 1); await v.resume();
+  for (let i = 0; i < 60 && !await v.$('#ring-bell').isVisible(); i++) assert.equal(await v.page.evaluate(() => window.voyageAdvance(5)), 'running');
+  await v.pause(); assert.match(await v.$(v.room('player', room)).getAttribute('aria-label'), / · cursed$/, 'a reload moved the curse'); await ring(); await v.resume(); assert.equal(await v.play(), 'over');
+  await v.ended('The curse breaks', /last word/, /Pale Sovereign is gone/, 65, /^The guns alone sank the Pale Sovereign/, 'The bell Nell recovered broke the curse of the Pale Sovereign and saved 20 hull.');
+  await v.says('.end-gains', /The salvage rig’s bell/, true); const told = await v.$('.end-screen .log li').allTextContents(); assert.equal(told.filter(line => /her bell home|The bell Nell recovered/.test(line)).length, 2, 'the theft and the ringing, once each');
+  assert.match(told.join('\n'), /Nell had brought her bell home\.[^]*\nThe bell Nell recovered broke her curse on our .* and saved 20 hull\./); await v.snap('bell-ending');
+  for (let i = 0; i < 2; i++) { assert.equal(await v.save(), null); assert.deepEqual((await v.past()).map(p => p.highlight), ['The bell Nell recovered broke the curse of the Pale Sovereign and saved 20 hull.']); if (!i) { await v.page.reload(); await v.reachable('#new-voyage'); assert.equal(await v.$('#continue').count(), 0); } }
 }
 /** Seed 22 with the Red Watch, for a captain who won before there was a logbook: the boarding tip, a raid, a recruit, reloads and a second victory. */
 async function secondCrew(v, url) {
