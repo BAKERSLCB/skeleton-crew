@@ -10,12 +10,14 @@
  * While every boarder is being met or can do no harm, that danger needs no order, so fire shot (#16) comes ahead of it.
  * The Pale Sovereign's curse (#29) runs for much longer than any of these, so it leads only while no boarder needs an order, and gives way to a
  * shot that lands before it and to a pirate selected while paused. Its room keeps its mark and its seconds throughout.
+ * The Salt Witch's great ward (#30) takes the same place while it rises. Once it stands it is a state of things, told after what needs an order.
  * Feedback stays until the next deliberate action or a new urgent alert.
  */
 import { healingRate, homeStation, incomingBroadside, postOf, stationWorker, SICK_BAY, sickBayStop, type Combat, type Pirate, type System } from './combat';
 import { cancelBoard, engaged, occupants, stationary, type CommandMode, type ShipId } from './boarding';
 import { routeRoomOrder, type FeatureAdapters } from './contracts';
 import { CURSE, curseBreaker, curseMet, curseText, liveCurse, ringBell } from './curse';
+import { GREAT_WARD, liveWard, wardAt, wardBreaker, wardMet, wardText } from './great-ward';
 import { jobText, openPosts } from './enemy-crew';
 import { escapeText } from './helm';
 import { arrivalSeconds, tripOf } from './movement';
@@ -53,8 +55,9 @@ function pirateKey(c: Combat, ui: CommandUI) {
   const p = findOwned(c, ui.selectedId);
   return p ? `${p.id}:${p.shipId}:${p.transit?.phase ?? '-'}:${p.transit?.retreat ?? '-'}:${p.health > 0}` : '';
 }
-/** A curse just spoken is news as well, and retires an answer given before it. */
-const alerts = (c: Combat) => [threatKey(playerThreats(c)), ...(liveCurse(c) ? ['curse'] : [])].join('|');
+/** A curse just spoken is news as well, or a great ward just begun, and retires an answer given before it. */
+const omen = (c: Combat) => { const w = liveWard(c); return liveCurse(c) ? 'curse' : w?.phase === 'rising' ? `ward${w.rose + w.stopped}` : ''; };
+const alerts = (c: Combat) => [threatKey(playerThreats(c)), omen(c)].join('|');
 function feedback(c: Combat, ui: CommandUI, text: string, tone: Feedback['tone']) {
   ui.feedback = { text, tone, alertKey: alerts(c), stateKey: pirateKey(c, ui) };
 }
@@ -83,6 +86,7 @@ export function readableReason(c: Combat, reason: string, p?: Pirate): string {
 
 const aimedAt = (c: Combat, ship: ShipId, index: number) => { const shot = ship === 'player' ? incomingBroadside(c) : null; return shot?.room === index ? shot.fire ? 'fire shot aimed here' : 'broadside aimed here' : ''; };
 const cursedAt = (c: Combat, ship: ShipId, index: number) => { const k = liveCurse(c); return !k ? '' : ship === 'player' ? k.room === index ? `cursed for ${Math.ceil(k.seconds - 1e-6)}s` : '' : index === CURSE.source ? 'hold it to break the curse' : ''; };
+const wardedAt = (c: Combat, ship: ShipId, index: number) => ship === 'enemy' && index === GREAT_WARD.room ? wardAt(c) : '';
 export function roomInfo(c: Combat, ship: ShipId, index: number): string {
   if (!validLocation(c[ship], index)) return 'That location is unavailable.';
   if (isDeck(index)) {
@@ -93,9 +97,9 @@ export function roomInfo(c: Combat, ship: ShipId, index: number): string {
     return [`${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}`, status, ...others].join(' · ') + '.';
   }
   const r = c[ship].rooms[index], capture = c.boarding.capture[ship][index];
-  const hazards = [r.fire > .01 ? 'fire' : '', r.breach > .01 ? 'breach' : '', r.water > .05 ? `${Math.round(r.water * 100)}% flooded` : '', capture.captured ? 'captured' : '', isJammed(c, c[ship], index) ? 'jammed by chainshot' : '', aimedAt(c, ship, index), cursedAt(c, ship, index)].filter(Boolean);
+  const hazards = [r.fire > .01 ? 'fire' : '', r.breach > .01 ? 'breach' : '', r.water > .05 ? `${Math.round(r.water * 100)}% flooded` : '', capture.captured ? 'captured' : '', isJammed(c, c[ship], index) ? 'jammed by chainshot' : '', aimedAt(c, ship, index), cursedAt(c, ship, index), wardedAt(c, ship, index)].filter(Boolean);
   const crew = c[ship].crew.concat(ship === 'player' ? c.enemy.crew : c.player.crew).filter(p => p.shipId === ship && p.room === index && p.health > 0 && !crossing(p));
-  return `${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}: ${Math.round(r.health)}% condition${hazards.length ? ` · ${hazards.join(', ')}` : ''}${crew.length ? ` · ${crew.map(p => p.name).join(', ')}` : ''}${ship === 'enemy' ? openPosts(c).filter(o => o.post === index).map(o => ` · ${o.pirate.name} has left: ${jobText(o.job)}`).join('') : ''}.${index === SICK_BAY.room ? ` ${sickBayInfo(c, ship)}` : ''}${index === BELL.room ? bellInfo(c, ship) : ''}`;
+  return `${ship === 'player' ? 'Your' : 'Enemy'} ${room(index)}: ${Math.round(r.health)}% condition${hazards.length ? ` · ${hazards.join(', ')}` : ''}${crew.length ? ` · ${crew.map(p => p.name).join(', ')}` : ''}${ship === 'enemy' ? openPosts(c).filter(o => o.post === index).map(o => ` · ${o.pirate.name} has left: ${jobText(o.job)}`).join('') : ''}.${index === SICK_BAY.room ? ` ${sickBayInfo(c, ship)}` : ''}${index === BELL.room ? bellInfo(c, ship) : ''}${ship === 'enemy' && c.greatWard && index === GREAT_WARD.room ? ' Iron round it takes a quarter off your shots.' : ''}`;
 }
 /** "Cannons unguarded: Keel is putting out a fire in Ward-witch." (#47); empty while every enemy post is held. */
 function openPostText(c: Combat): string {
@@ -113,7 +117,7 @@ export function syncCommands(c: Combat, ui: CommandUI) {
   }
   if (ui.mode === 'board' && (!p || !home(p) || crossing(p))) ui.mode = p ? 'move' : 'inspect';
   if (ui.mode === 'retreat') ui.mode = p ? 'move' : 'inspect';
-  if (ui.feedback && (isNewAlert(ui.feedback.alertKey, playerThreats(c)) || (liveCurse(c) && !ui.feedback.alertKey.split('|').includes('curse')) || (ui.feedback.stateKey && ui.feedback.stateKey !== pirateKey(c, ui)))) ui.feedback = null;
+  if (ui.feedback && (isNewAlert(ui.feedback.alertKey, playerThreats(c)) || (omen(c) && !ui.feedback.alertKey.split('|').includes(omen(c))) || (ui.feedback.stateKey && ui.feedback.stateKey !== pirateKey(c, ui)))) ui.feedback = null;
 }
 
 // A walker is drawn between two rooms while the simulation still has them in the one they are leaving.
@@ -129,7 +133,7 @@ export function tapRoom(c: Combat, ui: CommandUI, ship: ShipId, index: number, f
   if (!validLocation(c[ship], index)) return outcome(c, ui, false, 'rejected', 'That room is unavailable.', 'error');
   // A running battlefield tap only pauses. It never issues an order or changes the target.
   // Pausing to read a broadside warning or a curse must not cover it, so the pause notice is dropped then.
-  if (!c.paused) { c.paused = true; return outcome(c, ui, true, 'paused', 'Paused. Give your orders, then Resume ▶.', incomingBroadside(c)?.held === false || liveCurse(c) ? undefined : 'info'); }
+  if (!c.paused) { c.paused = true; return outcome(c, ui, true, 'paused', 'Paused. Give your orders, then Resume ▶.', incomingBroadside(c)?.held === false || omen(c) ? undefined : 'info'); }
   syncCommands(c, ui);
   if (ship === 'enemy' && isDeck(index) && (ui.mode === 'aim' || ui.mode === 'board')) {
     const reason = ui.mode === 'aim' ? 'Aim at an interior room.' : 'Board an interior room first.';
@@ -355,7 +359,10 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
   const lines: { text: string; tone: Tone }[] = [];
   const threats = c.result ? [] : playerThreats(c), aimed = threats.find(t => t.kind === 'aimed');
   const boarding = threats.find(t => t.kind !== 'aimed');
-  const p = findOwned(c, ui.selectedId), curse = liveCurse(c), pressing = !!curse && !curseMet(c) && !(p && c.paused);
+  const p = findOwned(c, ui.selectedId), spoken = liveCurse(c), great = liveWard(c), rising = great?.phase === 'rising' || !!great && !!wardBreaker(c);
+  // No battle has both, so her great ward simply takes the curse's place here: while it rises, and while one of ours is at work on it.
+  const curse = spoken ? { seconds: spoken.seconds, text: curseText(c, spoken), met: curseMet(c), breaker: curseBreaker(c) } : great && rising ? { seconds: great.seconds, text: wardText(c, great), met: wardMet(c), breaker: wardBreaker(c) } : null;
+  const pressing = !!curse && !curse.met && !(p && c.paused);
   const ablaze = (pressing || !!aimed?.fire && !aimed.held) && threats.every(t => t.kind === 'aimed' || harmless(t) || covered(c, t.room));
   // Phones show one line. The tap paused the battle and Resume clears the answer, so leading with it
   // delays nothing; the boarded room keeps its badge on the ship meanwhile.
@@ -371,19 +378,20 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
   // first. (A new warning clears older feedback, so it is always seen once.)
   if (ui.feedback && !explained) lines.push({ text: ui.feedback.text, tone: ui.feedback.tone });
   const live = !!aimed && !aimed.held && (!boarding || ablaze);
-  const cursed = pressing && { text: curseText(c, curse), tone: 'danger' as const }, later = pressing && live && aimed.seconds <= curse.seconds;
+  const cursed = pressing && { text: curse.text, tone: 'danger' as const }, later = pressing && live && aimed.seconds <= curse.seconds;
   if (cursed && !later) lines.push(cursed);
   if (live) lines.push({ text: threatText(aimed), tone: 'danger' });
   if (cursed && later) lines.push(cursed);
   if (bell && tolls) lines.push({ text: bell.text, tone: 'info' });
   if (boarding && (ablaze || tolls)) lines.push({ text: threatText(boarding), tone: 'danger' });
   // Being stopped, it needs no order, but whoever is stopping it must not be called away unawares.
-  const settled = !!curse && !pressing && (!!curseBreaker(c) || !(p && c.paused));
-  if (settled) lines.push({ text: curseText(c, curse), tone: 'info' });
+  const settled = !!curse && !pressing && (!!curse.breaker || !(p && c.paused));
+  if (settled) lines.push({ text: curse.text, tone: 'info' });
   if (p && !c.result && !advised) lines.push({ text: pirateStatus(c, p, ui.mode), tone: 'guide' });
   if (aimed && !live) lines.push({ text: threatText(aimed), tone: aimed.held ? 'info' : 'danger' });
   if (bell && !tolls) lines.push({ text: bell.text, tone: 'info' });
-  if (curse && !pressing && !settled) lines.push({ text: curseText(c, curse), tone: 'info' });
+  if (curse && !pressing && !settled) lines.push({ text: curse.text, tone: 'info' });
+  if (great && !rising) lines.push({ text: wardText(c, great), tone: 'info' });
   lines.push({ text: guidance(c, ui), tone: 'guide' });
   return { primary: lines[0], secondary: lines[1]?.text ?? '' };
 }
@@ -392,6 +400,7 @@ export function commandPrompt(c: Combat, ui: CommandUI): Prompt {
 export function roomLabel(c: Combat, ui: CommandUI, ship: ShipId, index: number, visibleId?: string | null): string {
   if (!validLocation(c[ship], index)) return 'Unavailable location';
   return actionLabel(c, ui, ship, index, visibleId) + (aimedAt(c, ship, index) && ` · ${aimedAt(c, ship, index)}`) + (cursedAt(c, ship, index) && ` · ${ship === 'player' ? 'cursed' : cursedAt(c, ship, index)}`)
+    + (wardedAt(c, ship, index) && ` · ${wardedAt(c, ship, index)}, hit or hold it to stop that`)
     + (ship === 'enemy' && openPosts(c).some(o => o.post === index) ? ' · unguarded' : '') + (ship === 'enemy' && index === BELL.room && c.prize && !c.prize.home ? bearer(c) ? ` · ${bearer(c)!.name} has her bell` : ' · her bell is here' : '') + (ship === 'player' && index === SICK_BAY.room ? sickBayLabel(c, ui) : '');
 }
 /** Who is healing in Quarters, or that the selected pirate could. */

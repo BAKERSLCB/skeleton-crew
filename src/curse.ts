@@ -35,7 +35,8 @@ export interface Curse { room: number; seconds: number; breaking: number;
 export const liveCurse = (c: Combat): Curse | null => c.curse && !c.curse.end && !c.result ? c.curse : null;
 /** Hull it would take now. */
 export const curseCost = (c: Combat) => Math.max(0, Math.min(CURSE.hull, c.player.hull - 1));
-const standing = (c: Combat, ship: 'player' | 'enemy', room: number): Pirate[] => occupants(c, ship, room).filter(p => p.faction === 'player' && p.health > 0 && stationary(p));
+/** Ours on their feet in this room and not walking through. Somebody fighting there counts. */
+export const standing = (c: Combat, ship: 'player' | 'enemy', room: number): Pirate[] => occupants(c, ship, room).filter(p => p.faction === 'player' && p.health > 0 && stationary(p));
 /** Whoever would hold it off if it fell now. Somebody fighting a boarder there counts too. */
 export const warders = (c: Combat): Pirate[] => c.curse ? standing(c, 'player', c.curse.room) : [];
 /** Two, or the last one on their feet. */

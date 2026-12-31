@@ -21,6 +21,7 @@ import type { RivalState } from './rival';
 import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId, type Loadout, type OarFit } from './plans';
 import { PROFILES, profileOf, type EnemyId } from './profiles';
 import { sailCondition, sailLosses } from './sails';
+import { createGreatWard, pastGreatWard, stepGreatWard, strikeWard, type GreatWard } from './great-ward';
 import { stepStrip, type Strip } from './strip';
 import { createPrize, stepPrize, type Prize } from './bell';
 export { ROOM_NAMES } from './locations';
@@ -82,6 +83,8 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   strip?: Strip;
   /** The voyage's salvage rig only (#28): the bell in her Cargo hold, and who of ours has it. */
   prize?: Prize;
+  /** The voyage's Salt Witch only (#30): the great ward her Ward-witch raises. */
+  greatWard?: GreatWard;
   /** The enemy system the captain's chainshot has stopped (#25), and for how long. */
   jam?: Jam;
   /** The Pale Sovereign only (#29): her curse, absent until she is down to half hull. And the bell brought to the fight, which breaks it once. */
@@ -141,7 +144,7 @@ export function createCombat(player: Ship, against: EnemyId | boolean = false, r
   }
   enemy.power = { cannons: 2, ward: 1, sails: foe.sails, pumps: 1 };
   musterPlayer(player, modifiers);
-  const c: Combat = { boarding: createBoarding(player.rooms.length, enemy.rooms.length), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy, paused: true, elapsed: 0, target: 0, ghost, result: null, events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, ...(foe.fireShot ? { broadsides: 0 } : {}), ...(foe.strips ? { strip: { progress: 0, taken: 0 } } : {}), ...(foe.bell ? { prize: createPrize() } : {}) };
+  const c: Combat = { boarding: createBoarding(player.rooms.length, enemy.rooms.length), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy, paused: true, elapsed: 0, target: 0, ghost, result: null, events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, ...(foe.fireShot ? { broadsides: 0 } : {}), ...(foe.strips ? { strip: { progress: 0, taken: 0 } } : {}), ...(foe.bell ? { prize: createPrize() } : {}), ...(foe.greatWard && !player.hullClass ? { greatWard: createGreatWard() } : {}) };
   beginCues(c);
   return c;
 }
@@ -316,6 +319,11 @@ export function impact(c: Combat, defender: Ship, roomIndex: number, damage: num
   if (c.rng() < systemOutput(c, defender, 'sails').amount) { kind = 'dodge'; emitCue(c, { kind: 'dodge', ship, room: roomIndex }); }
   else {
     defender.hitAgo = 0;
+    if (ship === 'enemy' && c.greatWard) {
+      const past = damage * pastGreatWard(c, roomIndex);
+      if (c.greatWard.phase === 'up') emitCue(c, { kind: 'ward-hit', ship, room: roomIndex, amount: damage - past });
+      damage = past; strikeWard(c, roomIndex);
+    }
     const wardBefore = defender.ward;
     const absorbed = Math.min(defender.ward, damage); defender.ward -= absorbed; damage -= absorbed;
     if (absorbed > 0) emitCue(c, { kind: 'ward-hit', ship, room: roomIndex, amount: absorbed });
@@ -446,7 +454,7 @@ export function step(c: Combat, dt: number) {
   }
   c.effects = c.effects.filter(e => (e.life -= dt) > 0);
   // Losing takes precedence for simultaneous sinking; defeat freezes the final snapshot.
-  settle(c); stepCurse(c, dt);
+  settle(c); stepCurse(c, dt); stepGreatWard(c, dt);
   if (c.ledger) observeBattle(c.ledger, c, dt);
   c.events = c.events.slice(-24);
   sweepCues(c);

@@ -17,8 +17,8 @@ export type CommandMode = 'inspect' | 'move' | 'aim' | 'board' | 'retreat';
 export type Screen = 'map' | 'encounter' | 'battle' | 'port' | 'end';
 /** `battleSeed` is fixed at arrival so a reloaded battle reproduces the same opening (#21). */
 export interface Visit { id: string; nodeId: string; stock?: unknown; battleSeed?: number }
-/** Teaching tips already acknowledged or skipped on this voyage (#14). `fire` (#16) and `curse` (#29) are absent until their tip was shown, as in older saves. */
-export interface TutorialState { aim: boolean; hook: boolean; fire?: boolean; curse?: boolean }
+/** Teaching tips already acknowledged or skipped on this voyage (#14). `fire` (#16), `curse` (#29) and `ward` (#30) are absent until their tip was shown, as in older saves. */
+export interface TutorialState { aim: boolean; hook: boolean; fire?: boolean; curse?: boolean; ward?: boolean }
 export interface RunState {
   seed: number; player: Ship; gold: number; equipment: Equipment; chart: Chart;
   currentNode: string; activeVisit: Visit | null; clearedNodeIds: string[];

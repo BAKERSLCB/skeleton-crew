@@ -17,7 +17,7 @@
  * So do the spoils of the first Black Fin (#24): absent means a voyage that is never offered any.
  * And the salvage rig's bell (#28): absent means nobody has brought it home.
  */
-import { firstEditionChart, generateChart, nodeAt, START, type Chart } from './chart';
+import { chartOf, nodeAt, START, type Chart } from './chart';
 import { nodeName } from './identity';
 import { legalPower, makeShip, postOf, SYSTEMS, type Pirate, type System, type Trait } from './combat';
 import type { Equipment as RunEquipment, RunState, Screen, TutorialState } from './contracts';
@@ -88,7 +88,7 @@ export function snapshotRun(run: RunState): SaveData | null {
     gold: run.gold, fogFront: run.fogFront, fogContacts: run.fogContacts, journal: run.journal.slice(-SAVE_LIMITS.journal),
     ship: { ...(run.player.expanded ? { expanded: true } : {}), hull: run.player.hull, maxHull: run.player.maxHull, power: { ...run.player.power }, crew: run.player.crew.map(p => ({ id: p.id, name: p.name, trait: p.trait, health: p.health, morale: p.morale, room: p.room, ...savedPost(p) })) },
     equipment: savedEquipment(run.equipment),
-    tutorial: { aim: !!run.tutorial?.aim, hook: !!run.tutorial?.hook, ...(run.tutorial?.fire ? { fire: true } : {}), ...(run.tutorial?.curse ? { curse: true } : {}) },
+    tutorial: { aim: !!run.tutorial?.aim, hook: !!run.tutorial?.hook, ...(run.tutorial?.fire ? { fire: true } : {}), ...(run.tutorial?.curse ? { curse: true } : {}), ...(run.tutorial?.ward ? { ward: true } : {}) },
     memory: { crew: completeRecords(run).map(r => ({ id: r.id, loyalty: r.loyalty, mark: r.mark, memories: r.memories.map(m => ({ kind: m.kind, arrival: m.arrival, ...(m.with ? { with: m.with } : {}) })) })) },
     mutiny: { pending: run.mutiny.pending ? { ...run.mutiny.pending, mutineers: [...run.mutiny.pending.mutineers] } : null, lastArrival: run.mutiny.lastArrival, quietUntil: run.mutiny.quietUntil, count: run.mutiny.count },
     ...(run.owed?.length ? { owed: run.owed.map(o => ({ ...o })) } : {}), ...(run.refit ? { refit: run.refit } : {}),
@@ -109,9 +109,9 @@ export function validateSave(value: unknown): SaveData | string {
   if (value.version !== SAVE_VERSION) return `incompatible version ${String(value.version).slice(0, 12)}`;
   const v = value;
   if (!isInt(v.seed, 0, 0xffffffff)) return 'bad seed';
-  // A voyage begun before #23 keeps the chart and the two stories it was drawn with.
-  const chart = isObject(v.chart) && v.chart.edition === undefined ? firstEditionChart(v.seed) : generateChart(v.seed);
-  if (JSON.stringify(v.chart) !== JSON.stringify(chart)) return 'chart does not match seed';
+  // A voyage begun before #23 keeps its two stories, and one begun before #30 the salvage rig at depth 4.
+  const chart = isObject(v.chart) ? chartOf(v.seed, v.chart.edition) : null;
+  if (!chart || JSON.stringify(v.chart) !== JSON.stringify(chart)) return 'chart does not match seed';
   const ids = new Set(chart.nodes.map(n => n.id));
   if (typeof v.currentNode !== 'string' || !ids.has(v.currentNode)) return 'bad current node';
   if (!Array.isArray(v.clearedNodeIds) || v.clearedNodeIds.length > chart.nodes.length || !v.clearedNodeIds.every(id => typeof id === 'string' && ids.has(id)) || !unique(v.clearedNodeIds) || v.clearedNodeIds[0] !== START) return 'bad cleared nodes';
@@ -165,7 +165,7 @@ export function validateSave(value: unknown): SaveData | string {
   }
   if (!unique(ship.crew.map(p => (p as SavedPirate).id))) return 'duplicate pirate';
   if (!isObject(v.equipment) || !(typeof v.equipment.weapon === 'string' && Object.hasOwn(WEAPONS, v.equipment.weapon)) || !Array.isArray(v.equipment.charms) || v.equipment.charms.length > 2 || !v.equipment.charms.every(c => typeof c === 'string' && Object.hasOwn(CHARMS, c)) || !unique(v.equipment.charms) || !legalStowed(v.equipment)) return 'bad equipment';
-  if (!isObject(v.tutorial) || typeof v.tutorial.aim !== 'boolean' || typeof v.tutorial.hook !== 'boolean' || [v.tutorial.fire, v.tutorial.curse].some(seen => seen !== undefined && typeof seen !== 'boolean')) return 'bad tutorial flags';
+  if (!isObject(v.tutorial) || typeof v.tutorial.aim !== 'boolean' || typeof v.tutorial.hook !== 'boolean' || [v.tutorial.fire, v.tutorial.curse, v.tutorial.ward].some(seen => seen !== undefined && typeof seen !== 'boolean')) return 'bad tutorial flags';
   const crewIds = (ship.crew as SavedPirate[]).map(p => p.id);
   if (mode.expanded && v.memory === undefined) return 'missing crew memory';
   const memory = v.memory === undefined ? undefined : validateMemory(v.memory, ship.crew as SavedPirate[], v.arrival, mode.expanded);
@@ -187,7 +187,7 @@ export function validateSave(value: unknown): SaveData | string {
     gold: v.gold, fogFront: v.fogFront, fogContacts: v.fogContacts, journal: [...v.journal] as string[],
     ship: { ...(mode.expanded ? { expanded: true } : {}), hull: ship.hull, maxHull: ship.maxHull, power: { ...(ship.power as Record<System, number>) }, crew: (ship.crew as SavedPirate[]).map(p => ({ id: p.id, name: p.name, trait: p.trait, health: p.health, morale: p.morale, room: p.room, ...savedPost(p) })) },
     equipment: savedEquipment(v.equipment as unknown as Equipment),
-    tutorial: { aim: v.tutorial.aim, hook: v.tutorial.hook, ...(v.tutorial.fire ? { fire: true } : {}), ...(v.tutorial.curse ? { curse: true } : {}) },
+    tutorial: { aim: v.tutorial.aim, hook: v.tutorial.hook, ...(v.tutorial.fire ? { fire: true } : {}), ...(v.tutorial.curse ? { curse: true } : {}), ...(v.tutorial.ward ? { ward: true } : {}) },
     ...(memory ? { memory } : {}), ...(mutiny ? { mutiny } : {}), ...(spoils ? { spoils } : {}), ...(bell ? { bell } : {}), ...(tale ? { tale } : {}),
     ...(owed ? { owed } : {}), ...(v.refit ? { refit: v.refit as RefitId } : {}),
   };

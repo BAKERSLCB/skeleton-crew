@@ -6,6 +6,7 @@ import { routeRoomOrder, type FeatureAdapters, type RunState } from './contracts
 import { finalizeBoarding, moveCrewById, queueBoard, queueRetreat, stepBoarding } from './boarding';
 import { createPortStock, isPortStock, purchase, quotePurchase } from './port';
 import { deriveModifiers } from './equipment';
+import { openVoyage, VoyageHistory } from './history';
 import { describeSave, hydrateRun, parseSave, SAVE_KEY, snapshotRun, validateSave, VoyageStore, type SaveData, type StorageLike } from './save';
 
 const features: FeatureAdapters = {
@@ -209,6 +210,25 @@ describe('versioned voyage checkpoint (#21)', () => {
       for (const raw of ['{', 'null', '[]', '"save"', '42']) expect(parseSave(raw).status).toBe('invalid');
       expect(parseSave(null)).toEqual({ status: 'empty' });
       expect(parseSave('x'.repeat(200001))).toEqual({ status: 'invalid', reason: 'save too large' });
+    });
+    // Going back to an older build (docs/VALIDATION.md): what it does with a voyage a newer one saved.
+    it('loads a save with fields it does not know, and drops them at the next checkpoint', () => {
+      const newer = { ...structuredClone(base), parrot: { name: 'Polly' }, tutorial: { ...base.tutorial, parrot: true } }, storage = new MemoryStorage(); storage.setItem(SAVE_KEY, JSON.stringify(newer));
+      const store = new VoyageStore(() => storage), loaded = store.load(); if (loaded.status !== 'ok') throw new Error(JSON.stringify(loaded));
+      expect(loaded.data).toEqual(base); expect(storage.getItem(SAVE_KEY)).toContain('Polly');
+      expect(store.checkpoint(hydrateRun(loaded.data))).toBe(true); expect(storage.getItem(SAVE_KEY)).not.toContain('Polly');
+    });
+    it('refuses a save from a later version or with something it cannot know, and leaves it as it was for a build that can', () => {
+      const later: [string, (d: SaveData & Record<string, unknown>) => void][] = [
+        ['incompatible version 2', d => { (d as { version: number }).version = 2; }], ['bad crew memory', d => { (d.memory!.crew[0].memories as unknown[]).push({ kind: 'saw-a-kraken', arrival: 0 }); }],
+      ];
+      for (const [reason, mutate] of later) {
+        const data = structuredClone(base) as SaveData & Record<string, unknown>; mutate(data);
+        const raw = JSON.stringify(data), storage = new MemoryStorage(); storage.setItem(SAVE_KEY, raw);
+        const store = new VoyageStore(() => storage);
+        expect(openVoyage(store, new VoyageHistory(() => storage))).toEqual({ status: 'invalid', reason });
+        expect(store.updateTutorial({ aim: true, hook: true })).toBe(false); expect(storage.getItem(SAVE_KEY)).toBe(raw);
+      }
     });
     it('keeps restored text as data (escaping happens at render time)', () => {
       const data = structuredClone(base); data.journal.push('<img src=x onerror=alert(1)>'); data.ship.crew[0].name = '<b>Rook</b>';

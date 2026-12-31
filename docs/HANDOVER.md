@@ -5,7 +5,7 @@ Written on 31 December 2026, so that anybody can carry on from here. It follows 
 ## What there is
 
 - **The public voyage** (`index.html`): six jumps east to the Pale Sovereign, on the Wayward. This is what GitHub Pages publishes, from `main`.
-- **The fleet battle and voyage** (`fleet.html`, epic [#59](https://github.com/BAKERSLCB/skeleton-crew/issues/59)): four ships on one landscape battlefield, with harbours, fittings, captives, revolts and an enemy with a plan. It is not published. Build it with `npm run build` and serve `work/ink-preview`.
+- **The fleet battle and voyage** (`fleet.html`, epic [#59](https://github.com/BAKERSLCB/skeleton-crew/issues/59)): four ships on one landscape battlefield, with harbours, fittings, captives, revolts and an enemy with a plan. The opt-in [fleet dev preview](https://bakerslcb.github.io/skeleton-crew/fleet.html) is included in the Pages build separately from the original voyage. The older Ink studies remain local.
 
 ## What was worked on, and how far it is
 
@@ -38,8 +38,8 @@ This round ran from #88 to #108. "Built" means merged, with unit tests and with 
 | Salvage ship | #27 | Built | A person playing it |
 | Stealing the bell | #28 | Built. It breaks the Sovereign's curse once | A person playing it |
 | The Sovereign's second phase | #29 | Built | A person playing it |
-| Ward specialist | #30 | Not started | |
-| Playtest, guide and release | #37, #38 | Not started | Five new captains with iPhones |
+| Ward specialist (Salt Witch) | #30 | Included in the phone-preview integration | A real iPhone and comparative player feedback |
+| Playtest, guide and release | #37, #38 | Updated field guide included | Five new captains with iPhones; release check |
 | Resuming a battle where it stopped | #49 | Not started | The owner's agreement |
 
 ## Where the plans and guides are
@@ -58,13 +58,13 @@ The owner's [release roadmap](roadmap.md) was written before this round. Much of
 
 ## Last pull requests
 
-Everything up to #108 is merged, and so is the roadmap (#39). Newer pull requests are on GitHub.
+Main includes #113. The phone-preview integration combines the Salt Witch (#30), fleet voyage experiments (#81), and field guide (#38) with the existing main. See the integration pull request for current verification.
 
 ## What to do next
 
 1. **Close #25** (Chainshot), which is finished. The other finished issues are closed.
 2. **Go on balancing the fleet voyage (#81).** Chain shot and the distance at the start of a raid are done. Read [FLEET-BALANCE.md](FLEET-BALANCE.md) for what comes next: she treats a damaged ship as sound when she chooses her plan, and a Crownfall that pays nobody wins only half her voyages.
-3. **The next round of the public voyage**: a ward specialist (#30). The salvage ship (#27), her bell (#28) and the Sovereign's second phase (#29) are built.
+3. **Play the expanded fleet preview and the original voyage on a phone.** The Salt Witch (#30), salvage ship (#27), bell (#28) and Sovereign’s second phase (#29) need player feedback.
 4. **Then** the guide and release check (#38). Ask the owner before starting #49, resuming a battle where it stopped.
 
 ## Needs a person
@@ -93,6 +93,6 @@ Everything up to #108 is merged, and so is the roadmap (#39). Newer pull request
 The repository moved on 31 December 2026, with its issues, pull requests and branches. Old links to it redirect.
 
 - **The game's address changed** to https://bakerslcb.github.io/skeleton-crew/. Keep the name `skeleton-crew`, because `vite.config.ts` builds for that path. Saved voyages stayed in the browser under the old address.
-- **Run *Deploy to GitHub Pages* once** from the Actions tab, because the move stopped the last run. Under Settings, Pages, the source has to be GitHub Actions.
+- **Deploy to GitHub Pages** runs automatically from main and includes both entry points. Under Settings, Pages, the source is GitHub Actions.
 - **Copy the `work/` folder by hand** if it matters. Git ignores it, so it exists only on the computer it was made on.
 - **On each clone:** `git remote set-url origin https://github.com/BAKERSLCB/skeleton-crew.git`

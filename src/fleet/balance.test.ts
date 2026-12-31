@@ -2,10 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { snapshotBattle } from '../battle-save';
 import { START_GAP } from '../helm';
-import { HULL_IDS, kindAt, type HullId } from '../plans';
+import { HULL_IDS, HULL_PLANS, kindAt, type HullId } from '../plans';
 import { sailCondition } from '../sails';
 import { captain, play, reopen, type CaptainId } from './captains';
-import { createCruise, setSail } from './cruise';
+import { createCruise, openPost, sailor, setSail } from './cruise';
 import { advance, RAID_GAP, resumeBattle, toBattle } from './cruise-battle';
 
 /** The fight of one leg with the four people a voyage begins with, chain shot aboard and the canvas in this condition. Seeds under 10 share their dice in battle. */
@@ -48,4 +48,16 @@ describe('where a voyage battle opens (#81)', () => {
     for (let i = 0; i < 40; i++) advance(c);
     const back = resumeBattle(cruise, snapshotBattle(c))!; expect([back.elapsed, back.helm!.gap, back.boarding.hooks.enemy]).toEqual([c.elapsed, c.helm!.gap, c.boarding.hooks.enemy]); expect(back.elapsed).toBeGreaterThan(3);
   });
+});
+
+describe('where a newcomer is posted (#81)', () => {
+  // Four are not enough for her flagship. One more is, at a gun, and at the pumps is not.
+  it('makes a mender who joins worth something in the last fight', () => {
+    const wins = (at?: number) => [11, 12, 13].filter(seed => {
+      const cruise = createCruise(seed, 'galleon'), post = at ?? openPost(cruise, 'Mender'); cruise.leg = 6;
+      cruise.player.crew.push(sailor({ id: 'recruit-ada', name: 'Ada', trait: 'Mender', health: 100, morale: 75 }, post)); setSail(cruise);
+      return play(toBattle(cruise)!, captain('answer')).record.result === 'win';
+    }).length;
+    expect(wins()).toBeGreaterThan(1); expect(wins(HULL_PLANS.galleon.stations.pumps[0])).toBe(0);
+  }, 60_000);
 });
