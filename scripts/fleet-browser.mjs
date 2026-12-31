@@ -64,9 +64,10 @@ async function play(browser, name, [id, cols, rows, crew]) {
     assert.deepEqual(issues, [], JSON.stringify(page.viewportSize()) + ' ' + id);
   };
 
-  // She comes to us, so that a boarding party has somebody in reach.
-  url.searchParams.set('ship', id); url.searchParams.set('plan', 'board');
-  await page.goto(url.href);
+  // Only this fight opens straight on a ship. The next engine needs the original ship menu for the raid.
+  const fight = new URL(url);
+  fight.searchParams.set('ship', id); fight.searchParams.set('plan', 'board');
+  await page.goto(fight.href);
   await page.waitForSelector('#turn');
   assert(!await page.isVisible('#sea'), 'Portrait shows the battle');
   await size(844, 390);
@@ -245,7 +246,7 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await tap('#home'); await page.locator('[data-side="0"]:not([hidden])').first().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
   assert(await page.evaluate(() => document.activeElement.id === 'sea' || document.activeElement.dataset.side === '0'), 'Focus left the ship'); await tap('#wide');
   // An old address or an old tab never replaces the battle in progress.
-  const other2 = ships.find(ship => ship[0] !== id)[0], address = new URL(url); address.searchParams.set('ship', other2);
+  const other2 = ships.find(ship => ship[0] !== id)[0], address = new URL(fight); address.searchParams.set('ship', other2);
   const tab = await context.newPage(); await tab.setViewportSize({ width: 844, height: 390 }); tab.setDefaultTimeout(9000); await tab.goto(address.href); await tab.waitForSelector('#stay');
   assert.equal(await tab.evaluate(key => JSON.parse(localStorage.getItem(key)).player.hullClass, KEY), id);
   await tab.tap(`dialog [data-ship="${other2}"]`); await tab.waitForTimeout(150);
