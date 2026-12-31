@@ -1,5 +1,5 @@
 /**
- * Developer command: `npx vite-node scripts/fleet-balance.ts [battles|singles|openings|distances|cruises|routes|revolts|walks|fittings|crews] [first-last] [captain,captain] [who fights, or how far apart]`
+ * Developer command: `npx vite-node scripts/fleet-balance.ts [battles|singles|openings|distances|cruises|routes|revolts|walks|fittings|crews|trough] [first-last] [captain,captain] [who fights, or how far apart]`
  *   battles    every hull against her ship of the first and last leg, under each scripted captain (`src/fleet/captains.ts`);
  *              the last word, if given, is the distance every one of them opens at
  *   singles    single fights as the page opens them, at 1200 with full crews: all 16 pairings, she boards or stands off
@@ -11,6 +11,7 @@
  *   walks      seconds to the wheel, to a gun and to a leak on every hull, by a real order in a battle where nobody shoots
  *   fittings   the last fights with one more gun, a harpoon or benches, against the hands the same gold would have paid for; the last word is how many people
  *   crews      the fights of legs 4 to 6 with 4 to 24 people, as many as the hull takes; the last word is who fights
+ *   trough     voyages taken up in harbour with nothing: four people, no gold, 40 hull and every room at half
  * Names pick captains of the table, or `all`; the last word is who gives the orders in the battles of a voyage. Seeds 11-18 unless
  * given: below 10 every seed rolls the same dice in battle, because `battleSeed` hashes a seed with its own first digit.
  * Results and what they do not show: docs/FLEET-BALANCE.md (#81).
@@ -20,7 +21,7 @@ import { createFleetCombat, makeFleetShip, OPENING_GAP } from '../src/fleet-batt
 import { conscious } from '../src/boarding';
 import { isHeld } from '../src/captives';
 import { captain, CAPTAIN_IDS, ORDERS, play, reopen, type CaptainId, type FightRecord, type Habits } from '../src/fleet/captains';
-import { BERTHS, createCruise, openPost, PRICES, sailor, setSail } from '../src/fleet/cruise';
+import { BERTHS, createCruise, openPost, PRICES, sailor, setSail, type Cruise } from '../src/fleet/cruise';
 import { advance, RAID_GAP, STEP, toBattle } from '../src/fleet/cruise-battle';
 import { FEE, harbourAt } from '../src/fleet/cruise-chart';
 import { fight, FIGHT_LIMIT, habitsOf, MORE_POLICIES, playCruise, POLICIES, type CruiseRecord, type LegRecord, type Policy } from '../src/fleet/cruise-sim';
@@ -47,14 +48,14 @@ const ends = (all: FightRecord[]) => ['win', 'lose', 'escaped', 'none'].map(r =>
 /** One leg with what was measured in its fight. `free` and `held`: people aboard as she sailed. `spent`: hull lost. */
 type Leg = LegRecord & { fight: FightRecord & { spent: number; free: number; held: number; refused: number } };
 /** A whole voyage, every fight of it measured. `told` counts what was done in the harbours. */
-function voyage(seed: number, hull: HullId, policy: Policy, who: CaptainId, answers?: Habits['answers']) {
+function voyage(seed: number, hull: HullId, policy: Policy, who: CaptainId, answers?: Habits['answers'], from?: Cruise) {
   const fights: Leg['fight'][] = [], told: Record<string, number> = {}, count = (what: string) => { told[what] = (told[what] ?? 0) + 1; };
   const record = playCruise(seed, hull, policy, was => {
     const start = was.player.hull, { crew } = was.player, held = crew.filter(isHeld).length, free = crew.length - held, { c, record } = play(was, captain(who, habitsOf(policy, answers)), undefined, FIGHT_LIMIT);
     fights.push({ ...record, spent: start - Math.max(0, record.hull), free, held, refused: [...c.player.crew.map(p => p.captivity?.story), ...(c.revolt?.gone ?? []).map(g => g.story)].filter(story => story?.some(d => d.kind === 'refused' && d.leg === story.filter(e => e.kind === 'sailed').at(-1)?.leg)).length });
     if (!c.result) { c.result = 'escaped'; c.helm!.escaped = 'enemy'; }
     return c;
-  }, (what, id, price) => count(what === 'hire' ? price ? 'paid' : 'saved' : what === 'ask' ? price ? 'asked, yes' : 'asked, no' : what));
+  }, (what, id, price) => count(what === 'hire' ? price ? 'paid' : 'saved' : what === 'ask' ? price ? 'asked, yes' : 'asked, no' : what), from);
   return { record, legs: record.legs.map((leg, i): Leg => ({ ...leg, fight: fights[i] })), told };
 }
 const sum = (all: number[]) => all.reduce((a, b) => a + b, 0), share = (all: number[]) => `${Math.round(100 * sum(all) / Math.max(1, all.length))}%`;
@@ -124,6 +125,13 @@ if (part === 'battles') {
   for (const policy of chosen('free-kept')) for (const id of said) {
     const all = HULL_IDS.map(hull => seeds.map(seed => voyage(seed, hull, policy, 'answer', ANSWERS[id]))), flat = all.flat(), legs = flat.flatMap(v => v.legs), rose = legs.filter(l => l.fight.revolt), ways = [...new Set(rose.map(l => l.fight.revolt!))].sort();
     row([policy.label, SAID[id], ...all.map(won), `${rose.length} of ${legs.length}`, ways.map(w => `${w} ${rose.filter(l => l.fight.revolt === w).length}`).join(', ') || '-', `${rose.filter(l => l.result === 'win').length}`, mean(flat.map(v => sum(v.legs.map(l => l.fight.downed)))), mean(flat.map(v => v.record.lost)), `${Math.max(...legs.map(l => l.fight.seconds))} s`]);
+  }
+} else if (part === 'trough') {
+  console.log(`Seeds ${given}, battles fought by the captain called ${fighter}. Voyages won of ${seeds.length} from the harbour of that leg, or still afloat at the end.\n`);
+  head(['Captain', 'From leg', ...HULL_IDS.map(name), 'Won', 'Afloat', 'Sunk', 'First fight won', 'Aboard on leg 6']);
+  for (const policy of chosen('hire,free')) for (const leg of [2, 4, 5, LAST]) {
+    const all = HULL_IDS.map(hull => seeds.map(seed => { const cruise = createCruise(seed, hull); Object.assign(cruise, { leg, gold: 0 }); cruise.player.hull = 40; for (const r of cruise.player.rooms) r.health = 50; return voyage(seed, hull, policy, fighter as CaptainId, undefined, cruise); })), flat = all.flat(), end = (how: string) => flat.filter(v => v.record.ending === how).length;
+    row([policy.label, leg, ...all.map(won), `${end('won')} of ${flat.length}`, end('away'), end('lost'), flat.filter(v => v.legs[0].result === 'win').length, mean(flat.flatMap(v => v.legs.filter(l => l.leg === LAST).map(l => l.crew)))]);
   }
 } else if (part === 'walks') {
   /** A battle in which nobody shoots or boards, so that only the walk is measured. */

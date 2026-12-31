@@ -118,8 +118,9 @@ export function standIn(c: Combat): Combat {
 
 export interface LegRecord { leg: number; gold: number; hire: boolean; /** Somebody with a craft could be paid for. */ skilled: boolean; spent: number; crew: number; hull: number; rival: HullId; result: string; after: number }
 export interface CruiseRecord { seed: number; hull: HullId; policy: PolicyId; legs: LegRecord[]; ending: Cruise['ending']; lost: number; /** As it stood when it was over. */ cruise: Cruise }
-export function playCruise(seed: number, hull: HullId, policy: Policy, play: (c: Combat) => Combat = fight, watch?: Watch): CruiseRecord {
-  const cruise = createCruise(seed, hull), legs: LegRecord[] = [];
+/** `cruise` may be one that is already under way, in harbour. */
+export function playCruise(seed: number, hull: HullId, policy: Policy, play: (c: Combat) => Combat = fight, watch?: Watch, cruise = createCruise(seed, hull)): CruiseRecord {
+  const legs: LegRecord[] = [];
   while (cruise.phase !== 'over') {
     const { leg, gold } = cruise, people = harbourView(cruise)!.stops.flatMap(s => s.offers).filter(o => o.action === 'hire' && o.available);
     visit(cruise, policy, watch);
