@@ -1,6 +1,6 @@
 # Ink gun drill
 
-[Issue 60](https://github.com/ch-leon/skeleton-crew/issues/60) isolates one 4.8-second performance on the Wayward. This study uses the Ink cutaway, camera gestures, Rook rig and sound cues. The sample clock does not read the voyage or change combat. The **Battle** link opens the live comparison.
+[Issue 60](https://github.com/BAKERSLCB/skeleton-crew/issues/60) isolates one 4.8-second performance on the Wayward. This study uses the Ink cutaway, camera gestures, Rook rig and sound cues. The sample clock does not read the voyage or change combat. The **Battle** link opens the live comparison.
 
 ## Try on a phone
 

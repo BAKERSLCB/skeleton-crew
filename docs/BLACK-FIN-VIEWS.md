@@ -1,12 +1,12 @@
 # The Black Fin battle in Ink
 
-[Issue 61](https://github.com/ch-leon/skeleton-crew/issues/61) is an opt-in phone playtest. Run `npm run dev` and open [the four-person working deck](http://localhost:5173/skeleton-crew/views.html?deck=1) or [the original three-person comparison](http://localhost:5173/skeleton-crew/views.html?deck=0). The [normal voyage](http://localhost:5173/skeleton-crew/) keeps its own front door and save. The duel never starts a voyage or opens a storage adapter. Orders, posts, mute and motion choices stay in this page. Restart resets the combat and preserves sound and motion choices until reload.
+[Issue 61](https://github.com/BAKERSLCB/skeleton-crew/issues/61) is an opt-in phone playtest. Run `npm run dev` and open [the four-person working deck](http://localhost:5173/skeleton-crew/views.html?deck=1) or [the original three-person comparison](http://localhost:5173/skeleton-crew/views.html?deck=0). The [normal voyage](http://localhost:5173/skeleton-crew/) keeps its own front door and save. The duel never starts a voyage or opens a storage adapter. Orders, posts, mute and motion choices stay in this page. Restart resets the combat and preserves sound and motion choices until reload.
 
 ## Explore either ship
 
 The Wayward opens in a continuous side cutaway. **Top deck**, **Gun deck** and **Hold** jump straight into the same drawing. Tap **Gun deck** from the opening view to watch Rook at Cannons. Pinch around a detail, drag along or across decks, or use the zoom buttons and the frame button to fit the ship. Try **View enemy** and **Your ship**. **Sea** shows the two hulls side by side or stacks them on a narrow screen.
 
-**Top deck** only moves the camera. Jumping decks, looking around and switching ships preserve the clock state, the selected pirate and a pending Aim or Board. In the [#67 comparison](https://github.com/ch-leon/skeleton-crew/pull/67), the top deck is a viewpoint and orders use the six rooms below. The [#69 playtest](https://github.com/ch-leon/skeleton-crew/issues/69) adds three destinations per ship. **Help** links to the [4.8-second cannon replay](INK-SHOT.md). See the [ship layout](INK-SHIP-DESIGN.md) for the room and ladder plan.
+**Top deck** only moves the camera. Jumping decks, looking around and switching ships preserve the clock state, the selected pirate and a pending Aim or Board. In the [#67 comparison](https://github.com/BAKERSLCB/skeleton-crew/pull/67), the top deck is a viewpoint and orders use the six rooms below. The [#69 playtest](https://github.com/BAKERSLCB/skeleton-crew/issues/69) adds three destinations per ship. **Help** links to the [4.8-second cannon replay](INK-SHOT.md). See the [ship layout](INK-SHIP-DESIGN.md) for the room and ladder plan.
 
 ## Give orders
 

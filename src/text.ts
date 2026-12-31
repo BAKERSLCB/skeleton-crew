@@ -1,6 +1,7 @@
 const ENTITIES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 /** Escapes text for HTML templates; restored save text must never become markup. */
 export function escapeHtml(value: string | number): string { return String(value).replace(/[&<>"']/g, c => ENTITIES[c]); }
+export const upper = (text: string) => text[0].toUpperCase() + text.slice(1);
 /** Hull to a tenth, the same on every screen. A damaged ship never reads as full, nor one still afloat as 0. */
 export function hullText(hull: number, max: number): string {
   if (hull <= 0) return '0';

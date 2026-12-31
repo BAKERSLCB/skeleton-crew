@@ -9,6 +9,7 @@ import { isDeck, LOCATION_NAMES } from './locations';
 import { roomIndex, crewColor, drawCrew, type CrewArt } from './render-crew';
 import { isJammed, jamText } from './chainshot';
 import { loadsFire } from './fire-shot';
+import { enemyOf } from './profiles';
 import { playerThreats, sharedBadge, threatBadge, type Threat } from './threats';
 
 export { colors } from './render-crew';
@@ -572,7 +573,7 @@ export function drawBattle(canvas: HTMLCanvasElement, c: Combat, selected: numbe
     : selected === null ? undefined : c.player.crew[selected];
 
   const reduced = !!options.reducedMotion, vfx = options.vfx;
-  const ids = options.identities ?? { player: 'wayward', enemy: c.ghost ? 'pale-sovereign' : 'black-fin' };
+  const ids = options.identities ?? { player: 'wayward', enemy: enemyOf(c) };
   const box = (ship: ShipId, room: number) => boxes[roomIndex(ship, room)];
   if (options.paintField) options.paintField(ctx, boxes);
   else {

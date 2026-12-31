@@ -12,6 +12,7 @@ import { createCombat, seeded, type Combat, type CombatModifiers } from './comba
 import { nodeAt } from './chart';
 import type { RunState } from './contracts';
 import { deriveModifiers } from './equipment';
+import { enemyAt } from './profiles';
 import { visitSeed } from './run';
 
 export type SpoilId = 'cutlasses' | 'drowned-hands';
@@ -54,7 +55,7 @@ export const spoilOf = (run: Pick<RunState, 'spoils'>): Spoil | null => run.spoi
 export const voyageModifiers = (run: Pick<RunState, 'equipment' | 'spoils'>): CombatModifiers => ({ ...deriveModifiers(run.equipment), ...spoilOf(run)?.modifiers });
 /** The voyage's battle, from a stable seed for each visit: a reload rebuilds the same opening (#21). */
 export function openBattle(run: RunState, boss: boolean): Combat {
-  const c = createCombat(run.player, boss, seeded(run.activeVisit?.battleSeed ?? visitSeed(run.seed, run.activeVisit?.id ?? '')), voyageModifiers(run));
+  const c = createCombat(run.player, enemyAt(nodeAt(run.chart, run.currentNode)!) ?? boss, seeded(run.activeVisit?.battleSeed ?? visitSeed(run.seed, run.activeVisit?.id ?? '')), voyageModifiers(run));
   const spoil = spoilOf(run); if (spoil) c.events.push(`${spoil.name}: ${spoil.effect[0].toLowerCase()}${spoil.effect.slice(1)}`);
   return c;
 }

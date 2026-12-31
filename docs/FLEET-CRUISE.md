@@ -1,6 +1,6 @@
 # Fleet cruise
 
-Six linked battles on one of the four fleet hulls, with a harbour before each ([#71](https://github.com/ch-leon/skeleton-crew/issues/71)). It is separate from the public voyage: `src/run.ts`, its saves and its rules are unchanged. The rules live in `src/fleet/cruise*.ts`. The page is the harbour in [Fleet battle](FLEET.md), in `port.ts`, `port-markup.ts` and `mooring.ts`.
+Six linked battles on one of the four fleet hulls, with a harbour before each ([#71](https://github.com/BAKERSLCB/skeleton-crew/issues/71)). It is separate from the public voyage: `src/run.ts`, its saves and its rules are unchanged. The rules live in `src/fleet/cruise*.ts`. The page is the harbour in [Fleet battle](FLEET.md), in `port.ts`, `port-markup.ts` and `mooring.ts`.
 
 | Module | What it holds |
 | --- | --- |
@@ -20,7 +20,11 @@ Six linked battles on one of the four fleet hulls, with a harbour before each ([
 - A leg is a harbour, then a battle. The first harbour comes before the first battle.
 - The seed decides the waters, the harbours, who is there and the Black Fin's size. She starts with two or three hands and grows. The last leg is her flagship. On every hull but the Kestrel the flagship has her best gun crews, which load faster and hit harder.
 - The Kestrel has one gun and no ward, so she meets each size a leg later.
+<<<<<<< HEAD
 - The Black Fin fights every leg to [a plan](FLEET-RULES.md#the-black-fins-plan) of her own choosing ([#80](https://github.com/ch-leon/skeleton-crew/issues/80)). When she means to board she starts 900 off, half as far again as her hook reaches, so there is time to read her card and answer it before her first hook: at least 12 seconds with sound sails, about 10 with torn ones, and 8 with no canvas or no power in them. Sailing to meet her leaves about 6 ([measured](FLEET-BALANCE.md#where-a-voyage-battle-opens)). When she stands off the battle opens at 540. With two hands she cannot raid. The plan and the distance are part of the battle's checkpoint, so a fight saved before this goes on from where it was. One saved before she had a plan still loads, and she makes one then.
+=======
+- The Black Fin fights every leg to [a plan](FLEET-RULES.md#the-black-fins-plan) of her own choosing ([#80](https://github.com/BAKERSLCB/skeleton-crew/issues/80)), from the usual opening distance. With two hands she cannot raid. The plan is part of the battle's checkpoint. One saved before she had a plan still loads, and she makes one then.
+>>>>>>> origin/main
 - How a captain gets a larger hull is not decided, so there is no way to.
 
 ## Harbours
@@ -55,7 +59,7 @@ Each has two or three stops. There are always people, and always something for t
 
 ## People held aboard
 
-People can be held against their will ([#78](https://github.com/ch-leon/skeleton-crew/issues/78)). It is never needed, and nothing in the game rewards it. The page says plainly what is done to them. Letting somebody go is always possible, at once and for nothing.
+People can be held against their will ([#78](https://github.com/BAKERSLCB/skeleton-crew/issues/78)). It is never needed, and nothing in the game rewards it. The page says plainly what is done to them. Letting somebody go is always possible, at once and for nothing.
 
 **Where it can happen**
 
@@ -104,7 +108,7 @@ People can be held against their will ([#78](https://github.com/ch-leon/skeleton
 
 ## When people stand up to the captain
 
-People who are held and kept at work can stand up together in a battle, and so can crew who have been treated badly for a long time ([#79](https://github.com/ch-leon/skeleton-crew/issues/79)). [Fleet battle rules](FLEET-RULES.md#people-who-stand-up-to-the-captain) has the steps and the answers. This is what the cruise brings to it and keeps from it.
+People who are held and kept at work can stand up together in a battle, and so can crew who have been treated badly for a long time ([#79](https://github.com/BAKERSLCB/skeleton-crew/issues/79)). [Fleet battle rules](FLEET-RULES.md#people-who-stand-up-to-the-captain) has the steps and the answers. This is what the cruise brings to it and keeps from it.
 
 **What the crew bring.** `mindsOf` tells each battle who of the free crew minds people being held, who would stand with them, and who has had enough on their own account. The last needs a mutinous mood and a wrong that is newer than the last time they had it out with the captain. While nobody is held and nobody is that far gone the list is empty and nothing can start.
 
@@ -168,4 +172,4 @@ Cruises won out of 3, seeds 1 to 3, every battle fought on the real engine again
 - Hiring first and repairing first came out almost the same, because money for both was usually there.
 - The Kestrel can still be won with four.
 - The money table was made before the plans. They do not touch it, because the stand-in fights those battles.
-- Prices, prizes and the Black Fin's growth are first guesses for [#81](https://github.com/ch-leon/skeleton-crew/issues/81).
+- Prices, prizes and the Black Fin's growth are first guesses for [#81](https://github.com/BAKERSLCB/skeleton-crew/issues/81).

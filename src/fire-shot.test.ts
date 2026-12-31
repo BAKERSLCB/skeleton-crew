@@ -181,9 +181,11 @@ describe('a first fight that asks for something (#16)', () => {
     for (const r of [ignore, race]) expect(r.untouched).toBe(0);
     expect(answer.untouched).toBe(seeds.length);
     expect(contain.hullLoss).toBeLessThan(ignore.hullLoss * .85); expect(tips.hullLoss).toBeLessThan(ignore.hullLoss * .85); expect(race.hullLoss).toBeLessThan(ignore.hullLoss * .85);
-    // The game shows each tip once per voyage: whoever only follows tips pays for the second Black Fin like somebody who ignores fire shot.
+    // The game shows each tip once per voyage: whoever only follows tips pays for the salvage rig like somebody who ignores fire shot.
     const second = (id: string) => { const lost = seeds.flatMap(seed => runVoyage(seed, POLICIES.find(p => p.id === id)!).fights.filter(f => f.stage === 'second').map(f => f.hullLoss)); return lost.reduce((a, b) => a + b, 0) / lost.length; };
-    expect(second('tips-only')).toBeGreaterThan(second('original-stations') * .8); expect(second('brace-broadside')).toBe(0);
+    expect(second('tips-only')).toBeGreaterThan(second('original-stations') * .8);
+    // Fire shot costs whoever answers it nothing from her either. All they lose is what her boarders strip from the hold they leave alone (#27).
+    for (const seed of seeds) { const c = createCombat(makeShip(), 'salvage', seeded(seed)); runFight(c, POLICIES.find(p => p.id === 'brace-broadside')!, seed, 'second'); expect(c.strip!.taken).toBeGreaterThan(0); expect(180 - c.player.hull).toBeCloseTo(c.strip!.taken, 5); }
     expect(ignore.hullLoss).toBeLessThan(40); expect(ignore.seconds).toBeGreaterThan(90); expect(ignore.seconds).toBeLessThan(150);
   });
 });

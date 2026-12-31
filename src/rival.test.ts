@@ -1,3 +1,4 @@
+import { PROFILES } from './profiles';
 import { describe, expect, it } from 'vitest';
 import { BATTLE_VERSION, restoreBattle, snapshotBattle } from './battle-save';
 import { BOARDING, moveCrewById, queueBoard } from './boarding';
@@ -562,7 +563,7 @@ describe('saves and the voyage', () => {
     for (let i = 0; i < 2000 && !c.result; i++) step(c, .1);
     expect(c.rival).toBeUndefined(); expect(rivalIntent(c)).toBe(null);
     expect(c.enemy.power).toEqual({ cannons: 2, ward: 1, sails: 0, pumps: 1 });
-    expect(BOARDING.defenders).toBe(2);
+    expect(PROFILES['black-fin'].defenders).toBe(2);
   });
   it('says nothing once it is over', () => { const c = fight('galleon'); run(c, 900); expect(c.result).not.toBe(null); expect(rivalIntent(c)).toBe(null); expect(incomingShots(c)).toEqual([]); });
 });

@@ -18,7 +18,9 @@ import { HELM, isDeck, ROOM_NAMES } from './locations';
 import { observeBattle, type BattleLedger } from './crew-memory';
 import type { RivalState } from './rival';
 import { belowWater, hasSystem, kindAt, neighbours, planOf, spaceName, validLocation, type HullId, type Loadout, type OarFit } from './plans';
+import { PROFILES, profileOf, type EnemyId } from './profiles';
 import { sailCondition, sailLosses } from './sails';
+import { stepStrip, type Strip } from './strip';
 export { ROOM_NAMES } from './locations';
 export type System = 'cannons' | 'ward' | 'sails' | 'pumps';
 export type Trait = 'Gunner' | 'Mender' | 'Witch-touched' | 'Cutthroat' | 'None';
@@ -63,8 +65,7 @@ export interface CombatModifiers { weapon: { damage: number; reload: number; roo
   boarderMelee?: number;
   /** Voyage spoils (#24): fire and breach taken off each second in the captain's rooms with nobody up in them. */
   emptyRooms?: { fire: number; breach: number } }
-/** The Black Fin was 130 until #16: her fights took nearly four minutes and asked for nothing. */
-export const ENEMY_HULL = { raider: 80, boss: 170 } as const;
+export const ENEMY_HULL = { raider: PROFILES['black-fin'].hull, boss: PROFILES['pale-sovereign'].hull } as const;
 /** The Black Fin's ward holds this much, whatever the captain carries. */
 export const ENEMY_WARD = 12;
 export const DEFAULT_COMBAT_MODIFIERS: CombatModifiers = { weapon: { damage: 10, reload: 16, roomMultiplier: 2 }, damageControlMultiplier: 1, wardCapacity: 12 };
@@ -73,8 +74,10 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   result: 'win' | 'lose' | 'escaped' | null; events: string[]; effects: Effect[]; rng: Rng; spreadClock: number;
   /** Player room the enemy's loading broadside is aimed at; null until the warning window opens. */
   incoming: number | null;
-  /** The voyage's Black Fin only: broadsides she has fired. Every other one is fire shot (#16). */
+  /** The voyage's raiders only: broadsides she has fired. Every other one is fire shot (#16). */
   broadsides?: number;
+  /** The voyage's salvage rig only (#27): what her boarders are doing to our Cargo hold. */
+  strip?: Strip;
   /** The enemy system the captain's chainshot has stopped (#25), and for how long. */
   jam?: Jam;
   /** Fleet battles only: cannonballs crossing the water. */
@@ -89,8 +92,8 @@ export interface Combat { boarding: BoardingState; modifiers: CombatModifiers; p
   minds?: Mind[]; revolt?: Revolt }
 export interface Effect { fromEnemy: boolean; room: number; kind: 'hit' | 'ward' | 'dodge' | 'smothered'; life: number }
 /** The enemy commits to a room for the last `warning` seconds of a full-rate reload (#43). */
-export const BROADSIDE = { warning: 4, reload: 19, bossReload: 16.5, hazardChance: .3, braceMultiplier: .5 } as const;
-export const enemyReload = (c: Combat) => c.ghost ? BROADSIDE.bossReload : BROADSIDE.reload;
+export const BROADSIDE = { warning: 4, hazardChance: .3, braceMultiplier: .5 } as const;
+export const enemyReload = (c: Combat) => profileOf(c).reload;
 /** Enemy charge at which the target is chosen. A damaged gun loads slower, so its warning lasts longer than 4 s, never shorter. Fire shot is marked earlier. */
 export const aimThreshold = (c: Combat) => 1 - (loadsFire(c) ? FIRE_SHOT : BROADSIDE).warning / enemyReload(c);
 export const clamp = (n: number, min = 0, max = 1) => Math.max(min, Math.min(max, n));
@@ -117,9 +120,11 @@ export function makeShip(hull = 180, withCrew = true): Ship {
     { id: 'vesper', faction: 'player', shipId: 'player', transit: null, name: 'Vesper', trait: 'Witch-touched', room: 1, destination: 1, travel: 0, morale: 75, health: 100 },
   ] : [] };
 }
-export function createCombat(player: Ship, ghost = false, rng = Math.random, modifiers: CombatModifiers = DEFAULT_COMBAT_MODIFIERS): Combat {
-  const enemy = makeShip(ghost ? ENEMY_HULL.boss : ENEMY_HULL.raider, false);
-  enemy.crew = Array.from({ length: ghost ? BOARDING.bossDefenders : BOARDING.defenders }, (_, i): Pirate => {
+/** `against` names the enemy (#27). `true` is the Pale Sovereign and `false` the Black Fin. */
+export function createCombat(player: Ship, against: EnemyId | boolean = false, rng = Math.random, modifiers: CombatModifiers = DEFAULT_COMBAT_MODIFIERS): Combat {
+  const id = typeof against === 'string' ? against : against ? 'pale-sovereign' : 'black-fin', foe = PROFILES[id], ghost = id === 'pale-sovereign';
+  const enemy = makeShip(foe.hull, false);
+  enemy.crew = Array.from({ length: foe.defenders }, (_, i): Pirate => {
     const id = `enemy-${i}`, room = homeStation({ id });
     return { id, faction: 'enemy', shipId: 'enemy', transit: null, name: ['Brine', 'Keel', 'Wraith'][i], trait: 'None', room, destination: room, travel: 0, morale: BOARDING.defenderMorale, health: BOARDING.defenderHealth };
   });
@@ -128,9 +133,9 @@ export function createCombat(player: Ship, ghost = false, rng = Math.random, mod
     enemy.crew.push({ id: 'enemy-helm', name: 'Wake', faction: 'enemy', shipId: 'enemy', transit: null, trait: 'None',
       room: HELM, destination: HELM, travel: 0, morale: BOARDING.defenderMorale, health: BOARDING.defenderHealth });
   }
-  enemy.power = { cannons: 2, ward: 1, sails: ghost ? 1 : 0, pumps: 1 };
+  enemy.power = { cannons: 2, ward: 1, sails: foe.sails, pumps: 1 };
   musterPlayer(player, modifiers);
-  const c: Combat = { boarding: createBoarding(player.rooms.length, enemy.rooms.length), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy, paused: true, elapsed: 0, target: 0, ghost, result: null, events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, ...(ghost ? {} : { broadsides: 0 }) };
+  const c: Combat = { boarding: createBoarding(player.rooms.length, enemy.rooms.length), modifiers: { ...modifiers, weapon: { ...modifiers.weapon } }, player, enemy, paused: true, elapsed: 0, target: 0, ghost, result: null, events: ['All hands to stations. Choose a target, then resume.'], effects: [], rng, spreadClock: 0, incoming: null, ...(foe.fireShot ? { broadsides: 0 } : {}), ...(foe.strips ? { strip: { progress: 0, taken: 0 } } : {}) };
   beginCues(c);
   return c;
 }
@@ -401,7 +406,7 @@ export function step(c: Combat, dt: number) {
   const fighting = new Set(allCrew(c).filter(p => p.health > 0 && p.transit?.phase !== 'crossing' && engaged(c, p)));
   melee(c, dt);
   const spent = crewWork(c, dt, fighting);
-  updateCapture(c, dt);
+  updateCapture(c, dt); stepStrip(c, dt);
   // Whoever has just finished a repair steers or rows from the next step on: one pair of hands, one job (#77).
   if (c.helm) stepHelm(c, dt, new Set([...fighting, ...spent]));
   if (c.player.hullClass) { stepCaptives(c, dt, fighting); stepRevolt(c, dt); }
@@ -429,7 +434,7 @@ export function step(c: Combat, dt: number) {
     if ((c.incoming ?? null) === null && c.enemy.charge >= aimThreshold(c)) c.incoming = loadsFire(c) ? fireTarget(c) : Math.floor(c.rng() * 6);
     if (c.enemy.charge >= 1) {
       const room = c.incoming!, fire = loadsFire(c); c.enemy.charge = 0; c.incoming = null;
-      if (fire) landFire(c, room); else impact(c, c.player, room, c.ghost ? 10 : 8, true);
+      if (fire) landFire(c, room); else impact(c, c.player, room, profileOf(c).damage, true);
       if (c.broadsides !== undefined) c.broadsides++;
     }
   }
