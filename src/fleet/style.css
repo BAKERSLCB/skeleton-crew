@@ -98,8 +98,8 @@ footer.gunnery #guns [data-iron] { flex-direction:row }
   #field.sea #order b { grid-row:1 / 3; align-self:center }
   #field.sea #order span { padding:0; border:0 }
 }
-/* On short phones the header can hold three action buttons beside the ship shortcuts. */
-header:has(#pressure:not([hidden])) { display:flex; gap:2px; padding-inline:3px }
+/* Let the warnings shrink inside the grid. Long room names must not push Help past the screen edge. */
+header:has(#pressure:not([hidden])) { display:flex; min-width:0; gap:2px; padding-inline:3px }
 header:has(#pressure:not([hidden])) #views { display:flex; gap:2px }
 header:has(#pressure:not([hidden])) #fleet { width:44px }
 header:has(#pressure:not([hidden])) :is(#anchor,#flag,#fleet span,#fleet svg:last-child,#wide svg) { display:none }
@@ -122,6 +122,7 @@ header:has(#pressure:not([hidden])) #range { font-size:10px; min-width:0 }
   header:has(#pressure:not([hidden])) #views :is(#anchor,#flag) { display:block }
   header:has(#pressure:not([hidden])) .vessel { width:34px }
   header:has(#pressure:not([hidden])) #options { flex:none }
+  #pressure :is(#alerts button,#uneasy) { padding-inline:3px }
   #field #alerts.concise button { padding-inline:4px; font-size:11px }
   #field #alerts.concise small { font-size:10px }
 }

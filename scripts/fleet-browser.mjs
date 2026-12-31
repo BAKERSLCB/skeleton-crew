@@ -423,7 +423,11 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
     // Even three live warnings leave every marked destination available, including the top corners.
     await tab.tap('#aim');
     await tab.waitForSelector('[aria-label^="Target "]');
-    if (width === 844) await tab.setViewportSize({ width: 480, height: 300 });
+    if (width === 844) {
+      await tab.setViewportSize({ width: 480, height: 300 });
+      // Wait for the short layout. The previous target rectangles can outlive the resize by a frame.
+      await tab.waitForSelector('#pressure #alerts.full');
+    }
     await tab.waitForTimeout(200);
     const blocked = await tab.evaluate(() => {
       const buttons = [...document.querySelectorAll('#alerts button')];
@@ -441,6 +445,23 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
     });
     if (process.env.CAPTURES) await tab.screenshot({ path: `${process.env.CAPTURES}/${name}-busy-aim-${width}.png`, scale: 'css' });
     assert.deepEqual(blocked, [], 'Aiming covered a warning or an enemy room');
+    if (width === 844) {
+      // At 480×300, two boarders and a harpoon on Crownfall used to make the entire battlefield wider.
+      // Try those longer labels on the same live controls without depending on when the two boarders land.
+      const clipped = await tab.evaluate(() => {
+        const words = [...document.querySelectorAll('#alerts strong,#alerts small')], before = words.map(n => n.textContent);
+        const labels = ['Raider 7s', 'Helm', 'Raider 2s', 'Deck gun 2', 'Cut line', 'Harpoon'];
+        words.forEach((node, i) => { node.textContent = labels[i]; });
+        const bad = [...document.querySelectorAll('#pressure button:not([hidden]),#options button')].filter(b => {
+          const r = b.getBoundingClientRect();
+          return r.right > visualViewport.width + .1 || r.width < 43.98 || r.height < 43.98 ||
+            [...b.querySelectorAll('span,small')].some(n => n.scrollWidth > n.clientWidth + 1);
+        }).map(b => b.id || b.textContent);
+        words.forEach((node, i) => { node.textContent = before[i]; });
+        return bad;
+      });
+      assert.deepEqual(clipped, [], 'Two raiders and a harpoon pushed a control off screen');
+    }
     await tab.tap('#cancel'); await tab.tap('#wide'); await tab.waitForTimeout(500);
     await tab.tap('#alerts [data-line="yes"]'); await tab.waitForTimeout(150); assert.equal(await tab.textContent('#cut'), 'Cut theirs'); await tab.close();
   }
