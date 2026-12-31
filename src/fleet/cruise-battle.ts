@@ -4,6 +4,7 @@
  * battle opens every time, and `resumeBattle` carries on from a checkpoint only if it is of that very battle.
  */
 import { restoreBattle } from '../battle-save';
+import { CARGO, carrier, hasChest } from '../cargo-raid';
 import { isBound, isHeld, naming, tell } from '../captives';
 import { seeded, step, type Combat, type Pirate, type Ship } from '../combat';
 import { recordBattle, recordLowMorale, remember } from '../crew-memory';
@@ -51,7 +52,7 @@ export function toBattle(cruise: Cruise): Combat | null {
   if (cruise.phase !== 'sea' || !cruise.battle) return null;
   const { hull, crew, gunners } = rivalAt(cruise.seed, cruise.leg, cruise.hull), player = structuredClone(cruise.player), rooms = player.rooms.map(r => ({ ...r }));
   fitOut(player, cruise.loadout);
-  const c = createFleetCombat(player, { enemy: hull, enemyCrew: crew, rng: seeded(cruise.battle.seed), battleId: cruise.battle.id });
+  const c = createFleetCombat(player, { enemy: hull, enemyCrew: crew, rng: seeded(cruise.battle.seed), battleId: cruise.battle.id, raid: hasChest(cruise.leg) });
   if (c.rival!.tactic === 'board') { c.helm = { ...createHelm(), gap: RAID_GAP }; openPlan(c); }
   // A battle opens with a sound ship. This one sails as she left harbour.
   player.rooms = rooms; c.ghost = gunners;
@@ -76,6 +77,8 @@ const told = (cruise: Cruise, c: Combat) => cruise.player.crew.every(({ id, capt
 });
 /** The same hull, as whole as she sailed, with the same people aboard, but for those who have left her in the boat (#79), and of the same mind. */
 function manned(cruise: Cruise, c: Combat): boolean {
+  // Older checkpoints can finish the leg without a chest. A standalone raid can never settle a voyage.
+  if (c.raid && (c.raid.kind !== 'bonus' || !hasChest(cruise.leg))) return false;
   const gone = new Set(c.revolt?.gone.map(g => g.id)), sailed = cruise.player.crew;
   return c.player.hullClass === cruise.hull && c.ledger?.startHull === cruise.player.hull && c.player.crew.map(p => p.id).join() === sailed.filter(p => !gone.has(p.id)).map(p => p.id).join()
     && sailed.filter(p => gone.has(p.id)).length === gone.size && told(cruise, c) && JSON.stringify(c.minds ?? []) === JSON.stringify(mindsOf(cruise));
@@ -150,11 +153,14 @@ export function settle(cruise: Cruise, c: Combat): Done {
   if (!player.crew.some(p => !isBound(p))) { buried(); return finish(cruise, 'lost', `Nobody was left to sail the ${ship(cruise)}.`); }
   if (spoils) {
     // A second locker of the same shot is only worth selling.
-    const spare = spoils.chain && cruise.loadout.ammunition ? PRICES.chain : 0, gold = spoils.gold + spare;
+    const prize = c.raid?.chest.state === 'home' ? carrier(c) : undefined;
+    if (prize) cruise.settled[`${leg}:chest`] = 'plunder';
+    const spare = spoils.chain && cruise.loadout.ammunition ? PRICES.chain : 0, gold = spoils.gold + spare + (prize ? CARGO.gold : 0);
     cruise.gold += gold;
     if (spoils.spare) cruise.spares[spoils.spare]++;
     if (spoils.chain) cruise.loadout.ammunition ??= 'round';
-    note(cruise, `Won in ${place}. ${spoils.name} and ${gold} gold. ${spare ? 'We had chain shot already and sold hers.' : spoils.text}`, true);
+    const extra = prize ? ` ${prize.name} brought back ${CARGO.gold} of that gold in the pay chest.` : '';
+    note(cruise, `Won in ${place}. ${spoils.name} and ${gold} gold. ${spare ? 'We had chain shot already and sold hers.' : spoils.text}${extra}`, true);
   } else note(cruise, `${escapeText(c).split('.')[0]} in ${place}. No plunder.`, true);
   buried();
   const survivors = won ? pickUp(cruise, c, Math.max(0, carriers(aboard) - aboard.filter(p => p.health <= 0).length)) : [];

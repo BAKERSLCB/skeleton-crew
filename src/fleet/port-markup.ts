@@ -2,6 +2,7 @@
 import { isHeld, unrest, type Unrest } from '../captives';
 import { loyaltyOf } from '../crew-memory';
 import { spaceName } from '../plans';
+import { CARGO } from '../cargo-raid';
 import type { Cruise } from './cruise';
 import { asFitted, type Ammunition, type Item } from './cruise-fittings';
 import { conditionText, skillText, type CaptiveView, type HarbourView, type OfferView, type SocketView } from './cruise-view';
@@ -22,7 +23,7 @@ export const icons = {
   ashore: glyph('<path d="M3 20c3-3 6-3 9-3s6 0 9 3M12 4v9m-4-4 4 4 4-4"/>'),
   book: glyph('<path d="M4 4h6a2 2 0 0 1 2 2v14a3 3 0 0 0-3-2H4zM20 4h-6a2 2 0 0 0-2 2v14a3 3 0 0 1 3-2h5z"/>'),
 };
-const SETTLED = { joined: 'Aboard', declined: 'Sent on', salvage: 'Salvaged', bought: 'Bought', rested: 'Rested', won: '', escaped: '', lost: '', freed: 'Free', held: 'Held' } as const;
+const SETTLED = { joined: 'Aboard', declined: 'Sent on', salvage: 'Salvaged', bought: 'Bought', rested: 'Rested', won: '', escaped: '', lost: '', freed: 'Free', held: 'Held', plunder: 'Chest recovered' } as const;
 const gold = (n: number) => `<span class="coin">${icons.coin}${n}<span class="unseen"> gold</span></span>`;
 const cap = (text: string) => text[0].toUpperCase() + text.slice(1);
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
@@ -109,8 +110,10 @@ export function routeMarkup(leg: number, legs: number, over = false): string {
 export const nextText = (n: HarbourView['next']) => ({ name: n.waters, text: `${n.flagship ? 'Her flagship, a' : 'Black Fin'} ${n.hullName}, ${plural(n.crew, 'hand')}` });
 /** Who waits outside, and what is not ready for her. The foot of the harbour has one line for each; a tap shows them in full. */
 export function rivalMarkup(n: HarbourView['next']): string {
-  return `<strong>${safe(n.waters)}</strong><small>${safe(nextText(n).text)}</small>${n.warnings.length ? `<small class="no">${safe(n.warnings.join(' · '))}</small>` : ''}`;
+  const loot = n.chest ? `<span class="bounty">+${CARGO.gold} raid</span> · ` : '';
+  return `<strong>${loot}${safe(n.waters)}</strong><small>${safe(nextText(n).text)}</small>${n.warnings.length ? `<small class="no">${safe(n.warnings.join(' · '))}</small>` : ''}`;
 }
 export function rivalDialog(n: HarbourView['next']): string {
-  return `<p>${safe(n.text)}</p><p>${safe(nextText(n).text)}.${n.gunners ? ' Her best gun crews are aboard: they load faster and hit harder.' : ''}</p>${n.warnings.map(w => `<p class="no">${safe(w)}.</p>`).join('')}`;
+  const loot = n.chest ? `<p><strong class="bounty">Optional raid · ${CARGO.gold} gold</strong><br>Send a party to the marked Cargo hold. Bring the pay chest home before the Black Fin sinks, then win the fight.</p>` : '';
+  return `<p>${safe(n.text)}</p><p>${safe(nextText(n).text)}.${n.gunners ? ' Her best gun crews are aboard: they load faster and hit harder.' : ''}</p>${loot}${n.warnings.map(w => `<p class="no">${safe(w)}.</p>`).join('')}`;
 }

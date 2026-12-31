@@ -29,7 +29,7 @@ export type Phase = 'harbour' | 'sea' | 'over';
 /** `away`: the flagship is still afloat, and so are we. */
 export type Ending = 'won' | 'away' | 'lost';
 /** How an offer or a battle was settled. */
-export const SETTLEMENTS = ['joined', 'declined', 'salvage', 'bought', 'rested', 'won', 'escaped', 'lost', 'freed', 'held'] as const;
+export const SETTLEMENTS = ['joined', 'declined', 'salvage', 'bought', 'rested', 'won', 'escaped', 'lost', 'freed', 'held', 'plunder'] as const;
 export type Settlement = typeof SETTLEMENTS[number];
 export interface Lost { id: string; name: string; leg: number; /** `gone`: one of the crew who left in the boat with others (#79). */
   how: 'dead' | 'left behind' | 'gone';
@@ -139,7 +139,7 @@ export function yardOffers(cruise: Cruise): YardOffer[] {
 }
 export const inHarbour = (cruise: Cruise): Done => cruise.phase === 'harbour' ? done : refuse(cruise.phase === 'sea' ? 'We are at sea' : 'The cruise is over');
 export const purse = (cruise: Cruise, price: number): Done => cruise.gold >= price ? done : refuse(`Need ${price - cruise.gold} more gold`);
-const SETTLED: Record<Settlement, string> = { joined: 'Already aboard', declined: 'Already sent on their way', salvage: 'We took the salvage instead', bought: 'Already bought', rested: 'Already rested here', won: 'Already fought', escaped: 'Already fought', lost: 'Already fought', freed: 'Already free', held: 'Already held aboard' };
+const SETTLED: Record<Settlement, string> = { joined: 'Already aboard', declined: 'Already sent on their way', salvage: 'We took the salvage instead', bought: 'Already bought', rested: 'Already rested here', won: 'Already fought', escaped: 'Already fought', lost: 'Already fought', freed: 'Already free', held: 'Already held aboard', plunder: 'Chest already counted' };
 /** The one gate for every offer: in harbour, not settled, and lying here. */
 export function open(cruise: Cruise, id: string): Done {
   const here = inHarbour(cruise);

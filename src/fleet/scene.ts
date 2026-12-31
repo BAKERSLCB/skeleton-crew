@@ -117,7 +117,8 @@ export class Sea {
       c.translate(p.x, p.y);
       c.scale(side ? -scale : scale, scale);
       c.lineJoin = c.lineCap = 'round';
-      const sunk = sinking(v.c.result, side, v.ending, v.quiet);
+      // A raid can end with two intact ships, or fail because the prize ship was sunk.
+      const sunk = sinking(v.c[id].hull <= 0 ? side ? 'win' : 'lose' : null, side, v.ending, v.quiet);
       if (sunk) {
         // Everything of hers is cut at the waterline, then the ship slides under it, stern first.
         const line = ship.decks * H + 82;
