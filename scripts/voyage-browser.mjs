@@ -911,7 +911,7 @@ async function curse(v, url) {
   const line = left => new RegExp(`^⚠ Curse on your ${ROOMS[room]} in ${left}s: −20 hull\\. Stand 2 crew there, or hold her Ward-witch for 3s\\.$`);
   await v.says('#hint-primary', line(25)); await v.allReachable(); await v.snap('curse'); assert(!await v.$('#ring-bell').isVisible(), 'a bell nobody has');
   await v.resume(); assert.equal(await v.page.evaluate(() => window.voyageAdvance(5)), 'running'); await v.pause(); await v.says('#hint-primary', line(20));
-  for (const away of [async () => { await v.page.setViewportSize({ width: v.size.height, height: v.size.width }); await v.$('.rotate-overlay').waitFor(); return () => v.page.setViewportSize({ width: v.size.width, height: v.size.height }); },
+  for (const away of [async () => { await v.page.setViewportSize({ width: v.size.height, height: v.size.width }); await v.$('.rotate-overlay').waitFor(); return async () => { await v.page.setViewportSize({ width: v.size.width, height: v.size.height }); await v.$('.rotate-overlay').waitFor({ state: 'hidden' }); }; },
     async () => { const hide = hidden => v.page.evaluate(hidden => { Object.defineProperty(document, 'hidden', { configurable: true, value: hidden }); Object.defineProperty(document, 'visibilityState', { configurable: true, value: hidden ? 'hidden' : 'visible' }); document.dispatchEvent(new Event('visibilitychange')); }, hidden); await hide(true); return () => hide(false); }]) {
     await v.resume(); const back = await away(); await v.page.evaluate(() => window.voyageAdvance(30)); await back(); await v.says('#pause', /^Resume/); await v.says('#hint-primary', line(20));
   }
