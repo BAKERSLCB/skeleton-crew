@@ -1,11 +1,12 @@
 /** The harbour as markup. It reads the views in cruise-view.ts and decides nothing. Names pass through `safe`. */
 import { isHeld, unrest, type Unrest } from '../captives';
-import { MEMORY_TEXT, recordOf } from '../crew-memory';
+import { loyaltyOf } from '../crew-memory';
 import { spaceName } from '../plans';
 import type { Cruise } from './cruise';
 import { asFitted, type Ammunition, type Item } from './cruise-fittings';
 import { conditionText, skillText, type CaptiveView, type HarbourView, type OfferView, type SocketView } from './cruise-view';
 import { safe, tag, unrestMarkup } from './crew-list';
+import { firstMeeting, journal, personalMemory } from './journal';
 
 const glyph = (path: string) => `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
 export const icons = {
@@ -82,11 +83,24 @@ export function fittingsMarkup({ sockets, spares, ammunition }: HarbourView['fit
     `<p>${spare.length ? `Spare: ${spare.join(', ')}.` : 'No spares. A yard sells them, and some fights win one.'} Moving a fitting is free.</p>`;
 }
 export function companyMarkup(cruise: Cruise): string {
-  return unrestMarkup(unrest(cruise.player.crew, cruise.memory) satisfies Unrest) + `<div id="roster">${cruise.player.crew.map(p => {
-    const past = recordOf(cruise, p.id)?.memories.at(-1);
-    return `<div class="${p.health < 40 ? 'hurt' : ''}"><canvas width="84" height="84" data-face="${safe(p.id)}"></canvas><span><strong>${safe(p.name)}${tag(isHeld(p) ? 'held' : null)}</strong><small>${safe(spaceName(asFitted(cruise), p.post!))} · ${conditionText(p.health, p.morale).split(',')[0]}</small>` +
-      `<small>${safe(cap(past ? MEMORY_TEXT[past.kind].text : skillText(cruise.hull, p.trait)))}</small><span class="meter" role="img" aria-label="${Math.round(p.health)}% health"><i style="width:${Math.round(p.health)}%"></i></span></span>${isHeld(p) && cruise.phase === 'harbour' ? `<button data-free="${safe(p.id)}">Set free</button>` : ''}</div>`;
+  const people = [...cruise.player.crew, ...cruise.ashore, ...cruise.lost];
+  return unrestMarkup(unrest(cruise.player.crew, cruise.memory) satisfies Unrest) + `<div id="roster" class="company">${cruise.player.crew.map(p => {
+    const past = personalMemory(cruise.memory.crew.find(r => r.id === p.id)?.memories ?? [], people);
+    return `<div class="${p.health < 40 ? 'hurt' : ''}"><button data-profile="${safe(p.id)}" aria-haspopup="dialog"><canvas width="84" height="84" data-face="${safe(p.id)}"></canvas><span><strong>${safe(p.name)}${tag(isHeld(p) ? 'held' : null)}</strong><small>${safe(spaceName(asFitted(cruise), p.post!))} · ${conditionText(p.health, p.morale).split(',')[0]}</small>` +
+      `<small class="${past ? 'memory' : ''}">${safe(past ?? cap(skillText(cruise.hull, p.trait)))}</small><span class="meter" role="img" aria-label="${Math.round(p.health)}% health"><i style="width:${Math.round(p.health)}%"></i></span></span></button>${isHeld(p) && cruise.phase === 'harbour' ? `<button data-free="${safe(p.id)}">Set free</button>` : ''}</div>`;
   }).join('')}</div>` + (cruise.lost.length ? `<p>Lost: ${cruise.lost.map(l => `${safe(l.name)} (${l.how === 'gone' ? 'left in the boat' : l.how})`).join(', ')}.</p>` : '') + (cruise.ashore.length ? `<p>Held here once, and gone: ${cruise.ashore.map(p => safe(p.name)).join(', ')}.</p>` : '');
+}
+export function profileMarkup(cruise: Cruise, p: Cruise['player']['crew'][number]): string {
+  const events = journal(cruise, p.id), line = firstMeeting(cruise, p.id);
+  const stats = [['Health', p.health], ['Morale', p.morale], ['Loyalty', loyaltyOf(cruise, p.id)]] as const;
+  const role = p.trait === 'None' ? 'Deckhand' : p.trait;
+  return `<section id="journal"><div class="mariner"><canvas width="168" height="168" data-face="${safe(p.id)}"></canvas>` +
+    `<div><strong>${role} · ${safe(spaceName(asFitted(cruise), p.post!))}</strong><small>${safe(cap(skillText(cruise.hull, p.trait)))}</small>` +
+    `<dl>${stats.map(([label, n]) => `<div><dt>${label}</dt><dd class="${n < 40 ? 'no' : ''}">${Math.round(n)}</dd></div>`).join('')}</dl></div>` +
+    '<button id="company">‹ Crew</button></div>' +
+    (line ? `<p class="character">${safe(line)}</p>` : '') +
+    (events.length ? `<ol>${events.map(e => `<li><b>${e.leg}</b><div><strong>${safe(e.place)}</strong><p>${safe(e.lines.join('. '))}.</p></div></li>`).join('')}</ol>` :
+      '<p>No memories yet. This log fills as you sail together.</p>') + '</section>';
 }
 export const logMarkup = (cruise: Cruise): string => `<ol id="log">${[...cruise.log].reverse().map(l => `<li><small>${l.leg}</small> ${safe(l.text)}</li>`).join('')}</ol>`;
 export function routeMarkup(leg: number, legs: number, over = false): string {

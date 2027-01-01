@@ -14,6 +14,45 @@ function checkPoint(p: Point, target: Point) {
 }
 
 describe('battlefield projection', () => {
+  it('keeps the requested fleet deck and the one above it below the warnings on a short phone', () => {
+    const c = new Camera([hulls[1], hulls[2]], 900, 44, 50);
+    c.resize(844, 284);
+    c.focus(0, 1, false);
+    for (const [w, h] of [[667, 222], [480, 202], [844, 284]]) {
+      c.resize(w, h);
+      expect(c.row).toBe(1);
+      expect(c.screen(0, { x: 0, y: -H }).y).toBeGreaterThanOrEqual(44);
+      expect(c.screen(0, { x: 0, y: H }).y).toBeLessThanOrEqual(h + .1);
+    }
+    c.showRooms(1);
+    c.step(1, false);
+    expect(c.framed).toBe(false);
+  });
+  it('fits every Black Fin target on a phone without waiting for a camera move', () => {
+    for (const player of hulls) for (const enemy of hulls.slice(1, 3)) {
+      const c = new Camera([player, enemy], 1200, 44);
+      c.resize(844, 284);
+      c.focus(0, 1);
+      c.showRooms(1);
+      for (const [w, h] of [[480, 202], [568, 212], [667, 222], [844, 284], [1024, 620]]) {
+        c.resize(w, h);
+        for (const gap of [80, 1200, 3000]) {
+          c.setGap(gap);
+          expect(c.canOrder && c.framed && c.side === 1).toBe(true);
+          expect(c.scale * H).toBeGreaterThanOrEqual(44);
+          const first = c.screen(1, { x: 0, y: -H });
+          const last = c.screen(1, { x: enemy.cols * W, y: enemy.decks * H });
+          expect(first.y).toBeGreaterThanOrEqual(Math.min(44, h - 179));
+          expect(first.x).toBeLessThanOrEqual(w >= 568 ? w - 51 : w);
+          expect(last.x).toBeGreaterThan(0);
+          expect(last.y).toBeLessThanOrEqual(h);
+        }
+      }
+      c.pan(30, 12);
+      expect(c.framed).toBe(false);
+      expect(c.canOrder).toBe(true);
+    }
+  });
   it.each(sizes)('fits the entire fleet at %i × %i, with a shared waterline and exact bow gap', (w,h) => {
     for (const left of hulls) for (const right of hulls) {
       const c = new Camera([left, right], 80);
@@ -138,17 +177,35 @@ function touch(quiet = true) {
   const canvas = Object.assign(new EventTarget(), {
     setPointerCapture() {}, getBoundingClientRect: () => ({ left: 20, top: 32 }),
   });
-  const pick = vi.fn();
-  const cancel = gestures(canvas as unknown as HTMLCanvasElement, () => cam, pick, () => {}, () => quiet);
-  function send(type: string, x: number, y: number, ms = 0, id = 1) {
+  const pick = vi.fn(), press = vi.fn();
+  const cancel = gestures(canvas as unknown as HTMLCanvasElement, () => cam, pick, () => {}, () => quiet, press);
+  function send(type: string, x: number, y: number, ms = 0, id = 1, pointerType = 'mouse') {
     const event = new Event(type === 'lostpointercapture' ? type : 'pointer' + type);
     Object.defineProperty(event, 'timeStamp', { value: ms });
-    canvas.dispatchEvent(Object.assign(event, { pointerId: id, button: 0, clientX: x + 20, clientY: y + 32 }));
+    canvas.dispatchEvent(Object.assign(event, { pointerId: id, pointerType, button: 0, clientX: x + 20, clientY: y + 32 }));
   }
-  return { cam, cancel, pick, send };
+  return { cam, cancel, pick, press, send };
 }
 
 describe('landscape gestures', () => {
+  it('uses the first contact despite a little thumb slip and clears the preview on drag or pinch', () => {
+    const { send, pick, press } = touch();
+    send('down', 120, 70, 0, 1, 'touch');
+    expect(press).toHaveBeenLastCalledWith({ x: 120, y: 70 });
+    send('up', 128, 74, 120, 1, 'touch');
+    expect(pick).toHaveBeenCalledExactlyOnceWith({ x: 120, y: 70 });
+    expect(press).toHaveBeenLastCalledWith(null);
+    send('down', 130, 70);
+    send('move', 143, 70);
+    expect(press).toHaveBeenLastCalledWith(null);
+    send('up', 130, 70);
+    send('down', 130, 70);
+    send('down', 180, 70, 50, 2);
+    expect(press).toHaveBeenLastCalledWith(null);
+    send('up', 130, 70);
+    send('up', 180, 70, 100, 2);
+    expect(pick).toHaveBeenCalledTimes(1);
+  });
   it('swipes from sea, clamps the borrowed deck and honours reduced motion', () => {
     const { cam, send, pick } = touch();
     send('down', 220, 105);

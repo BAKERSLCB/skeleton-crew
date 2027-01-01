@@ -7,6 +7,8 @@ Written on 31 December 2026, so that anybody can carry on from here. It follows 
 - **The public voyage** (`index.html`): six jumps east to the Pale Sovereign, on the Wayward. This is what GitHub Pages publishes, from `main`.
 - **The fleet battle and voyage** (`fleet.html`, epic [#59](https://github.com/BAKERSLCB/skeleton-crew/issues/59)): four ships on one landscape battlefield, with harbours, fittings, captives, revolts and an enemy with a plan. The opt-in [fleet dev preview](https://bakerslcb.github.io/skeleton-crew/fleet.html) is included in the Pages build separately from the original voyage. The older Ink studies remain local.
 
+For the next round, see the [touch and boarding playtest](FLEET-PLAYTEST.md) for [#115](https://github.com/BAKERSLCB/skeleton-crew/issues/115). Run the checks and use the results to decide what to change next. A session on an iPhone can add evidence at any time.
+
 ## What was worked on, and how far it is
 
 This round ran from #88 to #108. "Built" means merged, with unit tests and with browser checks in Chromium and WebKit. The last comment on each issue has the evidence.

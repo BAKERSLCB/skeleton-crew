@@ -13,15 +13,17 @@ In harbour the ship lies on the left with her damage, fittings and crew as they 
 ## Play
 
 1. The fight opens paused in **Sea**, with both ships in view. Tap a ship or a deck to go there. Drag to pan, pinch to zoom. Looking never gives an order.
-2. Tap a pirate, then a space. They walk room by room and do what the space needs. **Crew** lists everyone. **Choose several** gives one order to a group. If only some can go, the notice names the others and why. An order that would leave the helm empty or strand the ship asks for a second tap.
+2. Tap a pirate on deck. A mint ring and name mark your pick. Tap another pirate to switch. If your thumb covers two people, pick a portrait. To move, tap the **room name with an arrow** or clear floor. The name works even in a crowd. Follow the line to the destination. Clearing the selection leaves that order in place.
 3. **Post** sends someone back to their post, or makes the space they are in their new one. **All to posts** calls everyone aboard back.
-4. **Aim** points every gun at one enemy room. Pick a single gun first to give it a target of its own. **Her sails** aims at the canvas that pulls her hardest. From **Sea** you can also tap **Aim**, go back to Sea and tap the canvas itself. The harpoon and the kind of shot are in the same row.
+4. **Aim** brings the whole Black Fin into reach. Tap a room for all guns, or pick a gun first to change just its target. Look for the gold sight. Open Aim again to check each gun’s target. A miss leaves Aim open. **Cancel** keeps the old orders. **Her sails** picks the canvas that pulls her hardest. You can also return to **Sea** in Aim and tap the canvas itself.
 5. **Harpoon** needs a pirate to load it. Fired, it holds the ships together and winds them closer until it is cut, let go or worn through. **Round shot** breaks hull and rooms. **Chain shot** tears sails and does a little over half the damage to the hull. It is for a ship that would run: tear her sails, then go back to round shot to sink her. A single fight carries both; a voyage starts with round shot.
-6. **Board** sends the chosen crew over the rail to a room on the Black Fin. **Come home** brings them back.
+6. **Board** shows the Black Fin. Tap a room and look for the mint flag. **Queued** means the order is in. The party crosses at 60 m or closer once the hook is ready. Watch the gap, crossing and landing above the ships. In **Sea**, **Pick** selects the party again. **Cancel** leaves everyone where they are before choosing a target. **Call off** stops a party before it crosses. **Come home** brings them back after landing.
 7. **Helm** sets the range: close in, hold, evade or pull away. It needs somebody at the wheel. **Sea** shows the distance and whether it is opening. Boarders cross only at close range. The cut button says whose line it would cut. **Cut theirs** frees the ship from an enemy hook at once, and from a harpoon after four seconds at the wheel. Our own boarders stay on their line. **Cut ours** appears only when nothing of the enemy’s holds us, and asks for a second tap before it calls our boarding off. Two pirates at the oars keep a ship moving without sails, and get tired. Pull far enough away and the fight ends in an escape.
 8. **Power** shares six points between the guns, ward, sails and pumps. Kestrel has guns only.
 
-Red warnings at the top left name the room in danger and count down. Tap one to go there. A line under them says who is about to stop work or what people want from the captain, whichever ship is on screen. Tap it to look after that person, or to read what they want and answer.
+**Crew** finds anyone on either ship. **Choose several** lets you send a group by tapping anywhere in a room. If only some can go, the notice says who stayed and why. An order that would leave the helm empty or strand the ship asks for a second tap.
+
+Red warnings name the room in danger and count down. Tap one to go there. On short screens they can sit beside the ship names to keep the top deck clear. A separate warning says who is about to stop work or what people want from the captain. Tap it to look after that person or answer a demand.
 
 The camera only moves when asked, or to follow somebody you told it to. A threat, a shot or a crossing never takes it over. Close menus and dialogs hold the clock. In portrait the fight waits.
 
@@ -43,6 +45,8 @@ In a voyage she plans in the same way, and the seed decides her hull and crew. F
 
 ## Read a room
 
+On your ship, the name beside a station tells you who is working it. An arrow before a name means somebody is coming. **Busy** means the pirate there has other work. **Empty** means nobody is there. Tap a pirate to see their health and duty.
+
 Fire, water, holes, broken machinery and captured colours are drawn in the room itself. Repeated rooms carry a number. [Fleet rooms](FLEET-ROOMS.md) lists every state. Only a room with a healing cross can heal.
 
 ## What the ships show
@@ -59,7 +63,7 @@ Pausing, opening the ship menu or leaving the page saves the battle. A single fi
 
 ## Verify
 
-`npm test` covers where people stand, walk and climb, and that drawing never changes a battle. The browser check plays all four ships, then both of the Black Fin's plans on four phone sizes. Serve the Ink build first.
+`npm test` covers where people stand, walk and climb, and that drawing never changes a battle. The browser check plays all four ships and both of the Black Fin's plans. It also switches pirates, splits fire and brings a boarder home under fire using the deck controls. See the [playtest notes](FLEET-PLAYTEST.md) for the decisions and replays. Serve the Ink build first.
 
 ```sh
 npm run build:ink
@@ -69,6 +73,8 @@ npx vite preview --mode ink --outDir work/ink-preview --port 4972
 ```sh
 node scripts/fleet-browser.mjs http://127.0.0.1:4972/fleet.html --engines chromium
 ```
+
+To check how much a thumb can miss by, add `--edges`. This runs a separate paused fight at each of 844×390 and 480×300. It taps away from the centre of Rook and Vesper, then aims and boards at opposite corners of every frigate room. It checks both the saved orders and the marks left after the notice fades.
 
 ```sh
 node scripts/cruise-browser.mjs http://127.0.0.1:4972/fleet.html --engines chromium

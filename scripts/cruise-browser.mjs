@@ -104,6 +104,34 @@ async function play(browser, name, hull, ending) {
 
 /** Ways a hurried thumb, a keyboard or a second tab once lost a voyage or its gold. Each runs on its own and all are reported. */
 const slips = {
+  'A crew memory names a shipmate after later victories, including on the way back to sea': async t => {
+    await t.later({});
+    const saved = await t.saved(CRUISE);
+    for (const [id, mate] of [['nell', 'rook'], ['rook', 'nell']]) {
+      saved.memory.find(p => p.id === id).memories = [{ kind: 'side-by-side', with: mate, arrival: 2 }, { kind: 'victory', arrival: 4 }];
+    }
+    await t.put(CRUISE, saved); await t.reload();
+    for (const [w, h] of [[568, 320], [844, 390]]) {
+      await t.size(w, h); await t.tap('#port-crew'); await t.check();
+      const card = '[data-profile="nell"]';
+      assert.match(await t.text(card), /Fought beside Rook/);
+      if (w === 844) {
+        await t.page.focus(card); await t.page.keyboard.press('Enter'); await t.settled();
+      } else await t.tap(card);
+      await t.check();
+      assert.match(await t.text('#journal'), /Mender.*Won a battle.*Fought beside Rook/);
+      if (w === 844) {
+        assert(await t.page.locator('#company').evaluate(b => document.activeElement === b));
+        await t.page.keyboard.press('Enter'); await t.settled();
+      } else await t.tap('#company');
+      assert(await t.page.locator(card).evaluate(b => document.activeElement === b));
+      await t.tap('#done');
+      assert.deepEqual(await t.saved(CRUISE), saved, 'Reading the log changed the voyage');
+      await t.reload();
+    }
+    await t.tap('#port-sail'); await t.tap('#crew');
+    assert.match(await t.text('[data-mate="nell"]'), /Fought beside Rook/);
+  },
   'Restart fight in a voyage plays this leg again and touches nothing else': async t => {
     await t.open(); await t.tap('#offer-fight'); await t.tap('[data-ship="galleon"]'); await t.run(500); await t.tap('#pause');
     const single = await t.saved(FIGHT); assert(single.elapsed > 0);
@@ -154,6 +182,18 @@ const slips = {
       await t.twice('#onward'); assert.deepEqual(await t.saved(CRUISE), before, `Into harbour at ${w} also bought something`);
     }
   },
+  'Holding the second press on Into harbour leaves survivors for the captain': async t => {
+    await t.later({ gold: 100 }); await t.size(568, 320); await t.tap('#port-sail'); await t.decide(LEG, true, true);
+    const before = await t.saved(CRUISE);
+    assert.equal(before.leg, 6);
+    assert(before.survivors.length > 1);
+    await t.holdSecond('#onward');
+    assert(await t.page.isVisible('#port-ashore'));
+    assert.deepEqual(await t.saved(CRUISE), before, 'Into harbour also sent the survivors ashore');
+    await t.page.waitForTimeout(650);
+    await t.tap('#port-ashore');
+    assert.deepEqual((await t.saved(CRUISE)).survivors, [], 'A deliberate decision was ignored');
+  },
   'A slow double tap or a third tap ends and pays for nothing': async t => {
     const times = async (s, waits) => { const b = await t.page.locator(s).boundingBox(), x = b.x + b.width * .3, y = b.y + b.height / 2; await t.page.touchscreen.tap(x, y); for (const ms of waits) { await t.page.waitForTimeout(ms); await t.page.touchscreen.tap(x, y); } await t.settled(); };
     for (const waits of [[430], [160, 190], [160, 190, 300]]) for (const [w, h] of [[568, 320], [667, 320]]) {
@@ -169,6 +209,15 @@ const slips = {
       const posts = async () => (await t.saved(FIGHT)).player.crew.map(p => p.destination), before = await posts(), ids = (await t.saved(FIGHT)).player.crew.map(p => p.id);
       for (const id of ids) { await t.tap('#crew'); await t.page.waitForTimeout(650); await t.twice(`[data-mate="${id}"]`); await t.leave(); assert.deepEqual(await posts(), before, `Two taps on ${id} at ${w} gave an order`); if (await t.page.isVisible('dialog')) await t.tap('#done'); await t.page.waitForTimeout(650); await t.tap('#clear'); }
     }
+  },
+  'Holding the second press as Crew closes never sends Vesper across the deck': async t => {
+    await t.size(568, 320); await t.open(); await t.tap('#offer-fight'); await t.tap('[data-ship="brigantine"]');
+    await t.tap('#home'); await t.leave();
+    const posts = async () => (await t.saved(FIGHT)).player.crew.map(p => p.destination), before = await posts();
+    await t.tap('#crew');
+    await t.holdSecond('[data-mate="vesper"]'); await t.leave();
+    assert.equal(await t.text('#chosen'), 'Vesper');
+    assert.deepEqual(await posts(), before);
   },
   'Pause answers right after Done': async t => {
     for (const [w, h] of [[568, 320], [667, 320]]) {
@@ -295,6 +344,14 @@ async function slip(browser, name, title, run) {
     sail: async () => { await t.tap('#fleet'); await t.tap('#offer-cruise'); await t.tap('[data-ship="brigantine"]'); await t.tap('#port-sail'); },
     /** Two quick touches on the same spot, as a hurried thumb makes. */
     twice: async s => { await page.locator(s).scrollIntoViewIfNeeded(); const b = await page.locator(s).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await page.touchscreen.tap(x, y); await page.waitForTimeout(180); await page.touchscreen.tap(x, y); await settled(); },
+    /** The second press begins immediately, but ends after the double-tap window. */
+    holdSecond: async s => {
+      const button = page.locator(s);
+      await button.scrollIntoViewIfNeeded();
+      const r = await button.boundingBox();
+      await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await page.mouse.down(); await page.mouse.up();
+      await page.mouse.down(); await page.waitForTimeout(650); await page.mouse.up(); await settled();
+    },
     decide: async (key, win, worn) => {
       for (let i = 0; i < 4; i++) {
         if (i && await page.isVisible('#result')) return;

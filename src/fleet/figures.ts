@@ -117,8 +117,8 @@ export function person(c: Brush, q: Pose, time: number, v: Seen, scale = SIZE, k
   c.save();
   c.translate(q.x + swing * q.facing, q.y);
   if (v.picked.has(q.id)) {
-    for (const [color, width] of [[black, 12], [look.color, 7]] as const) {
-      c.beginPath(); c.ellipse(0, 0, 54, 10, 0, 0, 2 * Math.PI); c.strokeStyle = color; c.lineWidth = width; c.stroke();
+    for (const [color, width] of [[black, 15], ['#79e4cf', 8]] as const) {
+      c.beginPath(); c.ellipse(0, -2, 62, 13, 0, 0, 2 * Math.PI); c.strokeStyle = color; c.lineWidth = width; c.stroke();
     }
     // Lower over somebody who is down, and always the right way up.
     const top = q.action === 'down' ? -84 : -189;

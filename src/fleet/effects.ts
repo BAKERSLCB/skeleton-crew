@@ -5,7 +5,7 @@ import { CueReader } from '../cues';
 import { bayAnchors, boardingRail } from '../explore/anchors';
 import { H, W, type Vessel } from '../explore/ships';
 import type { Camera, Point, Side } from '../horizon/camera';
-import { popupMotion, progress, VfxState } from '../vfx';
+import { popupMotion, progress, VfxState, type Popup } from '../vfx';
 import type { Pose } from './people';
 import type { View } from './scene';
 import { person } from './figures';
@@ -67,6 +67,21 @@ function ward(c: Brush, p: Point, t: number, size: number, broken: boolean, quie
 }
 const TONES = { damage: '#ff9075', ward: '#9ff6e4', danger: '#ff9075', good: '#79e4cf', info: '#fff1ce' } as const;
 
+/** A landing can already be a line above its room by the time the first blow lands.
+ * Leave space above the newest event using the actual position of the text below. */
+export function popupRows(popups: readonly Popup[], now: number, quiet: boolean, type: number) {
+  const above = new Map<string, number>(), rows = [];
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const p = popups[i];
+    if (now < p.born) continue;
+    const key = p.ship + p.room, motion = popupMotion(p, now, quiet);
+    const dy = Math.min(motion.dy, above.get(key) ?? Infinity);
+    above.set(key, dy - type - 6);
+    rows.push({ p, dy, alpha: motion.alpha });
+  }
+  return rows;
+}
+
 export function effects(c: Brush, cam: Camera, v: View) {
   const z = cam.scale, { c: battle, vessels, shows, now, quiet } = v;
   const spot = (side: Side, id: number, offset = .5) => { const b = vessels[side].rooms[id]; return cam.screen(side, { x: (b.col + offset) * W, y: (b.row - .5) * H }); };
@@ -98,11 +113,8 @@ export function effects(c: Brush, cam: Camera, v: View) {
   }
   const type = Math.round(Math.max(12, Math.min(19, 44 * z)));
   c.font = `800 ${type}px system-ui`; c.textAlign = 'center'; c.textBaseline = 'middle';
-  const stacked = new Map<string, number>();
-  for (const p of shows.vfx.popups) {
-    if (now < p.born) continue;
-    const key = p.ship + p.room, stack = stacked.get(key) ?? 0; stacked.set(key, stack + 1);
-    const at = spot(SIDE[p.ship], p.room), { dy: lift, alpha } = popupMotion(p, now, quiet, 0), dy = lift - stack * (type + 5);
+  for (const { p, dy, alpha } of popupRows(shows.vfx.popups, now, quiet, type)) {
+    const at = spot(SIDE[p.ship], p.room);
     c.globalAlpha = alpha; c.lineWidth = 4; c.strokeStyle = ink; c.strokeText(p.text, at.x, at.y + dy); c.fillStyle = TONES[p.tone]; c.fillText(p.text, at.x, at.y + dy);
   }
   c.restore();

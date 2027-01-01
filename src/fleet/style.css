@@ -13,7 +13,7 @@
 /* A third warning goes under the first. */
 #alerts > :nth-child(3) { position:absolute; top:49px; left:0 } #alerts.full ~ #uneasy { top:103px }
 #uneasy small { color:#ffd68f; font-weight:650 } #uneasy span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-/* In the sky from Sea. On a deck it sits along the bottom, clear of room names and warnings. */
+/* Fall back to the bottom when warnings already occupy the space above the deck. */
 #notice.low,#alerts:not(:empty) ~ #notice,#uneasy:not([hidden]) ~ #notice { top:auto; bottom:7px; max-width:calc(100% - 124px) }
 /* What the Black Fin means to do, in the sky over her. Warnings and notices keep clear of it. */
 #intent {
@@ -35,6 +35,116 @@
 #guns { overflow-x:auto; justify-content:flex-start }
 #guns button { flex:1 0 auto; padding-inline:8px }
 #guns #cancel { color:var(--red) }
+/* In Aim the whole enemy ship has room to fit, so devote the strip to the guns. */
+footer.gunnery #crew,footer.gunnery #decks { display:none }
+footer.gunnery #guns { grid-column:1/-1; scroll-padding-left:72px; scrollbar-width:thin }
+footer.gunnery #cancel { position:sticky; left:0; z-index:1; background:var(--ink); box-shadow:2px 0 var(--edge) }
+#guns button[aria-pressed=true],.battery button[aria-pressed=true] { background:#4e3416; color:var(--gold); box-shadow:inset 0 0 0 1px #c08041 }
+#guns button[aria-pressed=true] small { color:var(--paper) }
+footer.gunnery #guns [data-iron] { flex-direction:row }
+.battery { display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); gap:6px }
+.battery button { background:var(--panel); padding:10px; text-align:left; justify-content:start }
+.battery small:first-child { margin:3px 0 }
+.battery small:last-child,.battery .ready { color:var(--gold) }
+#order {
+  --order:var(--mint); position:absolute; top:5px; left:50%; transform:translateX(-50%);
+  display:flex; gap:9px; align-items:center; white-space:nowrap; font-size:13px;
+  padding:4px 11px 4px 4px; border-radius:8px; border:1px solid var(--order);
+  background:#061628f7; max-width:calc(100% - 16px); pointer-events:none;
+}
+#order b { display:flex; align-items:center; gap:5px; color:var(--ink); background:var(--order); border-radius:4px; padding:3px 8px }
+#order svg { width:17px; height:17px }
+#order span { color:var(--soft); overflow:hidden; text-overflow:ellipsis; padding-left:8px; border-left:1px solid var(--edge) }
+.aim #order { --order:var(--gold) }
+#field.sea #order { left:6px; transform:none; max-width:calc(100% - 198px) }
+#field.sea #alerts:not(:empty) ~ #order,#field.sea #uneasy:not([hidden]) ~ #order {
+  left:auto; top:54px; right:6px; max-width:calc(100% - 18px);
+}
+#field.sea #alerts.full ~ #order { max-width:calc(100% - 218px) }
+#field.sea #alerts.full.concise ~ #order { max-width:calc(100% - 128px) }
+#field.sea #order:not([hidden]) ~ #notice { top:auto; bottom:5px; max-width:calc(100% - 116px) }
+#order:has(#party:not([hidden])) { min-height:44px; padding-right:56px }
+#party { position:absolute; inset:-1px; color:var(--mint); pointer-events:auto; justify-content:flex-end; padding:0 9px; font-size:12px }
+#party:active { background:#79e4cf18 }
+/* The status strip sits above the rail. Leave the floor and the room under the thumb clear. */
+#field:not(.sea) { display:flex; justify-content:center; align-items:flex-start; gap:5px; padding:0 5px }
+#field:not(.sea,.framed) #zoom { display:flex; top:0; bottom:auto; right:3px }
+#field:not(.sea,.framed) { padding-right:98px }
+#field:not(.sea,.framed) #alerts:empty ~ #uneasy[hidden] ~ #order[hidden] ~ #notice {
+  top:5px; bottom:auto; left:calc(50% - 46px); max-width:calc(100% - 110px);
+}
+#field.sea #minus:disabled { display:none }
+#field:not(.sea) :is(#order,#alerts,#uneasy),#field.framed #notice { position:relative; inset:auto; transform:none; min-width:0 }
+#field:not(.sea) #order { margin-top:5px }
+#field.framed #notice { margin-top:5px; padding:6px 10px; font-size:12px; max-width:100% }
+#field:not(.sea) #alerts { gap:3px; flex-shrink:2 }
+#field:not(.sea) #alerts:empty { display:none }
+#field:not(.sea) #alerts button,#field:not(.sea) #uneasy { font-size:12px; padding:0 6px; min-width:44px; max-width:190px }
+#field:not(.sea) #alerts > :nth-child(3) { position:static }
+#field:not(.sea) #alerts small { font-size:11px; overflow:hidden; text-overflow:ellipsis }
+#field #alerts.concise button { min-width:55px; padding:0 7px }
+#field:not(.sea) #alerts.concise { flex-shrink:0 }
+#field:not(.sea) #alerts.concise ~ #order { flex-shrink:1 }
+#field:not(.sea) #alerts.concise:not(:empty) ~ #order {
+  display:grid; grid-template-columns:auto minmax(0,1fr); gap:1px 6px; margin-top:0; padding:3px 7px 3px 3px;
+  line-height:1.2; font-size:12px; text-align:left;
+}
+#field:not(.sea) #alerts.concise ~ #order b { grid-row:1 / 3 }
+#field:not(.sea) #alerts.concise ~ #order span { padding:0; border:0 }
+#order strong { min-width:0; overflow:hidden; text-overflow:ellipsis }
+/* At Sea the gap and crossing distance need a full line beside Pick. */
+@container (max-width:760px) {
+  #field.sea #order { display:grid; grid-template-columns:auto minmax(0,1fr); gap:1px 6px; line-height:1.2; text-align:left }
+  #field.sea #order b { grid-row:1 / 3; align-self:center }
+  #field.sea #order span { padding:0; border:0 }
+}
+/* On short phones the header can hold three action buttons beside the ship shortcuts. */
+header:has(#pressure:not([hidden])) { display:flex; gap:2px; padding-inline:3px }
+header:has(#pressure:not([hidden])) #views { display:flex; gap:2px }
+header:has(#pressure:not([hidden])) #fleet { width:44px }
+header:has(#pressure:not([hidden])) :is(#anchor,#flag,#fleet span,#fleet svg:last-child,#wide svg) { display:none }
+header:has(#pressure:not([hidden])) #fleet svg:first-child { display:block }
+header:has(#pressure:not([hidden])) :is(#home,#enemy) { flex-direction:column; gap:1px; padding:0 3px }
+header:has(#pressure:not([hidden])) .vessel { flex:none; gap:2px }
+header:has(#pressure:not([hidden])) .vessel strong { font-size:11px }
+header:has(#pressure:not([hidden])) #wide { padding:0 2px; min-width:44px }
+header:has(#pressure:not([hidden])) #range { font-size:10px; min-width:0 }
+#pressure { display:flex; justify-content:center; flex:1; min-width:0; gap:2px }
+#pressure #alerts { position:static; gap:2px; min-width:0 }
+#pressure :is(#alerts button,#uneasy) { position:static; font-size:11px; padding-inline:5px; max-width:130px; min-width:44px }
+#pressure small { font-size:10px; overflow:hidden; text-overflow:ellipsis }
+@media (max-height:340px) {
+  #wide svg { display:none }
+  header,footer { padding-block:2px }
+}
+@container (max-width:580px) {
+  header:has(#pressure:not([hidden])) :is(.vessel strong,#range) { display:none }
+  header:has(#pressure:not([hidden])) #views :is(#anchor,#flag) { display:block }
+  header:has(#pressure:not([hidden])) .vessel { width:34px }
+  header:has(#pressure:not([hidden])) #options { flex:none }
+  #field #alerts.concise button { padding-inline:4px; font-size:11px }
+  #field #alerts.concise small { font-size:10px }
+}
+#field.framed #order:has(~ #notice:not([hidden])) { flex-shrink:0; max-width:65% }
+#field.framed #alerts:not(:empty) ~ #order:not([hidden]) ~ #notice { font-size:11px; margin-top:1px; padding:5px; max-width:40% }
+#targets .preview { background:#79e4cf44; box-shadow:inset 0 0 0 3px var(--mint) }
+.aim #targets .preview { background:#ffbd5844; box-shadow:inset 0 0 0 3px var(--gold) }
+@container (max-width:700px) {
+  #order { font-size:12px; gap:6px; padding:2px 7px 2px 2px }
+  #order b { padding:2px 5px }
+  #guns [data-gun] small { font-size:11px }
+}
+@container (max-width:526px) {
+  footer.aiming.gunnery #guns { grid-column:1/-1 }
+  #field.framed #order { margin-top:0 }
+  #field.framed #notice { margin-top:0; font-size:11px; padding-block:3px }
+  #order { top:0; padding-block:1px; font-size:11px }
+  #order svg { width:14px; height:14px }
+  #field.framed #order b { padding-inline:3px }
+  footer.picked #decks button { white-space:normal; font-size:10.5px }
+  footer.picked #decks button svg { display:none }
+  footer.picked #locate { width:95px }
+}
 #guns #sails { color:var(--mint) } #guns #sails,#guns [data-gun=all] { white-space:normal; width:min-content; min-width:52px; line-height:1.15 }
 #foes,#openings { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-top:7px } #choices ~ h3 { font:700 14px system-ui; margin:12px 0 0 }
 #guns .ready { color:var(--gold) } #guns [data-iron] svg { width:20px; height:20px } #guns [data-iron] small { min-width:70px }
@@ -57,12 +167,18 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #tools { display:flex; gap:7px; margin-bottom:9px; flex-wrap:wrap }
 #tools button,#anew { background:var(--panel); color:var(--mint); padding-inline:12px }
 #anew { margin-top:9px }
-#roster .meter { display:block; height:4px; margin-top:4px; border-radius:2px; background:var(--edge); overflow:hidden }
-#roster .meter i { display:block; height:100%; background:var(--mint) }
-#roster .hurt .meter i { background:var(--red) }
+.meter { display:block; height:4px; margin-top:4px; border-radius:2px; background:var(--edge); overflow:hidden }
+.meter i { display:block; height:100%; background:var(--mint) }
+#roster .hurt .meter i,#vitals.hurt i { background:var(--red) }
+#locate > span { flex:1 }
+#vitals { height:3px; margin-top:3px }
 #roster { grid-template-columns:repeat(auto-fill,minmax(164px,1fr)) }
 #roster small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 #roster button > span { min-width:0; flex:1 }
+#nearby { display:grid; grid-template-columns:repeat(auto-fit,minmax(154px,1fr)); gap:8px }
+#nearby button { text-align:left; justify-content:flex-start; padding:6px 10px }
+#nearby canvas { width:42px; height:42px }
+dialog:has(#nearby) { width:min(460px,95vw) }
 @container (max-width:700px) { #guns button { padding-inline:5px } }
 @container (max-width:640px) { #intent { width:150px; padding-inline:7px } #field.sea #alerts { right:160px } #field.sea #alerts button,#intent { font-size:12px; padding-inline:5px } #field.sea #alerts:empty ~ #uneasy { max-width:calc(100% - 170px) } #field.sea #alerts:empty ~ #uneasy[hidden] ~ #notice { top:54px; max-width:90% } }
 @container (max-width:526px) { #alerts button { font-size:12px; padding-inline:7px } #board,#post { min-width:48px }
@@ -85,6 +201,18 @@ footer.aiming #decks button { flex-direction:column; gap:1px; font-size:12px; li
 #wide small[data-trend=opening] { color:var(--mint) }
 #wide { line-height:1.1 }
 #actions button { min-width:44px }
+#actions span,#actions small { min-width:0; overflow:hidden; text-overflow:ellipsis }
+#actions small { font-size:11px; line-height:1.35 }
+#actions .bad small { color:var(--red) }
+@container (max-width:920px) {
+  #actions button:has(small) svg { display:none }
+  #actions button:has(small) { padding-inline:1px }
+}
+@container (max-width:640px) {
+  #field.sea #order { max-width:calc(100% - 166px) }
+  #field.sea #alerts.full ~ #order { max-width:calc(100% - 207px) }
+  #actions small { font-size:10.5px }
+}
 /* The result sits in the sky, so the beaten ship can be seen going down. */
 #result { align-content:start; gap:10px; padding-top:14px; background:linear-gradient(#061628e8,#061628b0 38%,transparent 66%) }
 
@@ -142,8 +270,35 @@ main { position:relative }
 #sockets { list-style:none; margin:0; padding:0; display:grid; gap:6px }
 #sockets li { display:flex; align-items:center; justify-content:space-between; gap:10px }
 #sockets span { display:flex; gap:5px } #sockets button { padding-inline:12px }
-#roster > div { display:flex; gap:8px; align-items:center; padding:6px; border-radius:7px; background:var(--panel); min-width:0 }
-#roster > div > span { min-width:0; flex:1 }
+#roster > div { display:flex; align-items:center; border-radius:7px; background:var(--panel); min-width:0 }
+#roster [data-profile] { position:relative; flex:1; width:100%; min-width:0; align-self:stretch }
+#roster [data-profile]::after { content:'›'; position:absolute; top:2px; right:8px; color:var(--soft); font-size:18px }
+#roster [data-profile]:hover { box-shadow:inset 0 0 0 1px #247673 }
+#roster [data-profile] small { line-height:1.3; font-size:11.5px; white-space:normal; overflow-wrap:anywhere }
+#roster .memory { color:var(--mint) }
+#roster [data-mate] .memory { font-size:11px }
+#journal .mariner {
+  display:grid; align-items:center; grid-template-columns:auto minmax(0,1fr) auto; gap:14px;
+  padding:10px 12px; border-radius:9px; background:linear-gradient(102deg,#14464b,var(--panel) 50%);
+}
+#journal canvas { width:72px; height:72px; border-radius:50%; background:#06162899 }
+#journal .mariner strong { font-size:17px } #journal .mariner small { margin-top:2px }
+#journal dl { display:flex; flex-wrap:wrap; gap:5px 16px; margin:10px 0 0 }
+#journal dl div { display:flex; align-items:baseline; gap:5px }
+#journal dt { font-size:12px; color:var(--soft) }
+#journal dd { margin:0; color:var(--mint); font-variant-numeric:tabular-nums }
+#journal #company { padding:0 12px; background:var(--ink); color:var(--gold) }
+#journal .character { padding:2px 12px; border-left:3px solid var(--gold); color:var(--paper); font:italic 16px/1.35 Georgia,serif }
+#journal ol { list-style:none; margin:12px 0 0; padding:0 8px }
+#journal li { display:flex; align-items:baseline; gap:12px; padding:7px 0 }
+#journal li b { display:grid; place-items:center; flex:none; width:26px; height:26px; border:1px solid #99662a; border-radius:50%; color:var(--gold); font-size:13px }
+#journal li p { margin:2px 0 }
+@media (max-width:600px) {
+  #journal .mariner { gap:8px; padding:8px }
+  #journal canvas { width:56px; height:56px }
+  #journal dl { gap:3px 8px }
+  #journal dd { font-size:13px }
+}
 #port-offers #log { padding:12px 6px }
 
 /* Somebody held aboard, or free and waiting for a harbour. The word is always there; the colour only helps. */
@@ -153,7 +308,7 @@ main { position:relative }
 #unrest[data-level=rising] strong,#unrest[data-level=high] strong { color:var(--gold) } #unrest[data-level=high] strong { color:var(--red) }
 #unrest ul { list-style:none; margin:4px 0 0; padding:0; display:grid; gap:2px; font-size:13px }
 #roster > div:has([data-free]) { grid-column:span 2 }
-#roster [data-free] { flex:none; padding-inline:10px; background:var(--edge); color:var(--mint) }
+#roster [data-free] { flex:none; padding-inline:10px; margin-right:6px; background:var(--edge); color:var(--mint) }
 #choices-made { list-style:none; margin:0; padding:0; display:grid; gap:9px }
 #choices-made li { display:grid; grid-template-columns:minmax(150px,auto) minmax(0,1fr); gap:12px; align-items:center }
 #choices-made button { background:var(--panel); color:var(--paper); padding-inline:12px } #choices-made button.primary { background:var(--gold); color:#0b1423 } #choices-made .coin { color:inherit }

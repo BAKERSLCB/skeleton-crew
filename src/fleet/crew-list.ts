@@ -4,6 +4,7 @@ import type { Combat } from '../combat';
 import type { CrewMemory } from '../crew-memory';
 import { planOf } from '../plans';
 import { crewList, crewRow, everyoneOn, type CrewRow, type JobKey } from './roster';
+import { personalMemory } from './journal';
 
 export interface Search { name: string; deck: number | 'off' | null; job: JobKey | null }
 export const everyone = (): Search => ({ name: '', deck: null, job: null });
@@ -39,7 +40,11 @@ export function crewMarkup(c: Combat, picked: readonly string[], several: boolea
     `<button id="several" aria-pressed="${several}">Choose several</button>` +
     (several ? `<button id="shown" ${ids.length ? '' : 'disabled'}>${chosen ? 'Drop' : 'Pick'} these ${ids.length}</button>` : '') +
     (picked.length ? `<button id="use" class="primary">Orders for ${picked.length}</button><button id="none">Clear</button>` : '') + '</div>' + unrestMarkup(unrest(c.player.crew, memory, c.minds)) +
-    `<div id="roster">${rows.map(r => `<button data-mate="${r.id}" aria-pressed="${picked.includes(r.id)}" class="${r.health < 40 ? 'hurt' : ''}"><canvas width="84" height="84"></canvas><span><strong>${safe(r.label)}${tag(r.status, r.defies)}</strong><small>${duty(c, r.id)}${r.note ? ` · ${r.note.split(':')[0]}` : ''}</small>` +
-      `<span class="meter" role="img" aria-label="${Math.round(r.health)}% health"><i style="width:${Math.round(r.health)}%"></i></span></span></button>`).join('')}</div>` +
+    `<div id="roster">${rows.map(r => {
+      const past = memory && personalMemory(memory.crew.find(p => p.id === r.id)?.memories ?? [], c.player.crew);
+      return `<button data-mate="${r.id}" aria-pressed="${picked.includes(r.id)}" class="${r.health < 40 ? 'hurt' : ''}"><canvas width="84" height="84"></canvas><span><strong>${safe(r.label)}${tag(r.status, r.defies)}</strong><small>${duty(c, r.id)}${r.note ? ` · ${r.note.split(':')[0]}` : ''}</small>` +
+      (past ? `<small class="memory">${safe(past)}</small>` : '') +
+      `<span class="meter" role="img" aria-label="${Math.round(r.health)}% health"><i style="width:${Math.round(r.health)}%"></i></span></span></button>`;
+    }).join('')}</div>` +
     (rows.length ? '' : '<p>Nobody matches.</p>');
 }

@@ -1,11 +1,14 @@
 // Plays fleet.html on a phone-sized screen. Run with an installed Playwright or PLAYWRIGHT_CORE. See docs/FLEET.md.
-//   node scripts/fleet-browser.mjs [url] [--engines chromium,webkit]     CAPTURES=dir saves pictures
+//   node scripts/fleet-browser.mjs [url] [--engines chromium,webkit] [--edges]     CAPTURES=dir saves pictures
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { touchOrders } from './fleet-touch.mjs';
 const core = process.env.PLAYWRIGHT_CORE;
 const playwright = core ? await import(core) : createRequire(import.meta.url)('playwright');
 const args = process.argv.slice(2), flag = args.indexOf('--engines');
 const engines = (flag >= 0 ? args.splice(flag, 2)[1] : 'webkit,chromium').split(',');
+const edges = args.includes('--edges');
+if (edges) args.splice(args.indexOf('--edges'), 1);
 const url = new URL(args[0] || 'http://127.0.0.1:5173/skeleton-crew/fleet.html');
 const ships = [['sloop', 3, 2, 4], ['brigantine', 4, 3, 6], ['frigate', 5, 4, 10], ['galleon', 7, 4, 14]];
 const KEY = 'skeleton-crew.fleet-battle';
@@ -18,7 +21,7 @@ async function play(browser, name, [id, cols, rows, crew]) {
   page.on('response', r => { if (r.status() >= 400) errors.push(r.url()); });
   page.setDefaultTimeout(9000);
   const settled = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true)))));
-  const tap = async s => { await page.tap(s); await settled(); listed = true; };
+  const tap = async s => { await page.tap(s); await settled(); afterButton = s.includes('data-mate') || s === '#use' ? 620 : 420; };
   const size = async (width, height) => { await page.setViewportSize({ width, height }); await settled(); await settled(); };
   const text = s => page.textContent(s), pressed = s => page.getAttribute(s, 'aria-pressed');
   const selected = async s => assert.equal(await pressed(s), 'true', s);
@@ -27,19 +30,34 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const state = () => page.evaluate(key => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem(key)); }, KEY);
   const bay = (side, n) => `[data-side="${side}"][data-bay="${n}"]`;
   const centre = async s => { const b = await page.locator(s).boundingBox(); assert(b && b.width >= 44 && b.height >= 44, 'Unreachable ' + s); return [b.x + b.width / 2, b.y + b.height / 2]; };
-  // The page takes a tap on the deck within 0.4 s of one that closed a list, at the same spot, for the rest of a double tap.
-  let listed = false;
-  const touch = async s => { if (listed) await page.waitForTimeout(420); listed = false; await page.touchscreen.tap(...await centre(s)); await settled(); };
+  // Let the guard against a second tap through a closing menu expire before ordering at the same spot.
+  let afterButton = 0;
+  const touch = async (s, label = false) => {
+    if (afterButton) await page.waitForTimeout(afterButton);
+    afterButton = 0;
+    const point = await centre(s);
+    if (label) {
+      // In an occupied room the centre can be someone's body. Tap the printed destination.
+      const b = await page.locator(s).boundingBox();
+      const left = /to (?:Sails|Ward|Pumps|Quarters)/.test(await page.getAttribute(s, 'aria-label'));
+      point[0] = b.x + (left ? 21 : b.width - 21); point[1] = b.y + 13;
+    }
+    await page.touchscreen.tap(...point); await settled();
+  };
   /** A slow drag pans. A quick one is a swipe to the other ship, and some engines send thirty moves in no time. */
   const drag = async (from, to, steps = 12) => { await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps }); await page.waitForTimeout(430); await page.mouse.up(); await settled(); };
   const check = async () => {
-    const issues = await page.evaluate(() => [...document.querySelectorAll('main button:not([data-bay])')].filter(b => {
-      if (!b.getClientRects().length || b.closest('#guns')) return false;
+    const issues = await page.evaluate(() => [...document.querySelectorAll('main button:not([data-bay])')].flatMap(b => {
+      if (!b.getClientRects().length) return [];
       // On a phone innerWidth grows with whatever sticks out, so ask for the screen itself.
       const r = b.getBoundingClientRect();
-      return r.width < 43.98 || r.height < 43.98 || r.left < -.1 || r.right > visualViewport.width + .1 || (b.closest('#helm') && b.scrollWidth > b.clientWidth) || r.top < -.1 || r.bottom > innerHeight + .1
-        || !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
-    }).map(b => b.id || b.textContent));
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      if (r.width >= 43.98 && r.height >= 43.98 && r.left >= -.1 && r.right <= visualViewport.width + .1 &&
+        r.top >= -.1 && r.bottom <= innerHeight + .1 && (!b.closest('#helm') || b.scrollWidth <= b.clientWidth) && b.contains(hit)) return [];
+      return [{ button: b.id || b.textContent, box: r.toJSON(), viewport: [visualViewport.width, innerHeight],
+        widths: [b.clientWidth, b.scrollWidth], hit: hit?.closest('button')?.id || hit?.id || hit?.nodeName || 'outside' }];
+    }));
+    if (issues.length) await snap('blocked-control');
     assert.deepEqual(issues, [], JSON.stringify(page.viewportSize()) + ' ' + id);
   };
 
@@ -54,6 +72,16 @@ async function play(browser, name, [id, cols, rows, crew]) {
 
   // Every space on both ships can be reached, one deck at a time, and looking changes nothing.
   const before = JSON.stringify(await state());
+  if (id === 'galleon') {
+    await tap('#home');
+    for (const [n, who] of [[9, 'Rook'], [10, 'Dax'], [11, 'Gale']]) {
+      const r = await page.locator(bay(0, n)).boundingBox();
+      await page.touchscreen.tap(r.x + .35 * r.width, r.y + .54 * r.height); await settled();
+      assert.equal(await text('#chosen'), who);
+    }
+    await snap('switch'); await tap('#clear');
+    assert.equal(JSON.stringify(await state()), before, 'Switching on Crownfall moved a pirate');
+  }
   for (const [side, button] of [[0, '#home'], [1, '#enemy']]) {
     await tap(button); await selected(button);
     const plan = await page.evaluate(s => document.querySelectorAll(`[data-side="${s}"]`).length, side), decks = await page.locator('#decks button').count(), wide = plan / decks;
@@ -81,12 +109,12 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await tap(`[data-deck="${rows - 1}"]`);
   const visible = await page.evaluate(() => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)));
   const goal = visible.filter(n => n >= cols * (rows - 1)).at(0);
-  await touch(bay(0, goal)); assert.match(await text('#notice'), /helm · Tap again/); await touch(bay(0, goal));
+  await touch(bay(0, goal), true); assert.match(await text('#notice'), /helm · Tap again/); await touch(bay(0, goal), true);
   assert.match(await text('#duty'), /→ .+ \d+s/);
   assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, goal);
   await tap('#post'); await tap('#recall'); assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, 0);
   // A space can become someone's own post, and all hands go back to it.
-  await touch(bay(0, goal)); await touch(bay(0, goal)); await tap('#post'); await tap('#keep');
+  await touch(bay(0, goal), true); await touch(bay(0, goal), true); await tap('#post'); await tap('#keep');
   assert.equal((await state()).player.crew.find(p => p.id === 'kit').post, goal);
   await tap('#clear'); await tap('#posts'); assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, goal);
 
@@ -127,7 +155,8 @@ async function play(browser, name, [id, cols, rows, crew]) {
   await touch(bay(1, other));
   assert.equal((await state()).target, other); assert(!await page.isVisible('#guns'));
   if (await page.evaluate(() => JSON.parse(localStorage.getItem('skeleton-crew.fleet-battle')).player.guns.length) > 1) {
-    await tap('#aim'); await tap('#guns [data-gun]:not([data-gun="all"])'); await touch(bay(1, aimed));
+    await tap('#aim'); if (await page.isVisible('#pick-gun')) await tap('#pick-gun');
+    await tap('[data-gun]:not([data-gun="all"]):visible'); await touch(bay(1, aimed));
     const s = await state();
     assert.equal(s.player.guns[0].aim, aimed); assert.equal(s.target, other);
     assert(s.player.guns.slice(1).every(g => g.aim === null), 'More than one gun moved');
@@ -147,7 +176,9 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const takeWheel = async () => {
     await tap('#posts'); await tap('#crew'); await tap('[data-mate="kit"]'); await tap('#home'); await tap('[data-deck="0"]');
     for (let i = 0; i < 4 && !await page.isVisible(bay(0, 0)); i++) { const sea = await page.locator('#sea').boundingBox(); await drag([sea.x + 200, sea.y + 90], [sea.x + 440, sea.y + 90], 30); }
-    await touch(bay(0, 0)); await tap('#clear'); await tap('#pause');
+    await touch(bay(0, 0), true);
+    assert.equal((await state()).player.crew.find(p => p.id === 'kit').destination, 0, 'Kit did not take the helm order');
+    await tap('#clear'); await tap('#pause');
     await page.waitForFunction(() => { dispatchEvent(new Event('pagehide')); return JSON.parse(localStorage.getItem('skeleton-crew.fleet-battle')).player.crew.find(p => p.id === 'kit').room === 0; }, null, { timeout: 15000 });
   };
   await takeWheel();
@@ -158,7 +189,7 @@ async function play(browser, name, [id, cols, rows, crew]) {
   // A finger held on a room while the camera follows someone still means that room.
   await tap('#crew'); await tap('[data-mate="kit"]'); await tap('[data-deck="0"]');
   const far = await page.evaluate(() => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)).at(-1));
-  await touch(bay(0, far)); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, far));
+  await touch(bay(0, far), true); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, far), true);
   await tap('#locate'); await tap('#pause'); await page.waitForTimeout(500);
   const still = await page.evaluate(async () => {
     const sea = document.querySelector('#sea'), r = sea.getBoundingClientRect(), at = { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -192,7 +223,16 @@ async function play(browser, name, [id, cols, rows, crew]) {
   const back = await state(); assert.deepEqual(back, left);
   for (const [w, h] of [[480, 300], [568, 320], [667, 320], [740, 323], [844, 390], [932, 430], [1024, 768]]) {
     await size(w, h); await check(); await tap('#home'); await check(); await tap('#enemy'); await check();
-    await tap('#crew'); await tap('[data-mate]'); await check(); await tap('#clear'); await tap('#aim'); await check(); await tap('#cancel'); await tap('#wheel'); await check(); await tap('#back'); await tap('#wide'); await check();
+    await tap('#crew'); await tap('[data-mate]'); await check(); await tap('#clear'); await tap('#aim'); await check();
+    if (w === 480) {
+      // The warnings move up beside the guide here. Actually open it and come back to the same order.
+      const aiming = await state();
+      await tap('#help'); assert.equal(await text('#heading'), 'Captain’s guide');
+      await page.waitForTimeout(620); // Done can occupy the same spot as Help.
+      await tap('#done'); assert(await page.isVisible('#cancel'));
+      assert.deepEqual(await state(), aiming, 'The guide changed a paused order');
+    }
+    await tap('#cancel'); await tap('#wheel'); await check(); await tap('#back'); await tap('#wide'); await check();
   }
   // Looking in a second tab does not take the battle from this one.
   const look = await context.newPage(); await look.setViewportSize({ width: 844, height: 390 }); await look.goto(url.origin + url.pathname); await look.waitForSelector('#fleet svg');
@@ -212,6 +252,19 @@ async function play(browser, name, [id, cols, rows, crew]) {
   assert.equal((await state()).player.hullClass, other2, 'An old tab wrote over a newer battle'); await tab.close();
   await tap('#help'); await tap('#reset'); await tap('#confirm'); await selected('#wide');
   const fresh = await state(); assert.equal(fresh.elapsed, 0);
+  if (id === 'brigantine') {
+    // Once the footer lets go of the pair, Sea still needs to name them and say when they can cross.
+    await tap('#crew'); await tap('#several'); await tap('[data-mate="nell"]'); await tap('[data-mate="vesper"]');
+    await tap('#use'); await tap('#board'); await touch(bay(1, 0));
+    await tap('#clear'); await tap('#wide'); await size(480, 300);
+    assert.match(await text('#order'), /Queued.*Nell \+ Vesper → Helm.*Cross at 60 m/);
+    assert(await page.evaluate(() => [...document.querySelectorAll('#order strong,#order span')].every(s => s.scrollWidth <= s.clientWidth)),
+      'The names or crossing range are cut off');
+    await check(); await snap('party');
+    await tap('#party'); assert.equal(await text('#chosen'), '2 crew');
+    await tap('#board'); assert(!(await state()).player.crew.some(p => p.transit), 'One stayed behind on the line');
+    await size(844, 390);
+  }
   // A loaded harpoon: change the shot, fire, hold the other ship and let her go.
   // Her own hook is not ready, or a raid on a slow machine would put Cut line where Let go is.
   fresh.player.harpoons[0].charge = 1; fresh.boarding.hooks.enemy.cooldown = 12;
@@ -239,7 +292,7 @@ async function play(browser, name, [id, cols, rows, crew]) {
   // The wheel changes hands in the pause. The new hand starts again at once, and keeps at it when the clock runs.
   await tap('#back'); await tap('#crew'); await tap('[data-mate="kit"]'); await tap('#home'); await tap(`[data-deck="${rows - 1}"]`);
   const below = await page.evaluate(n => [...document.querySelectorAll('[data-side="0"]:not([hidden])')].map(b => Number(b.dataset.bay)).find(b => b >= n), cols * (rows - 1));
-  await touch(bay(0, below)); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, below));
+  await touch(bay(0, below), true); if (/Tap again/.test(await text('#notice'))) await touch(bay(0, below), true);
   await tap('#clear'); await tap('#wheel'); assert.equal(await text('#cut'), 'Cut theirs'); await tap('#cut'); await tap('#pause');
   // Stop the clock from inside the page as soon as the work has moved: she lets the line go after two seconds, and on a slow machine a tap from outside can be later than that.
   await page.evaluate(key => new Promise(done => { const look = () => { dispatchEvent(new Event('pagehide')); if (JSON.parse(localStorage.getItem(key)).enemy.harpoons[0].cut === 0) return requestAnimationFrame(look); document.querySelector('#pause').click(); done(true); }; look(); }), KEY);
@@ -289,7 +342,8 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
   // Her sails: from the bar on her deck, then by the canvas itself from Sea. Both are the same rigging bay, under the usual rules for canvas (#74).
   await tap('#aim'); await tap('#sails'); const canvas = (await state()).target;
   assert.match(await text('#notice'), /Her sails: whole, \d masts/); assert.equal(canvas, rigging); assert(!await page.isVisible('#intent'), 'The card lies over her rooms'); await page.waitForTimeout(400);
-  await tap('#aim'); await page.locator('#guns [data-gun]').last().tap(); await settled(); await tap('#sails'); const one = await state(); assert.equal(one.player.guns.at(-1).aim, canvas, 'One gun was not laid on her sails'); assert.equal(one.target, canvas);
+  await tap('#aim'); if (await page.isVisible('#pick-gun')) await tap('#pick-gun');
+  await page.locator('[data-gun]:visible').last().tap(); await settled(); await tap('#sails'); const one = await state(); assert.equal(one.player.guns.at(-1).aim, canvas, 'One gun was not laid on her sails'); assert.equal(one.target, canvas);
   await tap('#wide'); await page.waitForTimeout(500); await tap('#aim'); await tap('#wide'); await page.waitForTimeout(500);
   const sea = await page.locator('#sea').boundingBox(); await page.touchscreen.tap(sea.x + sea.width * .82, sea.y + sea.height * .42); await settled();
   assert.equal((await state()).target, rigging, 'A tap on her canvas did not aim at it'); assert.equal(await pressed('#wide'), 'true');
@@ -363,6 +417,28 @@ async function tactics(browser, name, [ship, rival, plan], [width, height]) {
     assert.deepEqual(cut, [], `Card ${width}x${height}`);
     if (process.env.CAPTURES) await tab.screenshot({ path: `${process.env.CAPTURES}/${name}-${width}x${height}-${rival}-${plan}-three.png`, scale: 'css' });
     assert.equal(await tab.locator('#alerts button').count(), 3); assert.deepEqual(faults, [], `Three warnings ${width}x${height}`);
+    // Even three live warnings leave every marked destination available, including the top corners.
+    await tab.tap('#aim');
+    await tab.waitForSelector('[aria-label^="Target "]');
+    if (width === 844) await tab.setViewportSize({ width: 480, height: 300 });
+    await tab.waitForTimeout(200);
+    const blocked = await tab.evaluate(() => {
+      const buttons = [...document.querySelectorAll('#alerts button')];
+      const rooms = [...document.querySelectorAll('[data-side="1"]')];
+      const boxes = [...buttons, document.querySelector('#order')].map(b => b.getBoundingClientRect());
+      const overlap = (a, b) => a.left < b.right - .5 && a.right > b.left + .5 && a.top < b.bottom - .5 && a.bottom > b.top + .5;
+      return [
+        ...buttons.filter((b, i) => {
+          const r = boxes[i];
+          return r.height < 43.98 || r.width < 43.98 || b.firstChild.scrollWidth > b.firstChild.clientWidth + 1 ||
+            !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }).map(b => b.textContent),
+        ...rooms.filter(b => b.hidden || boxes.some(r => overlap(r, b.getBoundingClientRect()))).map(b => b.dataset.bay),
+      ];
+    });
+    if (process.env.CAPTURES) await tab.screenshot({ path: `${process.env.CAPTURES}/${name}-busy-aim-${width}.png`, scale: 'css' });
+    assert.deepEqual(blocked, [], 'Aiming covered a warning or an enemy room');
+    await tab.tap('#cancel'); await tab.tap('#wide'); await tab.waitForTimeout(500);
     await tab.tap('#alerts [data-line="yes"]'); await tab.waitForTimeout(150); assert.equal(await tab.textContent('#cut'), 'Cut theirs'); await tab.close();
   }
   // Advice on a plan she has given up goes at once, and what she does now takes its place.
@@ -389,6 +465,15 @@ const openings = [['brigantine', 'frigate', 'board'], ['galleon', 'brigantine', 
 for (const name of engines) {
   const browser = await playwright[name].launch();
   try {
+    if (edges) {
+      for (const [width, height] of [[844, 390], [480, 300]]) {
+        await touchOrders(browser, name, url, { width, height });
+        console.log(name, width, height, 'passed 26 crew taps and 20 rooms each for Aim and Board');
+      }
+      continue;
+    }
+    await touchOrders(browser, name, url);
+    console.log(name, 'passed direct selection, occupied rooms, split fire and a boarding trip home under fire without opening Crew');
     await Promise.all(ships.map(ship => play(browser, name, ship)));
     console.log(name, 'passed on all four ships: every space, orders, aiming, power, boarding, harpoons, cutting lines, rotation, reload and seven screen sizes');
     await Promise.all(openings.map((opening, i) => tactics(browser, name, opening, phones[i])));

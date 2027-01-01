@@ -53,6 +53,12 @@ Each has two or three stops. There are always people, and always something for t
 - The log keeps 80 lines. How each battle ended and who was lost are never dropped from it.
 - If the helm or main battery loses its owner, someone else takes the post.
 
+## A pirate’s log
+
+Open **Crew** in harbour and tap a portrait. Each pirate keeps a short account of the voyage with the places they visited, who they fought beside, and when they fell or came home. The profile also shows their trade, post, health, morale and loyalty. **‹ Crew** returns to that pirate in the list. **Done** returns to the harbour.
+
+An ordinary win stays in the log while a more personal memory stays on the card. Open **Crew** in the next fight to see that memory beside the pirate’s current duty. Reading a card uses the existing save and costs nothing. See the [playtest notes](FLEET-PLAYTEST.md) for the first comparison.
+
 ## People held aboard
 
 People can be held against their will ([#78](https://github.com/BAKERSLCB/skeleton-crew/issues/78)). It is never needed, and nothing in the game rewards it. The page says plainly what is done to them. Letting somebody go is always possible, at once and for nothing.
